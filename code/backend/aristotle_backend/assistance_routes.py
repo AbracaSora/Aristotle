@@ -5,7 +5,6 @@ import time
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from aristotle_core.policy import diagnose
 from fastapi import BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import Field
@@ -92,8 +91,7 @@ def install_assistance_routes(app, services):
 
     @app.get("/api/v1/knowledge-map", tags=["知识地图"])
     def knowledge_map(request: Request, user=Depends(student), db=Depends(get_db)):
-        graph, attempts, _ = state_of(db, user, request.app.state.clock())
-        states = diagnose(graph.nodes, attempts, request.app.state.clock())
+        graph, _, states = state_of(db, user, request.app.state.clock())
         return {
             "version": graph.version,
             "nodes": graph.nodes,

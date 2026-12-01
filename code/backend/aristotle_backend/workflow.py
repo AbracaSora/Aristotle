@@ -45,11 +45,12 @@ def selected_scope(db, user, required=False):
     return scope
 
 
-def scoped_nodes(db, user, nodes):
+def in_learning_scope(db, user, rows, key="id"):
     scope = selected_scope(db, user)
     if not scope:
-        return nodes
-    return [n for n in nodes if n["id"] in scope.knowledge_ids]
+        return rows
+    ids = set(scope.knowledge_ids)
+    return [row for row in rows if row[key] in ids]
 
 
 def round_evidence(db, user, attempts):
@@ -245,7 +246,7 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     graph, attempts, states = run.graph, run.attempts, run.states
     scope = selected_scope(db, user, True)
     require_completed_diagnostic(db, user, scope)
-    nodes = scoped_nodes(db, user, graph.nodes)
+    nodes = in_learning_scope(db, user, graph.nodes)
     questions = available_questions(db, nodes)
     candidates = [
         {"key": q.key, "question_id": q.question_id, "knowledge_id": q.knowledge_id, "level": q.level}
@@ -255,7 +256,7 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     ranked_states = recommendation_states(db, user.id, states)
     try:
         decision = recommend(
-            RecommendationEvidence(nodes, ranked_states, attempts), candidates, knowledge_id, level
+            RecommendationEvidence(graph.nodes, ranked_states, attempts), candidates, knowledge_id, level
         )
     except ValueError as exc:
         reject(409, str(exc))
@@ -265,7 +266,7 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     dims = {c["level"]: c for c in state["cognitive"]}
     if needs_application(dims, target, questions, level):
         decision = recommend(
-            RecommendationEvidence(nodes, ranked_states, attempts), candidates, target, "apply"
+            RecommendationEvidence(graph.nodes, ranked_states, attempts), candidates, target, "apply"
         )
         decision["reason"] = (
             f"{state['name']}的理解题已有多题支持，应用证据仍需补足，下一步练习按规则执行操作。"
@@ -281,7 +282,7 @@ def create_diagnostic(run, knowledge_id=None, target_level=None):
     db, user = run.db, run.user
     graph, attempts, now = run.graph, run.attempts, run.now
     scope = selected_scope(db, user, True)
-    nodes = scoped_nodes(db, user, graph.nodes)
+    nodes = in_learning_scope(db, user, graph.nodes)
     if knowledge_id and knowledge_id not in scope.knowledge_ids:
         reject(422, "诊断目标不属于所选范围")
     targets = [n["id"] for n in nodes if knowledge_id is None or n["id"] == knowledge_id]

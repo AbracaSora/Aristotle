@@ -86,7 +86,7 @@ JSONL 使用 UTF-8 编码，每行一个 JSON 对象。题目通过 `knowledge_p
 
 接口导出对应当前代码中的 `GraphInput`、`QuestionInput`、`CandidateInput`：图中 `prerequisites` 只取必备关系；题目选项转换为按 A/B/C/D 排列的文本数组，答案转换为对应选项全文。科目、章节、难度、考纲定位和其他关系保留在核心 JSONL 中，不添加到后端尚未定义的请求字段。候选标签不等同于发布记录，文件生成也不会自动写入数据库。
 
-**当前后端单张知识图上限为 200 个节点，本包完整图有 203 个节点，整体导入前需处理该限制。**
+当前后端单张图支持 250 个节点，四科的 203 个节点可作为一张图导入。选择学习章节后，诊断以完整图判断先修，再返回本章知识状态。
 
 ## 统一生成与检查
 
@@ -113,5 +113,7 @@ python3 resource/scripts/build_resources.py --views-dir /tmp/aristotle-review
 ```
 
 该命令在指定目录生成各科的 `全部题目.md`、`知识点与覆盖.md`、`coverage.json`、`syllabus.json`，以及四科合并的 `knowledge_graph.json`、`dependencies.jsonl`、`coverage.json`、`learning_order.json`，不改变核心材料。
+
+本地演示另有一份[栈的诊断补充题](supplemental_diagnostics.jsonl)，含 6 道理解题和 3 道应用题。与原有应用题合用后，两个维度各有 6 道不同试题，支持各做一轮三题初测和一轮三题复测。补充题均为 AI 自编、待人工审定，仅通过演示导入器加载。正式资源统计仍按 650 道题计算，栈的预设集合仍含原有 4 题。
 
 每点总题量为 3–5 道，不等于记忆、理解、应用、分析各维度都有三道题。统一报告给出认知题量缺口汇总，按需生成的 `coverage.json` 提供逐点明细。

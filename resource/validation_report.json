@@ -1282,8 +1282,8 @@
       "errors": []
     },
     "code_sha256": {
-      "code/backend/aristotle_backend/schemas.py": "f0ab1b384b487bd5c804f560457a2ac216c03e2a8c6a36b3a5df6ef7db82385d",
-      "code/core_engine/aristotle_core/policy.py": "1b9b629969522223a72f4ecd7f7fff6c2e3329601355810560dd18fb79df51ad"
+      "code/backend/aristotle_backend/schemas.py": "6cd2984e117d8bfc530ab86b6a39ccf1637147b477090e6588df1ef40bfb37ed",
+      "code/core_engine/aristotle_core/policy.py": "a4d3d84f65c4004254f9c084fce50502df136af9384dc5efcfe4b4e7bb98da9b"
     },
     "scope": "实际请求模型及图校验；未执行HTTP、数据库或发布操作。"
   },

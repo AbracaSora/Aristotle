@@ -5,7 +5,7 @@ import pytest
 from aristotle_backend.config import PROJECT_ROOT
 from aristotle_backend.db import Attempt, Graph, LearningScope, Question
 from aristotle_backend.design_seed import seed_design_flow
-from aristotle_backend.resource_seed import import_resource_demo
+from aristotle_backend.resource_seed import import_resource_demo, validate_resource_question
 from sqlalchemy import func, select
 
 
@@ -42,10 +42,12 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
         "knowledge_points": 203,
         "questions": 650,
         "inserted_questions": 650,
+        "supplemental_questions": 9,
+        "inserted_supplemental": 9,
         "scopes": 24,
         "graph_version": first["graph_version"],
     }
-    assert second["inserted_questions"] == 0
+    assert second["inserted_questions"] == second["inserted_supplemental"] == 0
 
     with app.state.sessions() as db:
         active = db.scalar(select(Graph).order_by(Graph.sequence.desc()).limit(1))
@@ -55,7 +57,7 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
             db.scalar(
                 select(func.count()).select_from(Question).where(Question.source.like("resource 本地演示题%"))
             )
-            == 650
+            == 659
         )
         assert (
             db.scalar(
@@ -100,3 +102,91 @@ def test_resource_import_rolls_back_earlier_points_when_a_later_point_has_no_que
     with app.state.sessions() as db:
         assert db.scalar(select(Graph).where(Graph.version.like("resource-demo-%"))) is None
         assert db.scalar(select(Question).where(Question.question_id == first_question["id"])) is None
+
+
+def test_all_resource_chapters_keep_external_prerequisites(app, client, login):
+    import_resource_demo(app.state.sessions)
+    headers = login()
+    scopes = client.get("/api/v1/scopes", headers=headers).json()["items"]
+    chapters = [s for s in scopes if s["published"]]
+    assert len(chapters) == 24
+    for chapter in chapters:
+        ids = set(chapter["knowledge_ids"])
+        client.patch(
+            "/api/v1/learning-scope", headers=headers, json={"scope_id": chapter["id"]}
+        ).raise_for_status()
+        state = client.get("/api/v1/learning-state", headers=headers)
+        state.raise_for_status()
+        assert {s["knowledge_id"] for s in state.json()["states"]} == ids
+        atlas = client.get("/api/v1/knowledge-map", headers=headers).json()
+        nodes = {n["id"]: n for n in atlas["nodes"]}
+        assert len(nodes) == 203
+        for s in state.json()["states"]:
+            assert set(s["unmet_prerequisites"]) == set(nodes[s["knowledge_id"]]["prerequisites"])
+        diagnostic = client.post("/api/v1/diagnostics", headers=headers, json={})
+        assert diagnostic.status_code == 201, (chapter["id"], diagnostic.text)
+        assert {s["knowledge_id"] for s in diagnostic.json()["segments"]} == ids
+
+
+@pytest.mark.parametrize("level", ["understand", "apply"])
+def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_completion(
+    app, client, login, level
+):
+    import_resource_demo(app.state.sessions)
+    h = login()
+    client.patch("/api/v1/learning-scope", headers=h, json={"scope_id": "resource-DS-3"}).raise_for_status()
+    target = {"knowledge_id": "DS-stack", "target_level": level}
+    rounds = []
+    for _ in range(2):
+        response = client.post("/api/v1/diagnostics", headers=h, json=target)
+        response.raise_for_status()
+        (segment,) = response.json()["segments"]
+        path = f"/api/v1/tasks/{segment['task_id']}"
+        task = client.post(path + "/actions", headers=h, json={"action": "accept"}).json()["task"]
+        assert len(task["questions"]) == 3
+        rounds.append({q["question_id"] for q in task["questions"]})
+        for q in task["questions"]:
+            assert q["level"] == level
+            client.post(
+                path + "/attempts",
+                headers=h,
+                json={
+                    "question_key": q["key"],
+                    "selected": q["options"][0],
+                    "submission_id": str(uuid4()),
+                },
+            ).raise_for_status()
+        client.post(path + "/actions", headers=h, json={"action": "complete"}).raise_for_status()
+    assert len(rounds[0] | rounds[1]) == 6
+    progress = client.get("/api/v1/knowledge-points/DS-stack/progress", headers=h).json()
+    assert progress["total_count"] == 4
+    assert progress["completed_count"] == (3 if level == "apply" else 0)
+
+
+def test_supplement_cannot_reuse_a_preset_question_id(app, tmp_path):
+    root = PROJECT_ROOT / "resource"
+    manifest = json.loads((root / "manifest.json").read_text())
+    for name in ["manifest.json", "exports", *(s["directory"] for s in manifest["subjects"])]:
+        (tmp_path / name).symlink_to(root / name)
+    existing = (root / "data-structures" / "questions.jsonl").read_text().splitlines()[0]
+    (tmp_path / "supplemental_diagnostics.jsonl").write_text(existing)
+    with pytest.raises(ValueError, match="题号重复"):
+        import_resource_demo(app.state.sessions, tmp_path)
+    with app.state.sessions() as db:
+        assert db.scalar(select(Graph).where(Graph.version.like("resource-demo-%"))) is None
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"knowledge_point_id": "absent"}, "引用未知知识点"),
+        ({"cognitive_level_candidate": "absent"}, "认知层级无效"),
+        ({"answer": "X"}, "答案不在选项中"),
+        ({"options": dict.fromkeys("ABCD", "重复")}, "选项文本重复"),
+    ],
+)
+def test_diagnostic_supplement_validates_each_question(change, message):
+    path = PROJECT_ROOT / "resource" / "supplemental_diagnostics.jsonl"
+    question = json.loads(path.read_text().splitlines()[0])
+    with pytest.raises(ValueError, match=message):
+        validate_resource_question(question | change, {"DS-stack"})

@@ -295,7 +295,8 @@ def test_relocked_child_rechecks_issued_tasks_and_papers(curriculum, provider, c
     assert state(client, h, "root")["passed_test_id"] is None
 
 
-def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, client, login):
+@pytest.mark.parametrize("scope_ids", [["root", "other", "child"], ["child"]])
+def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, client, login, scope_ids):
     from aristotle_backend.db import DiagnosticRound, LearningScope
 
     h = login()
@@ -305,7 +306,7 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
             title="课程",
             published=True,
             description="测试",
-            knowledge_ids=["root", "other", "child"],
+            knowledge_ids=scope_ids,
         )
         db.add(scope)
         db.flush()
@@ -321,6 +322,9 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
         )
         db.commit()
     assert client.patch("/api/v1/learning-scope", headers=h, json={"scope_id": "contract"}).status_code == 200
+    if scope_ids == ["child"]:
+        for body in ({}, {"knowledge_id": "root"}):
+            assert client.post("/api/v1/recommendations", headers=h, json=body).status_code == 409
     finish(client, h, option="A")
     other = finish(client, h, "other", option="B")
     url = f"/api/v1/tasks/{other['id']}/retry-preset"
@@ -356,7 +360,10 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
         client.post("/api/v1/recommendations", headers=h, json={"knowledge_id": "child"}).status_code == 409
     )
     alternative = client.post("/api/v1/recommendations", headers=h, json={})
-    assert alternative.status_code == 201 and alternative.json()["knowledge_id"] in ("root", "other")
+    if scope_ids == ["child"]:
+        assert alternative.status_code == 409
+    else:
+        assert alternative.status_code == 201 and alternative.json()["knowledge_id"] in ("root", "other")
 
 
 def test_hundred_submissions_survive_response_loss_and_app_restart(

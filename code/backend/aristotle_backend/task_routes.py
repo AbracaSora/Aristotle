@@ -44,7 +44,7 @@ from .task_storage import store_task
 from .workflow import (
     assert_task_actionable,
     create_recommendation,
-    scoped_nodes,
+    in_learning_scope,
     selected_scope,
 )
 
@@ -53,7 +53,7 @@ def install_task_routes(app):
     @app.get("/api/v1/knowledge", tags=["学习"])
     def knowledge(user=Depends(current_user), db=Depends(get_db)):
         graph = active_graph(db)
-        return {"version": graph.version, "nodes": scoped_nodes(db, user, graph.nodes)}
+        return {"version": graph.version, "nodes": in_learning_scope(db, user, graph.nodes)}
 
     @app.get("/api/v1/learning-state", response_model=LearningStateView, tags=["学习"])
     def state(request: Request, user=Depends(student), db=Depends(get_db)):

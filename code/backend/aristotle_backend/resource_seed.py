@@ -26,6 +26,7 @@ class ResourceBundle:
     points: list[dict]
     questions: list[dict]
     manifest: dict
+    supplemental: list[dict]
 
     def chapter_groups(self):
         grouped = defaultdict(list)
@@ -59,8 +60,10 @@ def _load_bundle(resource_root: Path) -> ResourceBundle:
         raise ValueError("知识点总数与 manifest 不一致")
     if len(questions) != manifest["total_questions"]:
         raise ValueError("题目总数与 manifest 不一致")
-    validate_bundle(graph, points, questions)
-    return ResourceBundle(graph, points, questions, manifest)
+    extra_path = resource_root / "supplemental_diagnostics.jsonl"
+    extra = _json_lines(extra_path) if extra_path.exists() else []
+    validate_bundle(graph, points, questions + extra)
+    return ResourceBundle(graph, points, questions, manifest, extra)
 
 
 def validate_bundle(graph, points, questions):
@@ -68,15 +71,21 @@ def validate_bundle(graph, points, questions):
     if len(point_ids) != len(points) or point_ids != {node["id"] for node in graph["nodes"]}:
         raise ValueError("知识点与导出知识图不一致")
     validate_graph(graph["nodes"])
+    if len({q["id"] for q in questions}) != len(questions):
+        raise ValueError("资源题号重复")
     for question in questions:
-        if question["knowledge_point_id"] not in point_ids:
-            raise ValueError(f"题目引用未知知识点：{question['id']}")
-        if question["cognitive_level_candidate"] not in LEVELS:
-            raise ValueError(f"题目认知层级无效：{question['id']}")
-        if question["answer"] not in question["options"]:
-            raise ValueError(f"题目答案不在选项中：{question['id']}")
-        if len(set(question["options"].values())) != len(question["options"]):
-            raise ValueError(f"题目选项文本重复：{question['id']}")
+        validate_resource_question(question, point_ids)
+
+
+def validate_resource_question(question, point_ids):
+    if question["knowledge_point_id"] not in point_ids:
+        raise ValueError(f"题目引用未知知识点：{question['id']}")
+    if question["cognitive_level_candidate"] not in LEVELS:
+        raise ValueError(f"题目认知层级无效：{question['id']}")
+    if question["answer"] not in question["options"]:
+        raise ValueError(f"题目答案不在选项中：{question['id']}")
+    if len(set(question["options"].values())) != len(question["options"]):
+        raise ValueError(f"题目选项文本重复：{question['id']}")
 
 
 def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[str, int | str]:
@@ -91,6 +100,7 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
     with sessions() as db:
         store_resource_graph(db, graph_version, bundle.graph)
         inserted_questions = store_resources(db, bundle)
+        supplemental_count = sum(store_question(db, item) for item in bundle.supplemental)
         scope_count = store_chapter_scopes(db, bundle)
         db.flush()
         publish_resource_catalog(db, graph_version, bundle)
@@ -100,6 +110,8 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
         "knowledge_points": len(bundle.points),
         "questions": len(bundle.questions),
         "inserted_questions": inserted_questions,
+        "supplemental_questions": len(bundle.supplemental),
+        "inserted_supplemental": supplemental_count,
         "scopes": scope_count,
         "graph_version": graph_version,
     }

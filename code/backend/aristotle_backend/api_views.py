@@ -20,8 +20,8 @@ from .flow_support import chunks_view
 from .learning_context import LearningRun
 from .workflow import (
     flow_view,
+    in_learning_scope,
     round_evidence,
-    scoped_nodes,
 )
 
 
@@ -62,10 +62,15 @@ def history_rows(db, user_id):
     ]
 
 
-def learning_state(db, user, now):
+def full_learning_state(db, user, now):
     graph = active_graph(db)
     attempts = round_evidence(db, user, history_rows(db, user.id))
-    return graph, attempts, diagnose(scoped_nodes(db, user, graph.nodes), attempts, now)
+    return graph, attempts, diagnose(graph.nodes, attempts, now)
+
+
+def learning_state(db, user, now):
+    graph, attempts, states = full_learning_state(db, user, now)
+    return graph, attempts, in_learning_scope(db, user, states, "knowledge_id")
 
 
 def question_view(q):

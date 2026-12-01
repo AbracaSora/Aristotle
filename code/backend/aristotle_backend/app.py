@@ -14,7 +14,7 @@ from .api_access import (
 from .api_views import (
     active_graph,
     audit_record,
-    learning_state,
+    full_learning_state,
     owned,
     task_view,
 )
@@ -51,7 +51,7 @@ def create_app(database_url: str | None = None, *, demo_home: bool = True):
     install_session_routes(app, demo_home=demo_home)
     install_task_routes(app)
     install_legacy_content_routes(app)
-    services = (learning_state, active_graph, task_view, owned, audit_record)
+    services = (full_learning_state, active_graph, task_view, owned, audit_record)
     install_curriculum_routes(app, get_db, student, maintainer)
     install_flow_routes(app, services)
     install_assistance_routes(app, services)

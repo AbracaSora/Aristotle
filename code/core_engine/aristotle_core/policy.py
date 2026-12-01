@@ -103,7 +103,9 @@ def dimension_needs_evidence(dimension):
 def eligible_targets(order, states, knowledge_id):
     if knowledge_id is not None and knowledge_id not in states:
         raise ValueError("目标知识点不存在")
-    eligible = [key for key in order if not states[key]["unmet_prerequisites"]]
+    eligible = [key for key in order if key in states and not states[key]["unmet_prerequisites"]]
+    if not eligible:
+        raise ValueError("本章知识点的先修条件尚未满足，请先到学习地图查看待达标先修")
     if knowledge_id is None:
         return eligible
     if knowledge_id not in eligible:
