@@ -81,7 +81,11 @@ class QuestionContent(QuestionPublic):
             raise ValueError("时间必须为带时区的 ISO 8601") from None
         if parsed.tzinfo is None:
             raise ValueError("时间必须包含时区")
-        return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        try:
+            normalized = parsed.astimezone(timezone.utc)
+        except OverflowError as exc:
+            raise ValueError("换算为 UTC 后超出可表示的日期范围") from exc
+        return normalized.isoformat().replace("+00:00", "Z")
 
     @model_validator(mode="after")
     def valid_answer(self):

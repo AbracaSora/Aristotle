@@ -1197,3 +1197,19 @@ def test_delayed_feedback_preserves_grade_and_fallback(
         assert feedback["source"] == "rule" and feedback["status"] == "fallback"
         assert feedback["error_code"] == ("role_changed" if event == "role_change" else "interrupted")
     assert len(calls) == int(event == "worker_interrupted")
+
+
+@pytest.mark.parametrize(
+    ("field", "timestamp"),
+    [("created_at", "0001-01-01T00:00:00+01:00"), ("updated_at", "9999-12-31T23:59:59-01:00")],
+)
+def test_publication_rejects_unrepresentable_utc_dates(curriculum, client, login, field, timestamp):
+    from fastapi.testclient import TestClient
+
+    payload = copy.deepcopy(curriculum)
+    payload["questions"][0][field] = timestamp
+    editor = login("editor")
+    with TestClient(client.app, raise_server_exceptions=False) as http:
+        result = http.post("/api/v1/admin/curriculum", headers=editor, json=payload)
+    assert result.status_code == 422
+    assert client.post("/api/v1/admin/curriculum", headers=editor, json=curriculum).status_code == 200

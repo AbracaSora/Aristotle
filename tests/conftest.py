@@ -1,9 +1,10 @@
 import os
+from shutil import copyfile
 from uuid import uuid4
 
 import pytest
 from aristotle_backend.app import create_app
-from aristotle_backend.db import create_database_engine
+from aristotle_backend.db import create_database_engine, open_database
 from aristotle_backend.migrations import upgrade_database
 from aristotle_backend.seed import seed_demo
 from fastapi.testclient import TestClient
@@ -33,11 +34,30 @@ def test_database_url(tmp_path):
         engine.dispose()
 
 
+@pytest.fixture(scope="session")
+def seeded_sqlite_template(tmp_path_factory):
+    path = tmp_path_factory.mktemp("demo-template") / "demo.db"
+    url = f"sqlite:///{path}"
+    upgrade_database(url)
+    engine, sessions = open_database(url)
+    try:
+        seed_demo(sessions)
+    finally:
+        engine.dispose()
+    return path
+
+
 @pytest.fixture
-def app(test_database_url):
-    upgrade_database(test_database_url)
+def app(test_database_url, request):
+    parsed = make_url(test_database_url)
+    if parsed.get_backend_name() == "sqlite":
+        # Each test mutates its own copy of the same migrated, seeded starting point.
+        copyfile(request.getfixturevalue("seeded_sqlite_template"), parsed.database)
+    else:
+        upgrade_database(test_database_url)
     application = create_app(test_database_url)
-    seed_demo(application.state.sessions)
+    if parsed.get_backend_name() == "postgresql":
+        seed_demo(application.state.sessions)
     try:
         yield application
     finally:
