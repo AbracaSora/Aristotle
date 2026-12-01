@@ -443,3 +443,49 @@ def test_explicit_level_takes_precedence_after_understanding_diagnostic(client, 
     assert result["activity"] == "practice"
     assert result["target_level"] == "understand"
     assert [q["level"] for q in result["questions"]] == ["understand"] * 3
+
+
+def test_restarted_diagnostic_recognizes_answered_older_version_only_for_its_student(client, login, design):
+    student, peer = login(), login("student2")
+    for headers in (student, peer):
+        choose(client, headers, "foundations")
+    first = client.post("/api/v1/diagnostics", headers=student, json={}).json()
+    task = action(client, student, first["segments"][0]["task_id"], "accept")["task"]
+    q = task["questions"][0]
+    client.post(
+        f"/api/v1/tasks/{task['id']}/attempts",
+        headers=student,
+        json={"question_key": q["key"], "selected": q["options"][0], "submission_id": str(uuid4())},
+    ).raise_for_status()
+    with design.state.sessions() as db:
+        old = db.get(Question, q["key"])
+        old.status = "retired"
+        new_key = old.question_id + ":v2"
+        db.add(
+            Question(
+                key=new_key,
+                question_id=old.question_id,
+                version=2,
+                knowledge_id=old.knowledge_id,
+                prompt=old.prompt,
+                options=old.options,
+                answer=old.answer,
+                explanation=old.explanation,
+                source=old.source,
+                status="published",
+                level=old.level,
+                dataset=old.dataset,
+            )
+        )
+        db.commit()
+
+    restart = client.post(f"/api/v1/diagnostics/{first['id']}/restart", headers=student)
+    restart.raise_for_status()
+    repeated = action(client, student, restart.json()["segments"][0]["task_id"], "accept")["task"]
+    assert repeated["questions"][-1]["key"] == new_key
+    assert any("有 1 道曾练习过" in w for w in repeated["warnings"])
+
+    other = client.post("/api/v1/diagnostics", headers=peer, json={}).json()
+    fresh = action(client, peer, other["segments"][0]["task_id"], "accept")["task"]
+    assert fresh["questions"][0]["key"] == new_key
+    assert not fresh["warnings"]

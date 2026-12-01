@@ -4,13 +4,23 @@ from collections import defaultdict
 
 from sqlalchemy import func, select
 
-from .db import Attempt, Task, TaskProgress
+from .db import Attempt, Question, Task, TaskProgress
 
 
-def build_blueprint(targets, levels, questions, attempts):
-    seen = {attempt["question_id"] for attempt in attempts}
+def last_answered_by_question(db, user_id):
+    """Keep exposure to older versions even after the answered version is retired."""
+    rows = db.execute(
+        select(Question.question_id, func.max(Attempt.created_at))
+        .join(Attempt, Attempt.question_key == Question.key)
+        .where(Attempt.user_id == user_id)
+        .group_by(Question.question_id)
+    )
+    return {question_id: at for question_id, at in rows}
+
+
+def build_blueprint(targets, levels, questions, last_answered):
     grouped = defaultdict(list)
-    for question in sorted(questions, key=lambda q: (q.question_id in seen, q.key)):
+    for question in sorted(questions, key=lambda q: (last_answered.get(q.question_id, float("-inf")), q.key)):
         grouped[question.knowledge_id, question.level].append(question)
     blueprint = []
     for target in targets:
@@ -22,7 +32,7 @@ def build_blueprint(targets, levels, questions, attempts):
                         "knowledge_id": target,
                         "level": level,
                         "keys": [q.key for q in available],
-                        "fresh_count": sum(q.question_id not in seen for q in available),
+                        "fresh_count": sum(q.question_id not in last_answered for q in available),
                     }
                 )
     return blueprint
@@ -32,8 +42,9 @@ def segment_decision(entry, policy_version):
     warnings = []
     if len(entry["keys"]) < 3:
         warnings.append("该认知维度题量不足，完成后仍可能显示证据不足")
-    if entry["fresh_count"] < len(entry["keys"]):
-        warnings.append("部分题目曾练习过，复测可能受记忆影响；不据此宣称学习收益")
+    repeats = len(entry["keys"]) - entry["fresh_count"]
+    if repeats:
+        warnings.append(f"本段 {len(entry['keys'])} 道题中有 {repeats} 道曾练习过，复测结果可能受记忆影响。")
     return {
         "knowledge_id": entry["knowledge_id"],
         "target_level": entry["level"],

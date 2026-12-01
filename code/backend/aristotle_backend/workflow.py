@@ -17,7 +17,7 @@ from .db import (
     Task,
     TaskProgress,
 )
-from .diagnostic import build_blueprint, segment_decision
+from .diagnostic import build_blueprint, last_answered_by_question, segment_decision
 from .diagnostic import diagnostic_view as diagnostic_view
 from .learning_context import Activity
 from .task_sources import resolve_sources, source_refs
@@ -280,14 +280,16 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
 
 def create_diagnostic(run, knowledge_id=None, target_level=None):
     db, user = run.db, run.user
-    graph, attempts, now = run.graph, run.attempts, run.now
+    graph, now = run.graph, run.now
     scope = selected_scope(db, user, True)
     nodes = in_learning_scope(db, user, graph.nodes)
     if knowledge_id and knowledge_id not in scope.knowledge_ids:
         reject(422, "诊断目标不属于所选范围")
     targets = [n["id"] for n in nodes if knowledge_id is None or n["id"] == knowledge_id]
     levels = [target_level] if target_level else LEVELS
-    blueprint = build_blueprint(targets, levels, available_questions(db, nodes), attempts)
+    blueprint = build_blueprint(
+        targets, levels, available_questions(db, nodes), last_answered_by_question(db, user.id)
+    )
     if not blueprint:
         reject(409, "目标范围没有已发布诊断题，不能生成诊断结论")
     existing = db.scalar(

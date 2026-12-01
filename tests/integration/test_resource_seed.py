@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 from aristotle_backend.config import PROJECT_ROOT
-from aristotle_backend.db import Attempt, Graph, LearningScope, Question
+from aristotle_backend.db import Attempt, DiagnosticRound, Graph, LearningScope, Question
 from aristotle_backend.design_seed import seed_design_flow
 from aristotle_backend.resource_seed import import_resource_demo, validate_resource_question
 from sqlalchemy import func, select
@@ -137,12 +137,16 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
     client.patch("/api/v1/learning-scope", headers=h, json={"scope_id": "resource-DS-3"}).raise_for_status()
     target = {"knowledge_id": "DS-stack", "target_level": level}
     rounds = []
-    for _ in range(2):
+    for round_index in range(3):
         response = client.post("/api/v1/diagnostics", headers=h, json=target)
         response.raise_for_status()
         (segment,) = response.json()["segments"]
         path = f"/api/v1/tasks/{segment['task_id']}"
         task = client.post(path + "/actions", headers=h, json={"action": "accept"}).json()["task"]
+        with app.state.sessions() as db:
+            (entry,) = db.get(DiagnosticRound, response.json()["id"]).blueprint
+            assert entry["fresh_count"] == (3 if round_index < 2 else 0)
+        assert any("曾练习过" in w for w in task["warnings"]) == (round_index == 2)
         assert len(task["questions"]) == 3
         rounds.append({q["question_id"] for q in task["questions"]})
         for q in task["questions"]:
@@ -157,7 +161,11 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
                 },
             ).raise_for_status()
         client.post(path + "/actions", headers=h, json={"action": "complete"}).raise_for_status()
+        states = client.get("/api/v1/learning-state", headers=h).json()["states"]
+        stack = next(s for s in states if s["knowledge_id"] == "DS-stack")
+        assert next(d["count"] for d in stack["cognitive"] if d["level"] == level) == 3
     assert len(rounds[0] | rounds[1]) == 6
+    assert rounds[2] == rounds[0]
     progress = client.get("/api/v1/knowledge-points/DS-stack/progress", headers=h).json()
     assert progress["total_count"] == 4
     assert progress["completed_count"] == (3 if level == "apply" else 0)
