@@ -37,7 +37,7 @@ def course_fixture(db):
                 name=node["name"],
                 order=i,
                 subject_id=subject_id,
-                chapter_id="ds",
+                chapter_id="ds-ops" if node["id"] == "stack_ops" else "ds",
                 prerequisite_ids=node["prerequisites"],
                 preset_set=dict(id="preset-" + node["id"], version=1, question_keys=[q.key for q in rows]),
             )
@@ -66,7 +66,10 @@ def course_fixture(db):
         dict(
             graph_version="browser-course",
             subjects=subjects,
-            chapters=[dict(id="ds", subject_id=subject_id, name="线性结构与栈", order=0)],
+            chapters=[
+                dict(id="ds", subject_id=subject_id, name="线性结构与栈", order=0),
+                dict(id="ds-ops", subject_id=subject_id, name="栈操作", order=1),
+            ],
             knowledge_points=points,
             questions=questions,
         )

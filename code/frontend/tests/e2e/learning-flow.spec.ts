@@ -44,9 +44,9 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await page.getByRole("button", {name:"线性结构与栈", exact:true}).click();
   const canvas = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img", {name:"知识点及其先修关系图"});
   await expect(canvas).toBeVisible();
-  await expect(page.locator(".curriculum-node")).toHaveCount(3);
-  const successor = page.locator(".curriculum-node").filter({has:page.getByText("栈操作与分析", {exact:true})});
-  await expect(successor).toContainText("待达标先修");
+  await expect(page.locator(".curriculum-node")).toHaveCount(2);
+  const successor = page.locator(".curriculum-node").filter({has:page.getByText("栈的概念", {exact:true})});
+  await expect(successor.getByRole("button",{name:"进入学习"})).toBeEnabled();
   await canvas.hover();
   await page.mouse.wheel(0, -220);
   await canvas.dblclick();

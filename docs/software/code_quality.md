@@ -1,5 +1,17 @@
 # 后端代码质量检查与重构报告
 
+## 12 月 1 日跨章先修与课程练习
+
+| 检查 | 修改前 | 修改后 |
+|---|---|---|
+| 四科章节 | 24 章中有 19 章缺少诊断所需的章外前驱，学习状态和知识地图返回 500，建立诊断也失败 | 24 章逐一核对全图前驱、本章返回范围和诊断任务 |
+| 栈的诊断样题 | 理解 0 题，应用 3 题 | 两个维度各 6 题，接口回归比较两轮题号；课程集合仍为原有 4 题 |
+| 学生端 | 跨章前驱仅展示名称，预设练习缺少逐题认知目标 | Chromium 三条端到端流程通过，含跨章定位、订正解锁、逐题反馈及 PDF 来源。浏览器使用临时库和模型夹具；前端 21 项单测及生产构建通过 |
+
+严格护栏复验通过。变更可执行行覆盖 35/35（100.00%），规则引擎分支覆盖 100%，结构超限和模块依赖环各 0 个。默认测试环境 262 项通过、1 项 PostgreSQL 专用检查跳过；独立 PostgreSQL 测试库集成套件 219 项通过，另验证了补充题与既有题号冲突时拒绝导入。
+
+本次接口与浏览器复核对应 [SM-39 至 SM-41](code_review.md)。四科资源生成器已按现有请求模型与图校验代码复算，验证通过。
+
 ## SonarCloud 复核
 
 交付提交 `850fc26` 的 GitHub Actions 前后端工作流均成功。独立 SonarCloud 检查中，新增代码安全性为 C、可靠性为 E，要求均为 A。安全告警涉及工作流依赖使用及评审基线的 Git 参数传递。可靠性发现中有 103 条来自对 PostgreSQL 升级快照运行 Oracle PL/SQL 长度规则。迁移证据现以 PostgreSQL 专用的 `.pgsql` 扩展名归档，升降级快照的既有字节摘要保持一致。实际迁移通过 Alembic 执行。另补齐扫描报告表头及截图工具的异步错误处理。[原检查](https://github.com/AbracaSora/Aristotle/runs/139727126028) · [升级快照](quality_evidence/strict_backend/postgres-upgrade.pgsql) · [降级快照](quality_evidence/strict_backend/postgres-downgrade.pgsql) · [原始摘要](quality_evidence/strict_backend/ddl-digests.json)

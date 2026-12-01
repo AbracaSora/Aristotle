@@ -9,7 +9,7 @@ function sync() {
 }
 function receive(event:MessageEvent) {
   if(event.origin!==window.location.origin || event.source!==frame.value?.contentWindow)return;
-  if(event.data?.type==='knowledge-map-node-selected' && props.nodes.some(n=>n.id===event.data.id && !n.locked))emit('select',event.data.id);
+  if(event.data?.type==='knowledge-map-node-selected' && props.nodes.some(n=>n.id===event.data.id))emit('select',event.data.id);
 }
 watch(()=>[props.subjectId,props.focusRegion,props.nodes,props.edges,props.regions],sync,{deep:true});
 onMounted(()=>window.addEventListener('message',receive));

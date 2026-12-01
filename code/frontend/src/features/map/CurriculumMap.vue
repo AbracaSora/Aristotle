@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { NButton, NAlert } from 'naive-ui';
 import TerrainMap from './TerrainMap.vue';
 import { courseLabel, courseState, type CourseCall, type Subject, type CourseProgress } from './course';
@@ -15,8 +15,16 @@ const error = ref('');
 const subject = computed(() => subjects.value.find(item => item.id === subjectId.value));
 const chapter = computed(() => subject.value?.chapters.find(item => item.id === chapterId.value));
 const points = computed(() => chapter.value?.knowledge_points ?? []);
-const names = computed(() => new Map(subjects.value.flatMap(s => s.chapters.flatMap(c =>
-  c.knowledge_points.map(p => [p.id, p.name] as const)))));
+const locations = computed(() => new Map(subjects.value.flatMap(s => s.chapters.flatMap(c =>
+  c.knowledge_points.map(p => [p.id, { subject: s, chapter: c, point: p }] as const)))));
+async function locatePoint(id: string) {
+  const location = locations.value.get(id);
+  if (!location) return;
+  subjectId.value = location.subject.id;
+  chapterId.value = location.chapter.id;
+  await nextTick();
+  document.getElementById('map-point-' + id)?.focus();
+}
 const regions = computed(() => (subject.value?.chapters ?? []).map(c => ({
   id: c.id, title: c.name, description: c.knowledge_points.length + ' 个知识点',
 })));
@@ -45,6 +53,7 @@ async function load() {
 function select(id: string) {
   if (!chapter.value) chapterId.value = id;
   else if (progress.value[id]?.unlocked) emit('start', id);
+  else void locatePoint(id);
 }
 onMounted(load);
 </script>
@@ -73,10 +82,17 @@ onMounted(load);
       </nav>
       <article v-else class="panel">
         <div v-for="p in points" :key="p.id" class="curriculum-node">
-          <div><strong>{{ p.name }}</strong><p>{{ courseLabel(progress[p.id]) }} ·
+          <div><strong :id="'map-point-' + p.id" tabindex="-1">{{ p.name }}</strong><p>{{ courseLabel(progress[p.id]) }} ·
             已完成 {{ progress[p.id]?.completed_count ?? 0 }} / {{ progress[p.id]?.total_count ?? 0 }} 题</p>
-            <p v-if="progress[p.id]?.unmet_prerequisite_ids.length">待达标先修：
-              {{ progress[p.id].unmet_prerequisite_ids.map(id => names.get(id) ?? id).join('、') }}</p>
+            <div v-if="p.prerequisite_ids.length" class="prerequisites">
+              <template v-for="id in p.prerequisite_ids" :key="id">
+                <button type="button" @click="locatePoint(id)">
+                  {{ progress[p.id]?.unmet_prerequisite_ids.includes(id) ? '待达标先修' : '先修' }} ·
+                  {{ locations.get(id)?.point.name ?? id }}
+                  <span v-if="locations.get(id)?.chapter.id !== chapterId">（{{ locations.get(id)?.chapter.name }}）</span>
+                </button>
+              </template>
+            </div>
           </div>
           <NButton :disabled="!progress[p.id]?.unlocked" @click="select(p.id)">进入学习</NButton>
         </div>
@@ -84,4 +100,6 @@ onMounted(load);
     </template>
   </section>
 </template>
-<style scoped>.map-breadcrumb{display:flex;align-items:center;gap:20px;margin:12px 0}.subject-tabs{display:flex;gap:8px;overflow:auto;margin:22px 0}.subject-tabs button{padding:12px 20px;border:1px solid #dde4e1;border-radius:12px;background:white;white-space:nowrap;cursor:pointer;font:inherit}.subject-tabs button.active{background:#208064;color:white}.curriculum-node.selected{outline:2px solid #208064;border-radius:8px}.subject-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.curriculum-node{display:flex;align-items:center;gap:14px;border-left:2px solid #dde4e1;padding:18px 8px}.curriculum-node>div{flex:1}.curriculum-node p{color:#687670;font-size:12px}.flag{border-radius:50%;background:#eef0f2;padding:10px}.curriculum-node[data-state=learning] .flag{background:#dbeafe;color:#1d4ed8}.curriculum-node[data-state=covered] .flag{background:#dcfce7;color:#15803d}.curriculum-node.locked{opacity:.5;filter:grayscale(1)}.curriculum-node.locked .flag{background:#e5e7eb;color:#6b7280}@media(max-width:900px){.subject-grid{grid-template-columns:1fr}}</style>
+<style scoped>
+.prerequisites button{background:transparent;border:0;color:#17634d;text-decoration:underline;padding:4px;cursor:pointer;font:inherit}.curriculum-node strong:focus{outline:2px solid #208064;outline-offset:4px}
+.map-breadcrumb{display:flex;align-items:center;gap:20px;margin:12px 0}.subject-tabs{display:flex;gap:8px;overflow:auto;margin:22px 0}.subject-tabs button{padding:12px 20px;border:1px solid #dde4e1;border-radius:12px;background:white;white-space:nowrap;cursor:pointer;font:inherit}.subject-tabs button.active{background:#208064;color:white}.curriculum-node.selected{outline:2px solid #208064;border-radius:8px}.subject-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.curriculum-node{display:flex;align-items:center;gap:14px;border-left:2px solid #dde4e1;padding:18px 8px}.curriculum-node>div{flex:1}.curriculum-node p{color:#687670;font-size:12px}.flag{border-radius:50%;background:#eef0f2;padding:10px}.curriculum-node[data-state=learning] .flag{background:#dbeafe;color:#1d4ed8}.curriculum-node[data-state=covered] .flag{background:#dcfce7;color:#15803d}.curriculum-node.locked{opacity:.5;filter:grayscale(1)}.curriculum-node.locked .flag{background:#e5e7eb;color:#6b7280}@media(max-width:900px){.subject-grid{grid-template-columns:1fr}}</style>

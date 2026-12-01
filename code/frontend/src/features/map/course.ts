@@ -1,3 +1,5 @@
+import type { Level } from "../../types";
+
 export type CourseCall = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
 export interface CoursePoint { id: string; name: string; description: string; prerequisite_ids: string[] }
@@ -35,7 +37,7 @@ export function courseLabel(progress?: CourseProgress) {
 }
 
 export interface CourseQuestion {
-  key: string; stem: string; options: {id: string; text: string}[];
+  key: string; stem: string; bloom_level?: Level | null; options: {id: string; text: string}[];
 }
 export interface CourseFeedback {
   question_key: string; correct: boolean; answer: {option_id: string}; explanation: string;
