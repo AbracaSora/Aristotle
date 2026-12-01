@@ -184,3 +184,7 @@ Vue 现在通过上述接口创建新任务与作答；业务数据不再写入 
 ## 408 课程先修门槛与重练（2026-11-26）
 
 所有直接前驱分别完成当前非空预设集合，且每个前驱最近一次答对的不同题目数均达到本集合题数的三分之二（含等号），后继才解锁。课程批量／单点／详情返回最新答对题数、所需题数和先修资格。重练走 `POST /api/v1/tasks/{task_id}/retry-preset`。完成、解锁和最终小测掌握分别判定，详见[交接最新规则](backend_handoff_objects_408.md)。
+
+## 2026-12-01 发布入口与输入错误
+
+生产同源入口使用 `aristotle_backend.release:create_app`，根路径提供打包的 Vue 客户端，`/demo` 保留调试页；API 使用原路径与鉴权。维护者向 `POST /api/v1/admin/curriculum` 发布标准题时，若带时区的创建或更新时间换算到 UTC 后超出可表示年份，返回 HTTP 422。复现与两端边界见 [Issue #11](https://github.com/AbracaSora/Aristotle/issues/11)。

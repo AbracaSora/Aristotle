@@ -34,7 +34,7 @@ from .session_routes import install_session_routes
 from .task_routes import install_task_routes
 
 
-def create_app(database_url: str | None = None):
+def create_app(database_url: str | None = None, *, demo_home: bool = True):
     from .runtime_logging import configure_logging
 
     configure_logging("api")
@@ -48,7 +48,7 @@ def create_app(database_url: str | None = None):
         raise
 
     app = application(engine, sessions)
-    install_session_routes(app)
+    install_session_routes(app, demo_home=demo_home)
     install_task_routes(app)
     install_legacy_content_routes(app)
     services = (learning_state, active_graph, task_view, owned, audit_record)

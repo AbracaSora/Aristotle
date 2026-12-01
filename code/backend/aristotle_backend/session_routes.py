@@ -24,7 +24,7 @@ from .schemas import (
 from .security import token_hash, verify_password
 
 
-def install_session_routes(app):
+def install_session_routes(app, *, demo_home=True):
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):
         actor_id = getattr(request.state, "auth_user_id", None)
@@ -74,10 +74,12 @@ def install_session_routes(app):
             "embedding": "configured" if embedding_ready else "not_configured",
         }
 
-    @app.get("/", include_in_schema=False)
     @app.get("/demo", include_in_schema=False)
     def demo():
         return FileResponse(Path(__file__).parent / "static" / "demo.html")
+
+    if demo_home:
+        app.add_api_route("/", demo, methods=["GET"], include_in_schema=False)
 
     @app.post("/api/v1/auth/login", response_model=LoginView, tags=["会话"])
     def login(body: Login, request: Request, db=Depends(get_db)):

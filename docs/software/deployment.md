@@ -1,0 +1,108 @@
+# Aristotle 408 部署与验收
+
+12 月 1 日已在本机用隔离 PostgreSQL 17 + pgvector、生产模式的 API、Vue 构建产物和三个后台进程演练。正式服务器、域名及运维负责人待团队确定。本文给出单台 Linux 主机的部署步骤，以及现场验收需要保留的证据。
+
+## 拓扑和发布准备
+
+浏览器通过 HTTPS 访问反向代理，代理转发到回环地址上的 Uvicorn。发布应用在根路径提供构建后的 Vue，在同一域名下提供 `/api/v1` 与 `/health`。三个独立进程分别消费资料导入、模型请求和最终小测任务。PostgreSQL 使用持久卷，宿主端口绑定回环地址。
+
+在目标机安装 Git、Docker Compose、uv、Python 3.12、Node.js 22 和 Caddy。建立专用服务账号 `aristotle`。每次将要发布的提交检出到独立目录，例如 `/opt/aristotle/releases/<提交号>`。在该目录以服务账号执行：
+
+```bash
+git rev-parse HEAD
+uv sync --locked --python 3.12 --no-dev
+npm --prefix code/frontend ci
+npm --prefix code/frontend run build
+test -s code/frontend/dist/index.html
+```
+
+部署管理员在 `/etc/aristotle/runtime.env` 配置下表的变量，限制为服务账号可读（0600）。可用 `openssl rand -hex 32` 生成数据库口令。Compose 初始化和应用连接应使用同一组凭据。升级已有卷时沿用已有口令，变更口令另行在数据库事务和配置中协调。
+
+| 配置项 | 值及用途 |
+|---|---|
+| ARISTOTLE_ENV、PYTHON_DOTENV_DISABLED | 分别设为 production、1，明确运行环境 |
+| ARISTOTLE_POSTGRES_DB、ARISTOTLE_POSTGRES_USER、ARISTOTLE_POSTGRES_PASSWORD、ARISTOTLE_POSTGRES_PORT | 单独的业务库、数据库角色、随机口令、回环映射端口（如 5433） |
+| ARISTOTLE_DATABASE_URL | postgresql+psycopg://用户:URL编码后的口令@127.0.0.1:映射端口/数据库名 |
+| ARISTOTLE_CORS_ORIGINS | 正式 HTTPS 客户端源地址 |
+| ARISTOTLE_INLINE_WORKER | 0，任务由独立 worker 领取 |
+| ARISTOTLE_LLM_BASE_URL、ARISTOTLE_LLM_MODEL、ARISTOTLE_LLM_API_KEY | 生成服务地址、模型名和后端密钥；智能体功能验收需具备服务额度 |
+| ARISTOTLE_EMBEDDING_BASE_URL、ARISTOTLE_EMBEDDING_MODEL、ARISTOTLE_EMBEDDING_API_KEY、ARISTOTLE_EMBEDDING_DIMENSIONS | 向量服务与实际维度。另设请求超时、重试与每日限额，见[配置样例](../../.env.example) |
+
+在可信管理员 shell 中加载专用环境文件（值按 shell 兼容格式保存），并在目标发布目录执行：
+
+```bash
+set -a
+. /etc/aristotle/runtime.env
+set +a
+docker compose -p aristotle-prod --env-file /etc/aristotle/runtime.env up -d --wait postgres
+.venv/bin/python -m aristotle_backend.migrations
+```
+
+首次建表后还需要正式账号和课程内容。由数据负责人提供已授权的账号、题目版本、来源和审定记录，按[课程发布契约](backend_handoff_objects_408.md)核对后发布。已有业务库应先备份再迁移。公开演示口令会导致生产启动失败。生产环境会拒绝 demo 种子导入。
+
+## 启动和流量切换
+
+先将 `/opt/aristotle/current` 指到已构建并迁移的发布目录，确保服务账号可写仓库内 `.local/logs`。下面的 systemd 模板保存为 `/etc/systemd/system/aristotle@.service`。每个实例一份参数文件，例如 `/etc/aristotle/web.args` 的内容为 `ARGS=-m uvicorn aristotle_backend.release:create_app --factory --host 127.0.0.1 --port 8128`。其余三个文件分别使用表中的参数。
+
+| 实例 | ARGS |
+|---|---|
+| import | -m aristotle_backend.import_worker |
+| models | -m aristotle_backend.model_jobs |
+| finals | -m aristotle_backend.final_tests |
+
+```ini
+[Unit]
+Description=Aristotle 408 %i
+After=network-online.target docker.service
+
+[Service]
+User=aristotle
+WorkingDirectory=/opt/aristotle/current
+EnvironmentFile=/etc/aristotle/runtime.env
+EnvironmentFile=/etc/aristotle/%i.args
+ExecStart=/opt/aristotle/current/.venv/bin/python $ARGS
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now aristotle@{web,import,models,finals}.service
+curl --fail --silent http://127.0.0.1:8128/health
+```
+
+为已分配域名配置 DNS、80/443 和证书。在 Caddyfile 用实际域名替换下面的保留示例域名，执行 `caddy validate --config /etc/caddy/Caddyfile`，成功后重载 Caddy。
+
+```caddy
+study.example.org {
+    reverse_proxy 127.0.0.1:8128
+}
+```
+
+## 验收与故障恢复
+
+| 检查 | 操作和证据 |
+|---|---|
+| 版本与入口 | 记下 Git 提交、构建时间、部署人。外部设备打开 HTTPS 首页，浏览器应显示新版登录页且加载的 JS/CSS 返回 200；保留截图、时间、URL。 |
+| 数据和身份 | 检查健康接口的数据库和 schema revision；匿名访问知识接口应为 401。使用独立学生账号登录，读取四科，刷新并确认作答持久化。 |
+| 后台任务 | 查四个 systemd 实例的状态。用自编 PDF 核对从排队到可确认；用授权片段检查真实解释及引文；提交一份最终小测并检查成绩和反馈。模型健康标记只说明配置存在。 |
+| 运维观察 | 用 journalctl -u aristotle@web 或对应 worker 查询启动状态。应用脱敏日志保存在 .local/logs。对外提交截图时去掉凭据和学生数据。 |
+| 备份 | 在受限目录执行下列 pg_dump。记录发布版本、备份时间及校验和，限制读取权限。迁移前先在独立库验证可恢复。 |
+| 撤回发布 | 先停止流量和消费者，保留当前快照。若旧应用兼容当前结构，重新指向上一发布目录并重启服务；否则将备份恢复到独立新库，重放备份后删除记录、核对新增业务数据后再切换连接。保留原卷。 |
+
+```bash
+umask 077
+docker compose -p aristotle-prod --env-file /etc/aristotle/runtime.env exec -T postgres pg_dump -U "$ARISTOTLE_POSTGRES_USER" -d "$ARISTOTLE_POSTGRES_DB" -Fc > "$backup_file"
+```
+
+`backup_file` 应指向专用备份目录中的新文件。恢复时在同版本 PostgreSQL/pgvector 中先创建独立空库，再将上面命令的 `pg_dump ...` 部分换为 `pg_restore --exit-on-error -U "$ARISTOTLE_POSTGRES_USER" -d "$restore_db"`，以 `< "$backup_file"` 输入。在开放访问前核对用户、课程、作答、反馈以及资料删除记录。项目的[恢复演练脚本](../../scripts/rehearse_postgres_restore.py)可在专用测试实例中检查关键表与删除重放。
+
+## 12 月 1 日本地演练记录
+
+独立 Compose 项目使用回环端口 15483 和专用数据卷，迁移至 `0003_curriculum_tests`。演练库使用自编／演示内容和随机口令。以生产模式启动应用及三个 worker，实测 Vue 首页和其实际 JS 地址均返回 200，匿名知识接口 401，测试学生登录后取得 4 个科目。本轮验证结束后退出演练应用进程。外部模型调用、目标机的 systemd、域名、HTTPS 及公网访问待正式环境复核。
+
+正式发布后在此补录日期、目标地址、部署提交号、执行人、外部访问截图、模型任务编号及回滚版本，由另一位组员从校外或独立网络复验。

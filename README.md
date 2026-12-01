@@ -10,7 +10,7 @@
 
 学生可上传文本型 PDF、按原页确认片段并进行关键词检索。使用私人片段生成解释需要逐份资料授权和本次处理同意。模型反馈、阅读记录、诊断证据与课程掌握状态分别保存。[需求和验收清单](docs/requirements/session_requirements.md) · [本轮质量检查](docs/software/code_quality.md) · [未完成的验收](docs/software/remaining_work_20261126.md)
 
-课堂评审可从[后端工作索引 #9](https://github.com/AbracaSora/Aristotle/issues/9)按功能查看实现与用例，或[直接浏览 57 个评审提交及差异](https://github.com/AbracaSora/Aristotle/compare/feb760c...7b6e1cc)。这些提交是在交付时按依赖拆分的后端源码评审材料。
+后端实现和测试按功能列在[后端工作索引 #9](https://github.com/AbracaSora/Aristotle/issues/9)，对应的源码差异按依赖拆成了 [57 个评审提交](https://github.com/AbracaSora/Aristotle/compare/feb760c...7b6e1cc)。
 
 ## 早期诊断原型（2026-11-08）
 
