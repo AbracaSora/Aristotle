@@ -239,3 +239,19 @@ uv run --locked pytest -q
 uv run --locked ruff check code/backend code/core_engine tests scripts
 uv run --locked ruff format --check code/backend code/core_engine tests scripts
 ```
+
+## 12 月 1 日课程用例与实测
+
+| 核心逻辑文件 | 逐文件分支覆盖率 |
+|---|---:|
+| policy.py（诊断与推荐） | 97.06% |
+| curriculum.py（课程进度） | 88.89% |
+| curriculum_publication.py（发布） | 86.67% |
+| final_tests.py（最终小测任务） | 84.62% |
+| final_generation.py（生成校验） | 95.83% |
+| final_papers.py（判卷） | 88.24% |
+| providers.py（外部服务边界） | 88.89% |
+
+以上为 12 月 1 日完整护栏实测，7 个文件分别超过课程要求的 60% 和项目门槛 80%。SQLite 用例各自复制一份已迁移并用自编数据初始化的空白学习环境，保留真实密码验证和数据库行为；PostgreSQL 用例逐个创建独立 schema。可在根目录执行 `uv run python scripts/check_guardrails.py --full`，逐文件数据在 `.local/guardrails/guardrails.json` 的 `coverage.core_branches`。
+
+[日期越界缺陷与修复复验](https://github.com/AbracaSora/Aristotle/issues/11) · [诊断反馈按钮的浏览器复验](https://github.com/AbracaSora/Aristotle/issues/12) · [实机部署验收](deployment.md) · [测试与部署记录](../retrospection/2026-12-delivery.md)。

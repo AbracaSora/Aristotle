@@ -115,6 +115,8 @@
     └── integration/      # 集成测试
 ```
 
+[单元测试用例](tests/unit/test_cases.md) · [集成与端到端用例](tests/integration/test_cases.md) · [用户测试记录表](tests/Aristotle_agent_demo_user_test.md) · [部署与回滚](docs/software/deployment.md) · [十二月迭代记录](docs/retrospection/2026-12-delivery.md)
+
 ## 开发里程碑
 
 以下周次对应课程的 17 周安排，具体日历日期以课程进度为准。
