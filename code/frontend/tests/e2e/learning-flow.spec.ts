@@ -40,6 +40,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await practice.getByRole("button", {name:"返回学习空间"}).click();
   await expect(practice).toBeHidden();
   await page.getByRole("button", {name:"学习地图", exact:true}).first().click();
+  await page.getByRole("button", {name:"data-structures", exact:true}).click();
   await page.getByRole("button", {name:"线性结构与栈", exact:true}).click();
   const canvas = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img", {name:"知识点及其先修关系图"});
   await expect(canvas).toBeVisible();
@@ -55,6 +56,13 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await expect(page.getByRole("region", {name:"408 课程地图"})).toBeInViewport();
   await page.screenshot({path:"../../.local/learning-map-mobile.png",fullPage:true});
   const root = page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础", {exact:true})});
+  const scopeChanges: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "PATCH" && request.url().endsWith("/learning-scope")) {
+      scopeChanges.push(request.postData() || "");
+    }
+  });
   await root.getByRole("button").click();
   await expect(page.getByRole("region", {name:"课程掌握进度"})).toBeVisible();
+  expect(scopeChanges).toEqual([]);
 });

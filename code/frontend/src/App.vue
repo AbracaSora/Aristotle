@@ -131,9 +131,10 @@ async function refreshAll() {
 }
 const mapKnowledgeTarget = ref("");
 async function openMapKnowledge(id: string) {
-  const scope = scopes.value.find(s => s.published && s.knowledge_ids.includes(id));
-  if (scope && scope.id !== context.value?.selected_scope?.id) {
-    if (!(await workflow.choose(scope.id))) return;
+  const currentScope = context.value?.selected_scope;
+  if (!currentScope?.knowledge_ids.includes(id)) {
+    const scope = scopes.value.find(s => s.published && s.knowledge_ids.includes(id));
+    if (scope && !(await workflow.choose(scope.id))) return;
   }
   mapKnowledgeTarget.value = id;
   page.value = "学习中心";

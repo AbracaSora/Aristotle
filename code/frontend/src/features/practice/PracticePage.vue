@@ -123,7 +123,7 @@ function next() {
             {{ task.feedback.state.evidence_count }} 道不同题目证据
           </p>
           <div class="actions completion-actions">
-            <NButton type="primary" :loading="loading" @click="emit('nextTask')">{{
+            <NButton type="primary" :loading="loading" :disabled="loading" @click="emit('nextTask')">{{
               task.feedback.next_action === "diagnostic_next"
                 ? "继续下一段诊断"
                 : task.feedback.next_action === "retest"
