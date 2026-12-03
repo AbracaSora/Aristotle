@@ -23,6 +23,13 @@
 | 做完前六题，第七题会不会被漏掉？ | [推荐集成测试](integration/test_design_flow.py)中的 `test_practice_and_replacement_rank_by_student_history_across_diagnostic_rounds` 核对推荐顺序、换题排除和学生间隔离。 |
 | 学生能否在浏览器完成诊断、查到授权资料的原页？ | [诊断流程](../code/frontend/tests/e2e/learning-flow.spec.ts)和 [PDF 资料流程](../code/frontend/tests/e2e/material-source.spec.ts)。浏览器测试使用独立临时库和受控模型响应。 |
 
+| 维护者和管理员的操作 | 自动化证据 |
+|---|---|
+| 逐题核验理由和确认状态是否互相隔离？课程包被拒绝后能否原地修订？ | [候选审核](../code/frontend/tests/e2e/content-review.spec.ts)使用真实发布接口。[课程发布页面](../code/frontend/tests/e2e/course-publication.spec.ts)覆盖真实拒绝与受控成功响应，实际持久化和版本校验见下表的课程发布测试。 |
+| 试卷超过 20 份时能否翻页并保留所选试卷？ | [历史试卷](../code/frontend/tests/e2e/paper-history.spec.ts)提供 21 份受控记录，依次查看两页的试卷详情。 |
+| 管理员能否看见实际请求数和保存后的生效限制？ | [模型设置页面](../code/frontend/tests/e2e/model-settings.spec.ts)提供受控调用记录，并通过真实接口保存超时。[管理员接口](integration/test_admin_model_limits.py)核对环境配置、已保存的限制与禁用状态。 |
+| 恢复旧备份会不会让已删除的个人资料重新出现？ | [删除日志回归](integration/test_deletion_journal.py)覆盖授权、重复删除、日志异常及跨页重放。[PostgreSQL 恢复演练](../scripts/rehearse_postgres_restore.py)删除源库后从旧备份恢复，核对资料删除和五张表的行摘要。 |
+
 ### 课程接口测试按业务查找
 
 | 被测行为 | 可执行脚本 |
@@ -46,7 +53,7 @@
 | `npm --prefix code/frontend test` | 前端类型检查及 [Vitest](../code/frontend/src/__tests__) 状态、流程和布局测试。 |
 | `npm --prefix code/frontend run test:e2e` | [Playwright](../code/frontend/tests/e2e) 启动前后端并操作浏览器。需要可用的浏览器及本机端口。 |
 
-[后端 CI](../.github/workflows/backend.yml) 在严格护栏中跑 Python 套件，再用 PostgreSQL 单独跑集成测试，两次运行有重合。[前端 CI](../.github/workflows/frontend.yml) 运行 Vitest 和构建。三条 Playwright 场景另行执行。
+[后端 CI](../.github/workflows/backend.yml) 在严格护栏中跑 Python 套件，再用 PostgreSQL 单独跑集成测试，两次运行有重合。[前端 CI](../.github/workflows/frontend.yml) 运行 Vitest 和构建。Playwright 场景另行执行。
 
 ## 参考资料
 

@@ -196,3 +196,9 @@ Vue 现在通过上述接口创建新任务与作答；业务数据不再写入 
 生产同源入口使用 `aristotle_backend.release:create_app`，根路径提供打包的 Vue 客户端，`/demo` 保留调试页；API 使用原路径与鉴权。维护者向 `POST /api/v1/admin/curriculum` 发布标准题时，若带时区的创建或更新时间换算到 UTC 后超出可表示年份，返回 HTTP 422。复现与两端边界见 [Issue #11](https://github.com/AbracaSora/Aristotle/issues/11)。
 
 资料解释任务对模型回复分两步校验。先检查 JSON 字段类型，`insufficient_evidence` 只接受布尔值。再检查每个引用 ID 均来自本次所选来源且没有重复。声称证据充足时必须至少有一条引用。校验失败时，任务返回 `invalid_output`，学生端没有可展示的模型答案。[解释任务回归 A03–A04](../../tests/integration/test_cases.md#智能体运行时护栏)
+
+## 管理台与资料删除
+
+`GET /api/v1/admin/provider-settings` 返回保存的表单配置和 `active_limits`。后者使用生成模型适配器实际读取的单次超时、重试次数、任务总时限和每日标注额度。禁用或配置无效时为 null。管理员的调用统计来自 `GET /api/v1/admin/model-calls` 最近 100 条记录的 `external_calls`，一次重试也计入实际请求。
+
+`DELETE /api/v1/materials/{material_id}` 仅接受资料所有者的请求。启用独立日志后，每次成功响应 204 前都已持久化删除意图并清除业务内容。记录失败返回 503，可重试。安装及重放操作见[部署与恢复](deployment.md#资料删除与恢复)。
