@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from .annotation_rules import RULE_VERSION, RULES
 from .config import database_url
 from .db import Annotation, Attempt, Audit, Question, Review, ServiceJob, SystemSetting, User, open_database
+from .deletion_journal import replay_deletions
 from .providers import (
     GenerationPrompt,
     ModelContext,
@@ -337,6 +338,7 @@ def main():
     args = parser.parse_args()
     engine, sessions = open_database(database_url())
     try:
+        replay_deletions(sessions)
         while True:
             expire_running(sessions)
             result = run_job(sessions)

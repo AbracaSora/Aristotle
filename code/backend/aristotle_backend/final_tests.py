@@ -9,6 +9,7 @@ from sqlalchemy import or_, select
 
 from .curriculum import iso, lock_user
 from .db import Attempt, FinalTest, Question, User
+from .deletion_journal import replay_deletions
 from .final_generation import expire_generating, run_generation
 from .final_papers import create_test as create_test
 from .final_papers import created_view as created_view
@@ -203,6 +204,7 @@ def main():
     args = parser.parse_args()
     engine, sessions = open_database(database_url())
     try:
+        replay_deletions(sessions)
         while True:
             expire_generating(sessions)
             recover_feedback(sessions)

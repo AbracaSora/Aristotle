@@ -5,6 +5,7 @@ import time
 
 from .config import database_url
 from .db import open_database
+from .deletion_journal import replay_deletions
 from .import_jobs import expire_imports, run_import
 
 
@@ -17,6 +18,7 @@ def main():
     args = parser.parse_args()
     engine, sessions = open_database(database_url())
     try:
+        replay_deletions(sessions)
         while True:
             expire_imports(sessions)
             result = run_import(sessions)

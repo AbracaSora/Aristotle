@@ -23,6 +23,7 @@ test -s code/frontend/dist/index.html
 | ARISTOTLE_ENV、PYTHON_DOTENV_DISABLED | 分别设为 production、1，明确运行环境 |
 | ARISTOTLE_POSTGRES_DB、ARISTOTLE_POSTGRES_USER、ARISTOTLE_POSTGRES_PASSWORD、ARISTOTLE_POSTGRES_PORT | 单独的业务库、数据库角色、随机口令、回环映射端口（如 5433） |
 | ARISTOTLE_DATABASE_URL | postgresql+psycopg://用户:URL编码后的口令@127.0.0.1:映射端口/数据库名 |
+| ARISTOTLE_DELETION_JOURNAL | API 和三个 worker 共用的独立持久卷文件，例如 /var/lib/aristotle-privacy/deletions.sqlite3，使用支持 SQLite 文件锁的本地文件系统 |
 | ARISTOTLE_CORS_ORIGINS | 正式 HTTPS 客户端源地址 |
 | ARISTOTLE_INLINE_WORKER | 0，任务由独立 worker 领取 |
 | ARISTOTLE_LLM_BASE_URL、ARISTOTLE_LLM_MODEL、ARISTOTLE_LLM_API_KEY | 生成服务地址、模型名和后端密钥；智能体功能验收需具备服务额度 |
@@ -37,6 +38,8 @@ set +a
 docker compose -p aristotle-prod --env-file /etc/aristotle/runtime.env up -d --wait postgres
 .venv/bin/python -m aristotle_backend.migrations
 ```
+
+首次启用删除日志时，停止 API 和三个 worker，挂载独立卷，确认服务账号独占读写目录，再从当前已迁移的业务库执行一次 `.venv/bin/python scripts/material_deletions.py init`。该命令创建权限 0600 的文件并导入已有删除记录，遇到已存在文件会停止。生产环境要求显式配置日志路径。开发和测试环境可通过同一变量启用。
 
 首次建表后还需要正式账号和课程内容。由数据负责人提供已授权的账号、题目版本、来源和审定记录，按[课程发布契约](backend_handoff_objects_408.md)核对后发布。已有业务库应先备份再迁移。公开演示口令会导致生产启动失败。生产环境会拒绝 demo 种子导入。
 
@@ -100,6 +103,12 @@ docker compose -p aristotle-prod --env-file /etc/aristotle/runtime.env exec -T p
 ```
 
 `backup_file` 应指向专用备份目录中的新文件。恢复时在同版本 PostgreSQL/pgvector 中先创建独立空库，再将上面命令的 `pg_dump ...` 部分换为 `pg_restore --exit-on-error -U "$ARISTOTLE_POSTGRES_USER" -d "$restore_db"`，以 `< "$backup_file"` 输入。在开放访问前核对用户、课程、作答、反馈以及资料删除记录。项目的[恢复演练脚本](../../scripts/rehearse_postgres_restore.py)可在专用测试实例中检查关键表与删除重放。
+
+### 资料删除与恢复
+
+学生删除资料时，服务先将资料 ID 持久化到独立日志，再清除业务库中的资料和派生内容。独立日志只存资料 ID。日志写入失败时，接口返回 503，学生可重试。业务备份保留期间须保留对应的全部删除记录并独立备份日志。可用 SQLite 在线备份工具保存一致副本。
+
+恢复旧业务备份时，保持流量及三个 worker 停止，挂载包含最近一次成功删除的独立日志。将 `ARISTOTLE_DATABASE_URL` 指向恢复库，执行 `.venv/bin/python scripts/material_deletions.py replay` 并核对删除结果，再开放访问。API 和三个 worker 启动时也执行相同的幂等重放。如果原日志丢失、不可读或损坏，先恢复可靠的最新日志才可启动；在旧库上重新初始化会遗漏备份后的删除。
 
 ## 12 月 1 日本地演练记录
 

@@ -7,16 +7,17 @@ import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 from aristotle_backend.app import create_app
 from aristotle_backend.config import database_url
-from aristotle_backend.db import Material
-from aristotle_backend.flow_support import erase_material
+from aristotle_backend.db import Material, open_database
+from aristotle_backend.deletion_journal import initialize, replay_deletions
 from aristotle_backend.migrations import upgrade_database
 from aristotle_backend.seed import seed_demo
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,34 +79,14 @@ def core_snapshot(db):
     return result
 
 
-def verify_restore(target, journal, baseline):
-    app = create_app(target)
-    try:
-        with app.state.sessions.begin() as db:
-            if core_snapshot(db) != baseline:
-                raise RuntimeError("Restored learning or review rows differ from snapshot")
-            for key in json.loads(journal.read_text()):
-                row = db.get(Material, key)
-                if row is None or not row.text:
-                    raise RuntimeError("Snapshot has no pre-deletion material for the replay")
-                erase_material(db, row)
-        with app.state.sessions() as db:
-            for key in json.loads(journal.read_text()):
-                row = db.get(Material, key)
-                if not row.deleted or row.text or row.confirmed or row.external_processing_allowed:
-                    raise RuntimeError("Deleted content or permission resurfaced")
-    finally:
-        app.state.engine.dispose()
-
-
-def rehearse():
-    base = make_url(database_url())
-    if base.get_backend_name() != "postgresql" or base.host not in {"localhost", "127.0.0.1", "::1"}:
-        raise RuntimeError("Requires a locally published Compose PostgreSQL connection")
+def snapshot_then_delete(base, archive, journal):
     with ExitStack() as cleanup:
-        source, target = (cleanup.enter_context(scratch_database(base)) for _ in range(2))
-        folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory()))
+        source = cleanup.enter_context(scratch_database(base))
         upgrade_database(source)
+        engine, sessions = open_database(source)
+        cleanup.callback(engine.dispose)
+        with sessions() as db:
+            initialize(journal, db)
         app = create_app(source)
         cleanup.callback(app.state.engine.dispose)
         seed_demo(app.state.sessions)
@@ -113,15 +94,45 @@ def rehearse():
         headers, key = write_fixture(api)
         with app.state.sessions() as db:
             baseline = core_snapshot(db)
-        archive, journal = folder / "snapshot.dump", folder / "deleted.json"
         with archive.open("xb") as stream:
             postgres_tool("pg_dump", base.username, "-Fc", "-d", make_url(source).database, stdout=stream)
         api.delete("/api/v1/materials/" + key, headers=headers).raise_for_status()
-        with app.state.sessions() as db:
-            deleted = list(db.scalars(select(Material.id).where(Material.deleted.is_(True))))
-        if key not in deleted:
-            raise RuntimeError("Deletion was not recorded in source")
-        journal.write_text(json.dumps(deleted))
+        return baseline, key
+
+
+def verify_restore(target, key, baseline):
+    engine, sessions = open_database(target)
+    try:
+        with sessions() as db:
+            row = db.get(Material, key)
+            if row is None or row.deleted or not row.text:
+                raise RuntimeError("Archive lacks original pre-deletion content")
+        app = create_app(target)
+        try:
+            with app.state.sessions() as db:
+                row = db.get(Material, key)
+                if not row.deleted or row.text or row.confirmed or row.external_processing_allowed:
+                    raise RuntimeError("Deleted content or permission resurfaced")
+                if core_snapshot(db) != baseline:
+                    raise RuntimeError("Restored learning or review rows differ from snapshot")
+            if replay_deletions(sessions):
+                raise RuntimeError("Second replay must be idempotent")
+        finally:
+            app.state.engine.dispose()
+    finally:
+        engine.dispose()
+
+
+def rehearse():
+    base = make_url(database_url())
+    if base.get_backend_name() != "postgresql" or base.host not in {"localhost", "127.0.0.1", "::1"}:
+        raise RuntimeError("Requires a locally published Compose PostgreSQL connection")
+    with ExitStack() as cleanup:
+        folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory()))
+        archive, journal = folder / "snapshot.dump", folder / "deletions.sqlite3"
+        cleanup.enter_context(patch.dict(os.environ, ARISTOTLE_DELETION_JOURNAL=str(journal)))
+        baseline, key = snapshot_then_delete(base, archive, journal)
+        target = cleanup.enter_context(scratch_database(base))
         started = time.monotonic()
         with archive.open("rb") as stream:
             postgres_tool(
@@ -133,12 +144,12 @@ def rehearse():
                 make_url(target).database,
                 stdin=stream,
             )
-        verify_restore(target, journal, baseline)
+        verify_restore(target, key, baseline)
         return {
-            "storage": "PostgreSQL / pgvector, two isolated databases",
+            "storage": "PostgreSQL / pgvector, source removed before restore",
             "tables_verified": {k: v[0] for k, v in baseline.items()},
             "matched_row_digests": True,
-            "replayed_material_deletions": len(deleted),
+            "replayed_material_deletions": 1,
             "restore_and_verify_seconds": round(time.monotonic() - started, 3),
             "archive_bytes": archive.stat().st_size,
         }

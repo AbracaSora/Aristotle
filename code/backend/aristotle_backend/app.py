@@ -24,6 +24,7 @@ from .curriculum_routes import install_curriculum_routes
 from .db import (
     open_database,
 )
+from .deletion_journal import replay_deletions
 from .flow_routes import install_flow_routes
 from .legacy_content_routes import install_legacy_content_routes
 from .schemas import (
@@ -43,6 +44,7 @@ def create_app(database_url: str | None = None, *, demo_home: bool = True):
 
     try:
         validate_accounts(sessions)
+        replay_deletions(sessions)
     except Exception:
         engine.dispose()
         raise

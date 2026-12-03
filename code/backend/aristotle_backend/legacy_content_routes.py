@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select, update
 
 from .api_access import current_user, fail, get_db, maintainer, maintainer_session, student
-from .api_views import active_graph, audit_record, material_view, owned, question_view
+from .api_views import active_graph, audit_record, material_view, question_view
 from .db import (
     Annotation,
     Audit,
@@ -17,6 +17,7 @@ from .db import (
     Review,
     SystemSetting,
 )
+from .deletion_journal import JournalUnavailable, record_deletion
 from .flow_support import erase_material
 from .schemas import (
     CandidateInput,
@@ -27,6 +28,15 @@ from .schemas import (
     QuestionView,
     ReviewInput,
 )
+
+
+def locked_material(db, material_id, user):
+    row = db.scalar(
+        select(Material).where(Material.id == material_id, Material.user_id == user.id).with_for_update()
+    )
+    if not row:
+        fail(404, "资源不存在")
+    return row
 
 
 def install_legacy_content_routes(app):
@@ -48,11 +58,7 @@ def install_legacy_content_routes(app):
 
     @app.patch("/api/v1/materials/{material_id}", tags=["个人资料"])
     def update_material(material_id: str, body: MaterialUpdate, user=Depends(student), db=Depends(get_db)):
-        row = db.scalar(
-            select(Material).where(Material.id == material_id, Material.user_id == user.id).with_for_update()
-        )
-        if not row:
-            fail(404, "资源不存在")
+        row = locked_material(db, material_id, user)
         if row.deleted:
             fail(404, "资源不存在")
         if body.knowledge_id not in {n["id"] for n in active_graph(db).nodes}:
@@ -71,7 +77,11 @@ def install_legacy_content_routes(app):
 
     @app.delete("/api/v1/materials/{material_id}", status_code=204, tags=["个人资料"])
     def delete_material(material_id: str, user=Depends(student), db=Depends(get_db)):
-        row = owned(db, Material, material_id, user)
+        row = locked_material(db, material_id, user)
+        try:
+            record_deletion(row.id)
+        except JournalUnavailable:
+            fail(503, "删除日志暂不可用，请重试删除")
         erase_material(db, row)
         db.commit()
         return Response(status_code=204)
