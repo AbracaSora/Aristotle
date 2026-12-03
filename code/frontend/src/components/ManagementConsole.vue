@@ -4,13 +4,12 @@ import {
   NButton,
   NInput,
   NSelect,
-  NCheckbox,
   NAlert,
   NTag,
   NInputNumber,
 } from "naive-ui";
-import type { User, Job } from "../types";
-import { levelLabels } from "../types";
+import { levelLabels, type User, type Job, type Level } from "../types";
+import CandidateReview from "./CandidateReview.vue";
 const props = defineProps<{
   user: User;
   call: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -25,9 +24,8 @@ const questions = ref<any[]>([]),
   busy = ref(false),
   selected = ref(""),
   scenario = ref("normal"),
-  level = ref("understand"),
+  simulatedLevel = ref<Level>("understand"),
   reason = ref(""),
-  verified = ref(false),
   result = ref<Job | null>(null),
   notice = ref("");
 const draft = ref(
@@ -48,8 +46,6 @@ const draft = ref(
 );
 const graphJSON = ref("");
 const modelStatus = ref<any>(null), modelCalls = ref<any[]>([]);
-const levels = Object.entries(levelLabels)
-  .map(([value, label]) => ({ value, label }));
 async function reload() {
   const [j, a, live] = await Promise.all([
     props.call<{ items: Job[] }>("/admin/jobs"),
@@ -125,23 +121,14 @@ async function annotate() {
     result.value = await props.call<Job>(
       `/admin/questions/${selected.value}/annotation-jobs`,
       "POST",
-      { scenario: scenario.value, suggested_level: level.value },
+      { scenario: scenario.value, suggested_level: simulatedLevel.value },
     );
   });
 }
-async function review(c: any, decision: string) {
+async function review(id: string, body: { decision: string }) {
   await run(async () => {
-    await props.call(`/admin/candidates/${c.id}/review`, "POST", {
-      decision,
-      reason: reason.value,
-      final_level: decision === "approve" ? level.value : null,
-      content_verified: verified.value,
-    });
-    verified.value = false;
-    notice.value =
-      decision === "approve"
-        ? "已发布审核通过的新版本。"
-        : "已驳回，可修订后重新提交。";
+    await props.call(`/admin/candidates/${id}/review`, "POST", body);
+    notice.value = body.decision === "approve" ? "已发布审核通过的题目版本。" : "已驳回候选。";
   });
 }
 async function resolve(r: any, action: string) {
@@ -205,6 +192,9 @@ onMounted(() => run(reload));
               .map((q) => ({ label: q.key + ' · ' + q.prompt, value: q.key }))
           "
         /><NSelect
+          aria-label="模拟候选标签" v-model:value="simulatedLevel"
+          :options="Object.entries(levelLabels).map(([value, label]) => ({ value, label }))"
+        /><NSelect
           aria-label="标注模拟情形"
           v-model:value="scenario"
           :options="[
@@ -248,54 +238,8 @@ onMounted(() => run(reload));
     </section>
     <section class="panel">
       <h2>3. 人工审核与问题处理</h2>
-      <label class="field"
-        >最终认知活动<NSelect v-model:value="level" :options="levels" /></label
-      ><label class="field"
-        >审核 / 处理理由<NInput
-          v-model:value="reason"
-          type="textarea"
-          placeholder="结合解题步骤说明判断、修正和停用原因" /></label
-      ><NCheckbox v-model:checked="verified"
-        >已核验完整题干、标准答案和解析的正确性</NCheckbox
-      >
-      <article
-        v-for="c in candidates.filter((c) => c.decision === 'pending')"
-        :key="c.id"
-        class="source-chunk"
-      >
-        <NAlert v-if="c.needs_attention" type="warning"
-          >重点复核：低置信度或存在歧义</NAlert
-        >
-        <h3>{{ c.question_key }} · {{ c.candidate.primary_level }}</h3>
-        <p>{{ questions.find((q) => q.key === c.question_key)?.prompt }}</p>
-        <p>
-          标准答案：{{ questions.find((q) => q.key === c.question_key)?.answer
-          }}<br />解析：{{
-            questions.find((q) => q.key === c.question_key)?.explanation
-          }}
-        </p>
-        <p>
-          {{ c.candidate.rationale }} · 置信度 {{ c.candidate.confidence
-          }}<br />{{ c.candidate.ambiguity_note }}
-        </p>
-        <p class="muted">
-          {{ c.provider }} · {{ c.rule_version }} · 题目 v{{
-            c.candidate.question_version
-          }}
-        </p>
-        <div class="actions">
-          <NButton
-            type="primary"
-            :disabled="busy || !verified || !reason.trim()"
-            @click="review(c, 'approve')"
-            >确认标签并发布</NButton
-          ><NButton
-            :disabled="busy || !reason.trim()"
-            @click="review(c, 'reject')"
-            >驳回候选</NButton
-          >
-        </div>
-      </article>
+      <CandidateReview v-for="c in candidates.filter(c => c.decision === 'pending')" :key="c.id"
+        :candidate="c" :question="questions.find(q => q.key === c.question_key)" :busy="busy" @review="review(c.id, $event)" />
       <details class="history-details">
         <summary>已审核标注与修订记录</summary>
         <article
@@ -317,6 +261,7 @@ onMounted(() => run(reload));
         </article>
       </details>
       <h3>学习者上报</h3>
+      <label v-if="reports.some(r => r.status === 'open')" class="field">处理理由<NInput v-model:value="reason" type="textarea" /></label>
       <p v-if="!reports.length" class="muted">暂无问题报告。</p>
       <article v-for="r in reports" :key="r.id" class="source-chunk">
         <NTag>{{ r.status }}</NTag>
