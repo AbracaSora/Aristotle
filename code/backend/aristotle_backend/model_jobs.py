@@ -6,7 +6,7 @@ from functools import partial
 from threading import Lock
 from uuid import uuid4
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 from sqlalchemy import select, update
 
 from .annotation_rules import RULE_VERSION, RULES
@@ -33,7 +33,7 @@ _queue_lock = Lock()
 class ExplanationOutput(Input):
     answer: Text = Field(max_length=5000)
     citations: list[str] = Field(max_length=6)
-    insufficient_evidence: bool
+    insufficient_evidence: StrictBool
 
 
 def ensure_enabled(db):

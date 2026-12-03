@@ -16,3 +16,18 @@
 I01–I02 对应[发布校验](curriculum/test_publication.py)中的 `test_publication_rejects_unrepresentable_utc_dates`。I03 对应[先修与订正](curriculum/test_progress.py)中的 `test_latest_answers_gate_each_completed_predecessor`。I04–I05 对应[部署入口测试](test_release.py)。E01、E02、E03 的完整可执行步骤见[初始诊断](../../code/frontend/tests/e2e/learning-flow.spec.ts)、[课程掌握](../../code/frontend/tests/e2e/course-progress.spec.ts)和[资料溯源](../../code/frontend/tests/e2e/material-source.spec.ts)。
 
 同一日期缺陷的两个输入分别检验 UTC 表示范围的两端。复现、修复和回归结果记在 [Issue #11](https://github.com/AbracaSora/Aristotle/issues/11)。现场观察及学习者对反馈的判断另填[交叉用户测试表](../Aristotle_agent_demo_user_test.md)。
+
+## 智能体运行时护栏
+
+使用 FastAPI 测试客户端、隔离数据库和模拟模型。对输入侧核对实际外发次数，对输出侧核对学生能读到的结果和持久化学习状态。资料索引、解释和标注用例位于[模型辅助集成测试](test_model_assistance.py)，评语用例位于[小测后台任务](curriculum/test_final_test_jobs.py)。
+
+| 编号 | 场景与输入 | 可观察的预期结果 | 对应测试函数 |
+|---|---|---|---|
+| A01 | 学生确认自己的私人讲义，通过关键词检索；随后请求建立索引或语义检索，均未提供本次外发同意。 | 本人能本地检索，另一学生看不到片段；两次外部处理请求均返回 403，模拟服务收到 0 次请求。 | `test_keyword_sources_obey_confirmation_ownership_and_explicit_outbound_consent` |
+| A02 | 首次调用期间撤回讲义授权，分别触发下一批索引、索引重试、解释重试。 | 每种场景都只发出首次请求，账本外发次数为 1，撤回的私人索引条目为 0。 | `test_no_new_outbound_request_after_private_source_consent_changes` |
+| A03 | 模拟模型在解释中引用本次请求以外的来源 ID。 | 任务失败并记录 `invalid_output`，结果中无答案，学生学习状态与请求前一致。 | `test_unknown_citations_are_rejected_and_explanations_never_change_evidence` |
+| A04 | 无引用时分别返回 JSON 布尔值 `true`、`false`、字符串 `"true"` 和数字 `1`。 | 仅第一种可返回“资料不足”的解释，来源列表为空。其余三种均为 `invalid_output`，不展示模型答案。四种情况均核对学习状态。 | `test_uncited_explanation_requires_explicit_insufficient_evidence` |
+| A05 | 学生及维护者分别请求模型标注同一草稿题。 | 学生请求返回 403；维护者获得待审核候选，人工核验前练习题集中没有该题。 | `test_real_annotation_is_only_a_candidate_until_human_review` |
+| A06 | 交卷后账号角色发生变化，或评语生成超时后收到迟到响应。 | 保留交卷时的分数与事件，显示规则反馈，并分别记录 `role_changed` 或 `interrupted`。 | `test_delayed_feedback_preserves_grade_and_fallback` |
+
+运行 `uv run pytest -q tests/integration/test_model_assistance.py tests/integration/curriculum/test_final_test_jobs.py`。这些断言能验证授权、引用 ID 和判分边界。引用 ID 有效时，解释文字是否得到原文支持仍需核对原文。

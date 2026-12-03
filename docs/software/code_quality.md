@@ -284,3 +284,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 ### 2026-12-03 测试结构
 
 原课程接口测试文件有 1,222 行。拆分后的四个测试文件分别为学生进度 326 行、课程发布 209 行、最终小测 270 行、后台任务 284 行。pytest 在拆分前后均收集到 265 项，其中课程接口 58 项。[测试索引和运行命令](../../tests/README.md)
+
+资料解释输出的四组回归覆盖两个布尔值和两种类型错误。修复前字符串与数值两项失败，修复后四项通过。[用例 A04 与运行方式](../../tests/integration/test_cases.md#智能体运行时护栏)

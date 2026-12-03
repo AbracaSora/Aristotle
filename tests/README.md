@@ -11,6 +11,8 @@
 | 一次修复如何证明有效 | [质量报告](../docs/software/code_quality.md)列出复现与修复后的表现。[评审记录](../docs/software/code_review.md)中 SM-39 至 SM-43 对应跨章先修、课程练习、诊断复测与推荐。 |
 | 外组学生实际使用后的反馈 | [跨组互测任务和记录表](Aristotle_agent_demo_user_test.md)。现场观察、参与者反馈及复测证据待外组填写。 |
 
+[诊断与推荐的边界用例 D01–R01](unit/test_cases.md#诊断证据与推荐顺序) · [智能体运行时护栏 A01–A06](integration/test_cases.md#智能体运行时护栏)
+
 ## 从学习行为找到断言
 
 | 业务问题 | 自动化证据 |
@@ -49,6 +51,7 @@
 ## 参考资料
 
 - 课程给出了用例表字段，要求至少 10 个用例，涵盖等价类、边界值和场景法，并指定单元与集成测试目录。[测试用例与第 11 周检查要求](https://github.com/bettermorn/IntelligentSWEPractice/blob/b6aa86e6e9ac4c414bd84302e6ee0fdff2af07a2/courseware/pages/part4test.md#L622-L651)
-- 课件引用的 HealthAssistant 示例可用于对照用例的写法。[课程示例用例文档](https://github.com/bettermorn/AIAgent/blob/main/code/IndustryAgent/HealthAssistant/HealthAssistant-测试用例.md)
+- HealthAssistant 按模块列出输入、预期及交互断言。A01–A06 沿用这种写法，检查模型调用次数、任务结果及学生状态。[课程示例用例文档](https://github.com/bettermorn/AIAgent/blob/main/code/IndustryAgent/HealthAssistant/HealthAssistant-测试用例.md)
 - 课程仓库模板给出了单元测试、集成测试和用户测试材料的目录位置。[仓库结构模板](https://github.com/bettermorn/IntelligentSWEPractice/blob/b6aa86e6e9ac4c414bd84302e6ee0fdff2af07a2/courseware/pages/part5deploy.md#L2097-L2126)
 - 查看一次自动检查的触发提交、任务和各步骤输出，可参照 [GitHub Actions 运行记录说明](https://docs.github.com/en/actions/how-tos/monitor-workflows/view-workflow-run-history)。
+- TCMRxAgent 的运行时护栏依次检查输入、候选和生成结果。Aristotle 在资料外发前检查授权，标注候选进入人工审核，生成解释返回前检查证据标志和引用。[参考代码](https://github.com/bettermorn/TCMRxAgent/blob/main/agent/tcmagent/core/guardrails.py) · [本项目模型任务](../code/backend/aristotle_backend/model_jobs.py)

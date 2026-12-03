@@ -258,6 +258,30 @@ def test_unknown_citations_are_rejected_and_explanations_never_change_evidence(c
     assert client.get("/api/v1/learning-state", headers=h).json() == before
 
 
+@pytest.mark.parametrize(
+    ("flag", "expected"),
+    [(True, "succeeded"), (False, "failed"), ("true", "failed"), (1, "failed")],
+    ids=["explicit-insufficient", "missing-citation", "string-flag", "numeric-flag"],
+)
+def test_uncited_explanation_requires_explicit_insufficient_evidence(
+    client, login, models, app, flag, expected
+):
+    headers = login()
+    before = client.get("/api/v1/learning-state", headers=headers).json()
+    output = {"answer": "现有资料不足以解释这个问题。", "citations": [], "insufficient_evidence": flag}
+    response = {"choices": [{"message": {"content": json.dumps(output)}}]}
+    app.state.model_transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+    job = explain(client, headers, sources(client, headers))
+    assert job["status"] == expected
+    if expected == "failed":
+        assert job["result"]["error_code"] == "invalid_output"
+        assert "answer" not in job["result"]
+    else:
+        assert job["result"]["insufficient_evidence"] is True
+        assert job["result"]["answer"] == output["answer"] and job["result"]["sources"] == []
+    assert client.get("/api/v1/learning-state", headers=headers).json() == before
+
+
 def test_real_annotation_is_only_a_candidate_until_human_review(client, login, models, app):
     h, editor = login(), login("editor")
     body = {
