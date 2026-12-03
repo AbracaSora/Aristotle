@@ -9,6 +9,7 @@ import {
   NInputNumber,
 } from "naive-ui";
 import { levelLabels, type User, type Job, type Level } from "../types";
+import CurriculumPublisher from "./CurriculumPublisher.vue";
 import CandidateReview from "./CandidateReview.vue";
 const props = defineProps<{
   user: User;
@@ -285,8 +286,9 @@ onMounted(() => run(reload));
         </div>
       </article>
     </section>
+    <CurriculumPublisher :call="call" />
     <details class="panel">
-      <summary>维护知识图（现有 API）</summary>
+      <summary>维护旧版独立知识图</summary>
       <p class="muted">
         提交 version 和
         nodes（id/name/prerequisites）。先修成环、引用不存在及删除仍被内容引用的知识点均会被拒绝。

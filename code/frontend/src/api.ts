@@ -49,7 +49,9 @@ export function createApiClient(
       }
       if (!response.ok) {
         const fields = data?.error?.fields
-          ?.map((field: { message: string }) => field.message)
+          ?.map((field: { message: string; location?: (string | number)[] }) =>
+            [field.location?.filter(part => part !== "body").join("."), field.message].filter(Boolean).join("："),
+          )
           .join("；");
         throw new ApiError(
           response.status,
