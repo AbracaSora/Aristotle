@@ -46,6 +46,7 @@ const draft = ref(
   ),
 );
 const graphJSON = ref("");
+const activeLimits = ref<{timeout_seconds:number; retries:number; total_budget_seconds:number; daily_annotation_limit:number} | null>(null);
 const modelStatus = ref<any>(null), modelCalls = ref<any[]>([]);
 async function reload() {
   const [j, a, live] = await Promise.all([
@@ -70,7 +71,9 @@ async function reload() {
       props.call<any>("/admin/provider-settings"),
       props.call<{ items: User[] }>("/admin/users"),
     ]);
-    settings.value = s.settings;
+    // Older installations stored "mock" even when external processing was enabled.
+    settings.value = { ...s.settings, mode: s.settings.mode === "disabled" ? "disabled" : "live" };
+    activeLimits.value = s.active_limits;
     users.value = u.items;
     modelCalls.value = (await props.call<{items:any[]}>("/admin/model-calls")).items;
   }
@@ -153,7 +156,7 @@ onMounted(() => run(reload));
   <NAlert type="info" class="notice"
     >认知标注可明确选择真实模型或故障模拟。草稿 → 候选 → 人工核验答案、解析和标签 → 发布。模型不能自行发布内容。</NAlert
   >
-  <section class="panel" v-if="modelStatus"><h3>真实模型服务</h3><p>生成：{{modelStatus.generation.configured ? modelStatus.generation.model : '尚未配置'}} · Embedding：{{modelStatus.embedding.configured ? modelStatus.embedding.model : '尚未配置'}} · {{modelStatus.enabled ? '允许显式调用' : '管理员已禁用'}}</p><p class="muted">服务地址与密钥仅在后端 .env 配置。没有配置时不伪造模型输出。</p><details v-if="user.role==='admin'"><summary>模型调用记录（不含问题或私人正文）</summary><p v-for="c in modelCalls" :key="c.id">{{c.purpose}} · {{c.model}} · {{c.status}} · 实际请求 {{c.external_calls}} · {{c.usage?.total_tokens ?? '未知'}} tokens · {{c.error_code}}</p></details></section>
+  <section class="panel" v-if="modelStatus"><h3>模型连接状态</h3><p>生成：{{modelStatus.generation.configured ? modelStatus.generation.model : '尚未配置'}} · Embedding：{{modelStatus.embedding.configured ? modelStatus.embedding.model : '尚未配置'}} · {{modelStatus.enabled ? '允许显式调用' : '管理员已禁用'}}</p><p class="muted">服务地址、模型名和密钥由后端环境配置。</p><details v-if="user.role==='admin'"><summary>模型调用记录（不含问题或私人正文）</summary><p v-for="c in modelCalls" :key="c.id">{{c.purpose}} · {{c.model}} · {{c.status}} · 实际请求 {{c.external_calls}} · {{c.usage?.total_tokens ?? '未知'}} tokens · {{c.error_code}}</p></details></section>
   <NAlert v-if="notice" type="info" class="notice">{{ notice }}</NAlert>
   <template v-if="user.role === 'maintainer'">
     <section class="panel">
@@ -312,17 +315,17 @@ onMounted(() => run(reload));
   </template>
   <template v-else-if="settings">
     <section class="panel">
-      <h2>模型服务配置 · mock 适配器</h2>
+      <h2>模型调用设置</h2>
       <NSelect
         v-model:value="settings.mode"
         :options="[
-          { label: '启用 mock', value: 'mock' },
+          { label: '允许已配置的模型服务', value: 'live' },
           { label: '禁用模型（学习继续使用已发布内容）', value: 'disabled' },
         ]"
       />
       <div class="settings-grid">
         <label
-          >单次超时（秒，模拟）<NInputNumber
+          >单次超时（秒）<NInputNumber
             v-model:value="settings.timeout_seconds"
             :min="1"
             :max="30" /></label
@@ -332,22 +335,20 @@ onMounted(() => run(reload));
             :min="0"
             :max="1" /></label
         ><label
-          >总预算（秒，模拟）<NInputNumber
+          >任务总时限（秒）<NInputNumber
             v-model:value="settings.total_budget_seconds"
             :min="1"
             :max="65" /></label
         ><label
-          >每日调用上限（北京时间）<NInputNumber
+          >每日标注请求额度（北京时间）<NInputNumber
             v-model:value="settings.daily_annotation_limit"
             :min="1"
             :max="200"
         /></label>
       </div>
-      <p class="muted">
-        真实外部调用 0；已记录样例任务 {{ jobs.length }} 项，预留调用单位
-        {{ jobs.reduce((s, j) => s + (j.result.quota_reserved || 0), 0) }}（最近
-        100 项）。token 使用量暂无实测。超时和重试通过情形模拟。
-      </p>
+      <p v-if="activeLimits">当前调用限制：单次 {{ activeLimits.timeout_seconds }} 秒，最多重试 {{ activeLimits.retries }} 次，
+        任务总时限 {{ activeLimits.total_budget_seconds }} 秒，每日标注额度 {{ activeLimits.daily_annotation_limit }}。</p>
+      <p>最近 {{ modelCalls.length }} 条模型记录共发出 {{ modelCalls.reduce((sum, c) => sum + c.external_calls, 0) }} 次外部请求。</p>
       <div class="actions">
         <NButton
           type="primary"
@@ -360,13 +361,6 @@ onMounted(() => run(reload));
             })
           "
           >保存配置</NButton
-        ><NButton
-          @click="
-            run(async () => {
-              await call('/admin/providers/live', 'POST');
-            })
-          "
-          >真实模型适配器：接口占位</NButton
         >
       </div>
     </section>
@@ -397,7 +391,7 @@ onMounted(() => run(reload));
     </section>
   </template>
   <section class="panel">
-    <h2>标注任务与失败记录</h2>
+    <h2>后台任务与失败记录</h2>
     <p v-if="!jobs.length" class="muted">暂无任务。</p>
     <article v-for="j in jobs.slice(0, 20)" :key="j.id" class="source-chunk">
       <NTag :type="j.status === 'failed' ? 'warning' : 'default'">{{
@@ -419,13 +413,13 @@ onMounted(() => run(reload));
           j.result.error ||
           (j.result.requires_review
             ? "候选已生成；审核结论见候选及题目记录"
-            : "等待运行")
+            : j.status)
         }}
       </p>
       <p class="muted">
-        {{ j.result.model || "mock" }} · {{ j.result.prompt_version }} ·
+        {{ j.result.model || (j.implementation === 'mock' ? '模拟任务' : j.implementation) }} · {{ j.result.prompt_version }} ·
         {{ j.result.rule_version }} · 真实调用
-        {{ j.result.external_calls ?? j.result.real_external_calls ?? 0 }}
+        {{ j.result.external_calls ?? j.result.real_external_calls ?? '未记录' }}
       </p>
     </article>
   </section>

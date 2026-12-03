@@ -14,9 +14,23 @@ from .flow_schemas import (
     RoleChange,
 )
 from .flow_support import provider_settings
+from .providers import ProviderFailure, effective_config, provider_config
 from .workflow import (
     reject,
 )
+
+
+def active_limits(db):
+    try:
+        config = effective_config(db, provider_config("generation"))
+    except ProviderFailure:
+        return None
+    return {
+        "timeout_seconds": config.timeout,
+        "retries": config.retries,
+        "total_budget_seconds": config.total_budget,
+        "daily_annotation_limit": config.annotation_limit,
+    }
 
 
 def install(app, dependencies, services):
@@ -30,6 +44,7 @@ def install(app, dependencies, services):
             "settings": provider_settings(db),
             "implementation": "runtime-config",
             "real_provider": "openai-compatible",
+            "active_limits": active_limits(db),
         }
 
     @app.patch("/api/v1/admin/provider-settings", tags=["系统管理"])
