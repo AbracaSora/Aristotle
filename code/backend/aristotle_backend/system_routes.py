@@ -59,7 +59,7 @@ def install(app, dependencies, services):
             db.add(SystemSetting(key="provider", data=data))
         db.add(audit_record(user, "provider_config_changed", data["revision"], request.app.state.clock()))
         db.commit()
-        return {"settings": data, "implementation": "runtime-config"}
+        return {"settings": data, "implementation": "runtime-config", "active_limits": active_limits(db)}
 
     @app.post("/api/v1/admin/providers/live", tags=["系统管理"])
     def live_provider_status(user=Depends(administrator)):

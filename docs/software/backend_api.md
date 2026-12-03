@@ -202,3 +202,5 @@ Vue 现在通过上述接口创建新任务与作答；业务数据不再写入 
 `GET /api/v1/admin/provider-settings` 返回保存的表单配置和 `active_limits`。后者使用生成模型适配器实际读取的单次超时、重试次数、任务总时限和每日标注额度。禁用或配置无效时为 null。管理员的调用统计来自 `GET /api/v1/admin/model-calls` 最近 100 条记录的 `external_calls`，一次重试也计入实际请求。
 
 `DELETE /api/v1/materials/{material_id}` 仅接受资料所有者的请求。启用独立日志后，每次成功响应 204 前都已持久化删除意图并清除业务内容。记录失败返回 503，可重试。安装及重放操作见[部署与恢复](deployment.md#资料删除与恢复)。
+
+管理员保存配置的 PATCH 回执也包含同一组 `active_limits`。页面先显示已保存的生效值，再刷新任务和审计列表。列表暂不可用时仍显示保存结果。

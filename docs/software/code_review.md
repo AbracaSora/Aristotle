@@ -278,3 +278,5 @@
 - 删除服务先校验归属并锁定资料，再写独立删除日志，最后清除正文与派生数据。重放分页读取并复用正常清除过程。写日志失败、重复删除以及源库已经移除均有回归。[日志用例](../../tests/integration/test_deletion_journal.py) · [隔离恢复演练](../../scripts/rehearse_postgres_restore.py)
 
 PDF 引文在后台生成后，一次状态读取超时曾让页面一直停留在“正在处理”。现在连接中断、408、429 和服务端暂时失败会继续查询同一任务，切换知识点后旧响应失效。手动刷新会取代旧轮询；读取状态不会重新提交解释任务。[资料浏览器用例](../../code/frontend/tests/e2e/material-source.spec.ts)
+
+管理员设置的浏览器回归让保存后的任务列表返回 503，验证页面同时显示已保存的超时与刷新失败提示。另由接口回归核对 PATCH 回执和随后 GET 的生效限制相同。[管理台用例](../../code/frontend/tests/e2e/model-settings.spec.ts)

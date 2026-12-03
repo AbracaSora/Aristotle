@@ -48,6 +48,19 @@ const draft = ref(
 const graphJSON = ref("");
 const activeLimits = ref<{timeout_seconds:number; retries:number; total_budget_seconds:number; daily_annotation_limit:number} | null>(null);
 const modelStatus = ref<any>(null), modelCalls = ref<any[]>([]);
+interface ProviderSnapshot {
+  settings: Record<string, unknown> & { mode: string };
+  active_limits: typeof activeLimits.value;
+}
+function showSettings(snapshot: ProviderSnapshot) {
+  settings.value = { ...snapshot.settings, mode: snapshot.settings.mode === "disabled" ? "disabled" : "live" };
+  activeLimits.value = snapshot.active_limits;
+}
+async function saveSettings() {
+  const { revision, ...body } = settings.value;
+  showSettings(await props.call<ProviderSnapshot>("/admin/provider-settings", "PATCH", body));
+  notice.value = "配置版本已保存并记录审计";
+}
 async function reload() {
   const [j, a, live] = await Promise.all([
     props.call<{ items: Job[] }>("/admin/jobs"),
@@ -68,25 +81,24 @@ async function reload() {
     reports.value = r.items;
   } else {
     const [s, u] = await Promise.all([
-      props.call<any>("/admin/provider-settings"),
+      props.call<ProviderSnapshot>("/admin/provider-settings"),
       props.call<{ items: User[] }>("/admin/users"),
     ]);
-    // Older installations stored "mock" even when external processing was enabled.
-    settings.value = { ...s.settings, mode: s.settings.mode === "disabled" ? "disabled" : "live" };
-    activeLimits.value = s.active_limits;
+    showSettings(s);
     users.value = u.items;
     modelCalls.value = (await props.call<{items:any[]}>("/admin/model-calls")).items;
   }
 }
-async function run(fn: () => Promise<void>) {
+async function run(fn: () => Promise<void>, refresh = true) {
   if (busy.value) return;
   busy.value = true;
   notice.value = "";
   try {
     await fn();
-    await reload();
+    if (refresh) await reload();
   } catch (e) {
-    notice.value = e instanceof Error ? e.message : "操作失败";
+    const message = e instanceof Error ? e.message : "操作失败";
+    notice.value = notice.value ? notice.value + "。刷新工作台失败：" + message : message;
   } finally {
     busy.value = false;
   }
@@ -143,7 +155,7 @@ async function resolve(r: any, action: string) {
     });
   });
 }
-onMounted(() => run(reload));
+onMounted(() => run(reload, false));
 </script>
 <template>
   <div class="section-heading">
@@ -151,7 +163,7 @@ onMounted(() => run(reload));
       <span class="eyebrow">CONTENT & OPERATIONS</span>
       <h1>{{ user.role === "admin" ? "系统管理" : "内容维护与审核" }}</h1>
     </div>
-    <NButton :loading="busy" @click="run(reload)">刷新工作台</NButton>
+    <NButton :loading="busy" @click="run(reload, false)">刷新工作台</NButton>
   </div>
   <NAlert type="info" class="notice"
     >认知标注可明确选择真实模型或故障模拟。草稿 → 候选 → 人工核验答案、解析和标签 → 发布。模型不能自行发布内容。</NAlert
@@ -353,13 +365,7 @@ onMounted(() => run(reload));
         <NButton
           type="primary"
           :loading="busy"
-          @click="
-            run(async () => {
-              const { revision, ...body } = settings;
-              await call('/admin/provider-settings', 'PATCH', body);
-              notice = '配置版本已保存并记录审计';
-            })
-          "
+          @click="run(saveSettings)"
           >保存配置</NButton
         >
       </div>

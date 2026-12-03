@@ -294,3 +294,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 逐题审核、课程发布错误更正、跨页查看旧试卷和管理员设置均有独立 Chromium 场景。另在空白临时库关闭发布成功响应的模拟，重复更正和发布操作，实际发布接口返回版本号与 1 个知识点。各用例实际使用的服务与受控数据见[测试索引](../../tests/README.md#从学习行为找到断言)。
 
 资料浏览器用例对第一次解释状态查询注入 HTTP 503，检查后续查询取得原页引文，并断言创建解释任务的 POST 只有一次。用例接着删除资料，再次检索确认该来源消失。[资料浏览器用例](../../code/frontend/tests/e2e/material-source.spec.ts)
+
+管理员设置的浏览器回归让保存后的任务列表返回 503，验证页面同时显示已保存的超时与刷新失败提示。另由接口回归核对 PATCH 回执和随后 GET 的生效限制相同。[管理台用例](../../code/frontend/tests/e2e/model-settings.spec.ts)
