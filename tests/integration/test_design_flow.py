@@ -489,3 +489,57 @@ def test_restarted_diagnostic_recognizes_answered_older_version_only_for_its_stu
     fresh = action(client, peer, other["segments"][0]["task_id"], "accept")["task"]
     assert fresh["questions"][0]["key"] == new_key
     assert not fresh["warnings"]
+
+
+def test_practice_and_replacement_rank_by_student_history_across_diagnostic_rounds(client, login, design):
+    from aristotle_backend.db import LearnerProfile
+
+    with design.state.sessions() as db:
+        for i in range(4, 8):
+            db.add(
+                Question(
+                    key=f"l{i}:v1",
+                    question_id=f"l{i}",
+                    version=1,
+                    knowledge_id="linear",
+                    level="remember",
+                    prompt=f"顺序表下标从 0 开始，第 {i} 个元素的下标是多少？",
+                    options=[str(i - 1), str(i)],
+                    answer=str(i - 1),
+                    explanation="下标比位序小一。",
+                    source="测试夹具",
+                    status="published",
+                )
+            )
+        db.commit()
+    student = login()
+    choose(client, student, "foundations")
+    target = {"knowledge_id": "linear", "target_level": "remember"}
+    for expected in ([1, 2, 3], [4, 5, 6]):
+        diagnostic = diagnose_all(client, student, design, body=target)
+        segment_id = diagnostic["segments"][0]["task_id"]
+        task = client.get(f"/api/v1/tasks/{segment_id}", headers=student).json()
+        assert task["question_keys"] == [f"l{i}:v1" for i in expected]
+    states = client.get("/api/v1/learning-state", headers=student).json()["states"]
+    assert states[0]["evidence_count"] == 3
+
+    expected_keys = ["l7:v1", "l1:v1", "l2:v1"]
+    plan = client.post("/api/v1/recommendations", headers=student, json=target).json()
+    assert plan["question_keys"] == expected_keys
+    replaced = client.post(
+        f"/api/v1/tasks/{plan['id']}/actions",
+        headers=student,
+        json={
+            "action": "replace",
+            "reason": "换一组题",
+        },
+    )
+    replaced.raise_for_status()
+    assert replaced.json()["replacement"]["question_keys"] == ["l3:v1", "l4:v1", "l5:v1"]
+
+    with design.state.sessions() as db:
+        db.delete(db.get(LearnerProfile, "student1"))
+        db.commit()
+    assert client.post("/api/v1/tasks", headers=student, json=target).json()["question_keys"] == expected_keys
+    peer = client.post("/api/v1/tasks", headers=login("student2"), json=target)
+    assert peer.json()["question_keys"] == ["l1:v1", "l2:v1", "l3:v1"]

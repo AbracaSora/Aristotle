@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from aristotle_core.policy import question_practice_order
 from sqlalchemy import func, select
 
 from .db import Attempt, Question, Task, TaskProgress
@@ -20,7 +21,9 @@ def last_answered_by_question(db, user_id):
 
 def build_blueprint(targets, levels, questions, last_answered):
     grouped = defaultdict(list)
-    for question in sorted(questions, key=lambda q: (last_answered.get(q.question_id, float("-inf")), q.key)):
+    for question in sorted(
+        questions, key=lambda q: question_practice_order(q.question_id, q.key, last_answered)
+    ):
         grouped[question.knowledge_id, question.level].append(question)
     blueprint = []
     for target in targets:

@@ -1283,7 +1283,7 @@
     },
     "code_sha256": {
       "code/backend/aristotle_backend/schemas.py": "6cd2984e117d8bfc530ab86b6a39ccf1637147b477090e6588df1ef40bfb37ed",
-      "code/core_engine/aristotle_core/policy.py": "a4d3d84f65c4004254f9c084fce50502df136af9384dc5efcfe4b4e7bb98da9b"
+      "code/core_engine/aristotle_core/policy.py": "eecceb913cb626d583ea5188ed34f64a8e0c82b94fd373a27e7612de36f36881"
     },
     "scope": "实际请求模型及图校验；未执行HTTP、数据库或发布操作。"
   },

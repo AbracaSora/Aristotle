@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from aristotle_core.policy import POLICY_VERSION, RecommendationEvidence, recommend
+from aristotle_core.policy import POLICY_VERSION, recommend
 from fastapi import Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -16,7 +16,6 @@ from .curriculum import (
     iso,
     lock_user,
     progress_views,
-    recommendation_states,
 )
 from .curriculum import (
     feedback as preset_feedback,
@@ -45,6 +44,7 @@ from .workflow import (
     assert_task_actionable,
     create_recommendation,
     in_learning_scope,
+    recommendation_evidence,
     selected_scope,
 )
 
@@ -238,9 +238,7 @@ def legacy_task(ctx, body, run):
     candidates = question_candidates(ctx.db)
     try:
         decision = recommend(
-            RecommendationEvidence(
-                run.graph.nodes, recommendation_states(ctx.db, ctx.user.id, run.states), run.attempts
-            ),
+            recommendation_evidence(run),
             candidates,
             body.knowledge_id,
             body.target_level,

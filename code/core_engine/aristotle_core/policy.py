@@ -1,7 +1,7 @@
 """Versioned rule baseline. All timestamps are UTC Unix seconds."""
 
 from collections import defaultdict
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Optional
 
 POLICY_VERSION = "baseline-0.1"
 WINDOW_SECONDS = 14 * 24 * 60 * 60
@@ -133,13 +133,18 @@ def choose_level(cognitive, available, explicit):
     )
 
 
-def select_questions(available, chosen_level, attempts):
-    last_seen: dict[str, float] = {}
-    for attempt in attempts:
-        qid = attempt["question_id"]
-        last_seen[qid] = max(attempt["at"], last_seen.get(qid, 0))
+def question_practice_order(question_id, version_key, last_answered):
+    return last_answered.get(question_id, float("-inf")), version_key
+
+
+def select_questions(available, chosen_level, attempts, last_answered=None):
+    if last_answered is None:
+        last_answered = {}
+        for attempt in attempts:
+            qid = attempt["question_id"]
+            last_answered[qid] = max(attempt["at"], last_answered.get(qid, float("-inf")))
     candidates = [q for q in available if q["level"] == chosen_level]
-    candidates.sort(key=lambda q: (last_seen.get(q["question_id"], -1), q["key"]))
+    candidates.sort(key=lambda q: question_practice_order(q["question_id"], q["key"], last_answered))
     return candidates[:3]
 
 
@@ -147,11 +152,12 @@ class RecommendationEvidence(NamedTuple):
     nodes: list
     states: list
     attempts: list
+    last_answered: Optional[dict[str, float]] = None
 
 
 def recommend(evidence: RecommendationEvidence, questions, knowledge_id=None, level=None):
     """Select a recommendation from the supplied versioned evidence."""
-    nodes, states, attempts = evidence
+    nodes, states, attempts = evidence.nodes, evidence.states, evidence.attempts
     state_by_id = {state["knowledge_id"]: state for state in states}
     order = validate_graph(nodes)
     eligible = eligible_targets(order, state_by_id, knowledge_id)
@@ -160,7 +166,7 @@ def recommend(evidence: RecommendationEvidence, questions, knowledge_id=None, le
     available = [q for q in questions if q["knowledge_id"] == target and q["level"] in LEVELS]
     cognitive = {item["level"]: item for item in state_by_id[target]["cognitive"]}
     chosen_level = choose_level(cognitive, available, level)
-    selected = select_questions(available, chosen_level, attempts)
+    selected = select_questions(available, chosen_level, attempts, evidence.last_answered)
     status_text = {"insufficient": "证据不足", "needs_review": "待巩固", "provisional": "初步掌握"}
     return {
         "knowledge_id": target,

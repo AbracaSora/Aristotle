@@ -241,6 +241,15 @@ def recommendation_activity(decision, state, review, refs):
     return activity, resume
 
 
+def recommendation_evidence(run):
+    return RecommendationEvidence(
+        run.graph.nodes,
+        recommendation_states(run.db, run.user.id, run.states),
+        run.attempts,
+        last_answered_by_question(run.db, run.user.id),
+    )
+
+
 def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     db, user = run.db, run.user
     graph, attempts, states = run.graph, run.attempts, run.states
@@ -253,11 +262,9 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
         for q in questions
         if q.key not in exclude_keys
     ]
-    ranked_states = recommendation_states(db, user.id, states)
+    evidence = recommendation_evidence(run)
     try:
-        decision = recommend(
-            RecommendationEvidence(graph.nodes, ranked_states, attempts), candidates, knowledge_id, level
-        )
+        decision = recommend(evidence, candidates, knowledge_id, level)
     except ValueError as exc:
         reject(409, str(exc))
     target = decision["knowledge_id"]
@@ -265,9 +272,7 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     state = next(s for s in states if s["knowledge_id"] == target)
     dims = {c["level"]: c for c in state["cognitive"]}
     if needs_application(dims, target, questions, level):
-        decision = recommend(
-            RecommendationEvidence(graph.nodes, ranked_states, attempts), candidates, target, "apply"
-        )
+        decision = recommend(evidence, candidates, target, "apply")
         decision["reason"] = (
             f"{state['name']}的理解题已有多题支持，应用证据仍需补足，下一步练习按规则执行操作。"
         )
