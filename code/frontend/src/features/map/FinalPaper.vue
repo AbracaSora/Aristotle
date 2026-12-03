@@ -10,6 +10,7 @@ interface Paper extends PaperRef {
 const props = defineProps<{knowledgeId:string; eligible:boolean; call:CourseCall}>();
 const emit = defineEmits<{changed:[]}>();
 const sheets=ref<PaperRef[]>([]), paper=ref<Paper>(), choices=ref<Record<string,string>>({});
+const nextOffset = ref(0), total = ref(0);
 const events=computed(()=>Array.from(new Map((paper.value?.result?.events ?? []).map(e=>[e.event_id,e])).values()));
 const busy=ref(false), error=ref(""), submission=ref(""), createId=ref("");
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,16 +31,27 @@ async function read(id:string) {
   sheets.value=[result,...sheets.value.filter(x=>x.test_id!==id)].sort((a,b)=>b.version-a.version);
   if (result.status==='generating') timer=setTimeout(()=>run(()=>read(id)),1500);
 }
+async function listPage(offset: number) {
+  const rows = await props.call<{ items: PaperRef[]; total: number; offset: number }>(
+    path + '?limit=20&offset=' + offset);
+  if (!alive) return;
+  const byId = new Map((offset ? sheets.value : []).map(sheet => [sheet.test_id, sheet]));
+  for (const sheet of rows.items) byId.set(sheet.test_id, sheet);
+  sheets.value = [...byId.values()].sort((a, b) => b.version - a.version);
+  total.value = rows.total;
+  nextOffset.value = rows.items.length ? rows.offset + rows.items.length : rows.total;
+}
 async function load() {
-  const rows=await props.call<{items:PaperRef[]}>(path);
-  sheets.value=rows.items;
-  if(rows.items.length) await read(rows.items[0].test_id);
+  // A failed page request or detail read must not reset the selected paper.
+  if (paper.value) { await read(paper.value.test_id); return; }
+  await listPage(0);
+  if (alive && sheets.value.length) await read(sheets.value[0].test_id);
 }
 async function create() {
   await run(async()=>{
     createId.value ||=crypto.randomUUID();
     const row=await props.call<PaperRef>(path,'POST',{request_id:createId.value,rules:{question_count:5,pass_score:0.8}});
-    await read(row.test_id); createId.value="";
+    await listPage(0); await read(row.test_id); createId.value="";
   });
 }
 async function submit() {
@@ -77,6 +89,8 @@ onBeforeUnmount(()=>{alive=false;clearTimeout(timer);});
     <details v-for="(f,i) in paper.result.feedback" :key="f.question_key"><summary>第 {{i+1}} 题 · {{f.correct?'正确':'错误'}}</summary><p>{{paper.questions[i]?.stem}} · 正确选项 {{f.answer.option_id}}。{{f.explanation}}</p></details>
   </template>
   <NButton v-if="eligible && !sheets.some(s=>['generating','ready'].includes(s.status))" :loading="busy" @click="create">生成最终小测（5 题，80% 通过）</NButton>
-  <nav v-if="sheets.length>1" aria-label="历史试卷"><NButton v-for="s in sheets" :key="s.test_id" :disabled="busy" @click="run(()=>read(s.test_id))">第 {{s.version}} 卷</NButton></nav>
+  <nav v-if="sheets.length>1" aria-label="历史试卷"><NButton v-for="s in sheets" :key="s.test_id" :disabled="busy" @click="run(()=>read(s.test_id))" :aria-current="paper?.test_id === s.test_id ? 'true' : undefined">第 {{s.version}} 卷</NButton>
+    <NButton v-if="nextOffset < total" :loading="busy" @click="run(()=>listPage(nextOffset))">加载更早试卷</NButton>
+  </nav>
 </section></template>
 <style scoped>fieldset{border:0;padding:0;margin:12px 0}label{display:block;padding:5px 0}</style>
