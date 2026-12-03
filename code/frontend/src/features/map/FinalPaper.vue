@@ -15,6 +15,7 @@ const events=computed(()=>Array.from(new Map((paper.value?.result?.events ?? [])
 const busy=ref(false), error=ref(""), submission=ref(""), createId=ref("");
 let timer: ReturnType<typeof setTimeout> | undefined;
 let alive=true;
+let detailRequest = 0;
 const path='/knowledge-points/'+encodeURIComponent(props.knowledgeId)+'/ai-tests';
 async function run(action:()=>Promise<void>) {
   if (busy.value) return;
@@ -24,12 +25,30 @@ async function run(action:()=>Promise<void>) {
 }
 async function read(id:string) {
   clearTimeout(timer);
-  const result=await props.call<Paper>('/ai-tests/'+id);
-  if (!alive) return;
+  const request = ++detailRequest;
+  let result: Paper;
+  try {
+    result = await props.call<Paper>('/ai-tests/' + id);
+  } catch (cause) {
+    if (!alive || request !== detailRequest) return;
+    if (paper.value?.status === "generating" && paper.value.test_id !== id) schedulePoll(paper.value.test_id);
+    throw cause;
+  }
+  if (!alive || request !== detailRequest) return;
   if (paper.value?.test_id !== id) { choices.value={}; submission.value=""; }
   paper.value=result;
   sheets.value=[result,...sheets.value.filter(x=>x.test_id!==id)].sort((a,b)=>b.version-a.version);
-  if (result.status==='generating') timer=setTimeout(()=>run(()=>read(id)),1500);
+  if (result.status === "generating") schedulePoll(id);
+}
+function schedulePoll(id: string) {
+  timer = setTimeout(() => {
+    if (!alive || paper.value?.test_id !== id) return;
+    void read(id).catch(cause => {
+      if (alive && paper.value?.test_id === id) {
+        error.value = cause instanceof Error ? cause.message : "小测状态暂时无法读取";
+      }
+    });
+  }, 1500);
 }
 async function listPage(offset: number) {
   const rows = await props.call<{ items: PaperRef[]; total: number; offset: number }>(
@@ -37,6 +56,7 @@ async function listPage(offset: number) {
   if (!alive) return;
   const byId = new Map((offset ? sheets.value : []).map(sheet => [sheet.test_id, sheet]));
   for (const sheet of rows.items) byId.set(sheet.test_id, sheet);
+  if (paper.value && byId.has(paper.value.test_id)) byId.set(paper.value.test_id, paper.value);
   sheets.value = [...byId.values()].sort((a, b) => b.version - a.version);
   total.value = rows.total;
   nextOffset.value = rows.items.length ? rows.offset + rows.items.length : rows.total;
