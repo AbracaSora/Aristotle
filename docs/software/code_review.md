@@ -284,3 +284,5 @@ PDF 引文在后台生成后，一次状态读取超时曾让页面一直停留�
 诊断完成后离开答题页会重建学习中心。父组件保存学生应看到的页签，地图加载只恢复节点。点击地图节点仍打开知识点详情。[诊断到复测的学生操作](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)
 
 查阅历史列表和刷新当前试卷可以并行。试卷详情按请求顺序接收结果，切换试卷或退出组件后丢弃旧结果。[试卷组件](../../code/frontend/src/features/map/FinalPaper.vue)
+
+历史查询已按作答时的版本关联题目，直接从同一行取题干。翻页、旧作答和停用题使用相同返回字段，无须按当前题库逐条补查。[历史接口](../../code/backend/aristotle_backend/task_routes.py)

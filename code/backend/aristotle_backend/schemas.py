@@ -230,8 +230,12 @@ class TaskView(BaseModel):
     implementation: dict = Field(default_factory=dict)
 
 
+class HistoryAttemptView(AttemptView):
+    prompt: str
+
+
 class HistoryView(BaseModel):
-    items: list[AttemptView]
+    items: list[HistoryAttemptView]
     total: int
     correct_total: int
     limit: int

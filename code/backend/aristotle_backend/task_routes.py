@@ -194,7 +194,7 @@ def install_task_routes(app):
             select(count()).select_from(Attempt).where(Attempt.user_id == user.id, Attempt.correct.is_(True))
         )
         return {
-            "items": [attempt_view(a, q, db) for a, q in rows],
+            "items": [{**attempt_view(a, q, db), "prompt": q.prompt} for a, q in rows],
             "limit": limit,
             "offset": offset,
             "total": total,

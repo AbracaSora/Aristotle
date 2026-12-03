@@ -7954,11 +7954,99 @@
         ],
         "title": "GraphInput"
       },
+      "HistoryAttemptView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "question_key": {
+            "type": "string",
+            "title": "Question Key"
+          },
+          "submission_id": {
+            "type": "string",
+            "title": "Submission Id"
+          },
+          "selected": {
+            "type": "string",
+            "title": "Selected"
+          },
+          "correct": {
+            "type": "boolean",
+            "title": "Correct"
+          },
+          "created_at": {
+            "type": "number",
+            "title": "Created At"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "question_version": {
+            "type": "integer",
+            "title": "Question Version"
+          },
+          "content_status": {
+            "type": "string",
+            "title": "Content Status"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed",
+            "default": false
+          },
+          "retirement_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retirement Reason"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "question_key",
+          "submission_id",
+          "selected",
+          "correct",
+          "created_at",
+          "answer",
+          "explanation",
+          "level",
+          "question_version",
+          "content_status",
+          "prompt"
+        ],
+        "title": "HistoryAttemptView"
+      },
       "HistoryView": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/AttemptView"
+              "$ref": "#/components/schemas/HistoryAttemptView"
             },
             "type": "array",
             "title": "Items"

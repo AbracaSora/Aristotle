@@ -300,3 +300,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 浏览器回归使用独立学生账号完成三段诊断，验证应用题全错后只点一次“查看下一步安排”即可接受复习，并能开始不同题目的复测。[诊断到复测的学生操作](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)
 
 小测浏览器测试分别阻塞历史列表和生成状态响应，核对新卷能在翻页期间显示、迟到的结果不会覆盖学生选中的旧卷。[试卷状态与翻页](../../code/frontend/tests/e2e/paper-history.spec.ts)
+
+学生从复测反馈进入历史后按题干找到原题，展开能核对选项与版本，点击纠错仍定位同一版本。接口回归另核对已停用版本的题干。[学生走查](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)

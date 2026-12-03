@@ -224,7 +224,9 @@ def test_report_retirement_reason_and_role_changes_are_audited(client, login, de
     )
     assert result.status_code == 200
     history = client.get("/api/v1/history", headers=h).json()["items"]
-    assert next(a for a in history if a["question_key"] == "l1:v1")["retirement_reason"]
+    retired = next(a for a in history if a["question_key"] == "l1:v1")
+    assert retired["retirement_reason"]
+    assert retired["prompt"] == "线性结构中，元素之间的基本关系是？"
     assert client.get("/api/v1/admin/content-reports", headers=h).status_code == 403
     assert (
         client.patch(

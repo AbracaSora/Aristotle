@@ -71,7 +71,7 @@ export interface Attempt {
   retirement_reason?: string | null;
 }
 export interface HistoryPage {
-  items: Attempt[];
+  items: (Attempt & { prompt: string })[];
   total: number;
   correct_total: number;
   limit: number;

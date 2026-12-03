@@ -33,4 +33,13 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await page.getByRole("button", { name: "已完成复习，查看反馈" }).click();
   await page.getByRole("button", { name: "开始复测" }).click();
   await expect(page.locator(".quiz-source")).toContainText("wf_stack_b1:v1");
+  await finishSegment(page, ["3", "X", "8"]);
+  await page.getByRole("region", { name: "独立答题页面" }).getByRole("button", { name: "学习记录" }).click();
+  const row = page.locator(".history-row").filter({ has: page.getByRole("heading", { name: /空栈依次 push/ }) });
+  await expect(row).toHaveCount(1);
+  await row.getByText("查看本次作答").click();
+  await expect(row).toContainText("wf_stack_b1:v1");
+  await expect(row).toContainText("你的选项：3");
+  await row.getByRole("button", { name: /报告答案/ }).click();
+  await expect(page.getByRole("heading", { name: "报告题目问题 · wf_stack_b1:v1" })).toBeVisible();
 });

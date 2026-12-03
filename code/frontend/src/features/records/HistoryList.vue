@@ -13,7 +13,7 @@ const emit = defineEmits<{ report: [key: string]; more: [] }>();
                     <History :size="20" />
                   </span>
                   <div>
-                    <h3>{{ a.question_key }} ·
+                    <h3>{{ a.prompt || "题干暂不可用" }}
                       <NTag type="success">
                         {{ levelLabels[a.level] }}
                       </NTag>
@@ -36,7 +36,7 @@ const emit = defineEmits<{ report: [key: string]; more: [] }>();
                     <details class="history-details">
                       <summary>查看本次作答</summary>
                       <p>
-                        你的选项：{{ a.selected }}<br />正确答案：{{ a.answer
+                        题目版本：{{ a.question_key }}<br />你的选项：{{ a.selected }}<br />正确答案：{{ a.answer
                         }}<br />{{ a.explanation }}
                       </p>
                     </details>
