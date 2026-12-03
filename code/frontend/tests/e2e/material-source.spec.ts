@@ -50,9 +50,21 @@ test("PDF 经确认和授权后解释可追溯至原页，删除后停止检索"
   const explain=allowed.getByRole("button",{name:"基于所选来源解释"});
   await expect(explain).toBeDisabled();
   await allowed.getByRole("checkbox",{name:/允许将本次问题/}).click();
+  // A transient status read must resume polling the same job without sending the PDF twice.
+  let statusReads = 0;
+  let explanations = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/explanations")) explanations++;
+  });
+  await page.route(/\/api\/v1\/jobs\/[^/]+$/, async route => {
+    if (++statusReads === 1) await route.fulfill({ status: 503, json: { error: { message: "暂时无法查询" } } });
+    else await route.continue();
+  });
   await explain.click();
   const citation=allowed.locator(".answer-citation").filter({hasText:title});
   await citation.locator("summary").click();
+  expect(statusReads).toBeGreaterThan(1);
+  expect(explanations).toBe(1);
   await expect(citation).toContainText("第 1 页");
   await expect(citation.locator(".source-quote")).toContainText("one immediate predecessor");
   await materials.click();

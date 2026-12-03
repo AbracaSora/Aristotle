@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref, watch } from "vue";
 import { NAlert, NButton, NCheckbox, NInput, NSelect } from "naive-ui";
 import { BookOpen, Search, Sparkles, ArrowUpRight } from "lucide-vue-next";
+import { ApiError } from "../api";
 import type { Job } from "../types";
 
 interface SourceHit { id:string; title:string; text:string; location:string; source_type:"public"|"personal"; material_id:string|null; external_processing_allowed:boolean; score?:number }
@@ -35,14 +36,27 @@ async function search() {await operation(async ticket=>{
   if(ticket!==generation)return; hits.value=result.items; selectDefaults();notice.value=result.notice || (result.items.length?"":"没有找到相关的有效来源。");
   if(result.missing_index)notice.value+=` 尚有 ${result.missing_index} 个片段没有当前模型的索引。`;
 });}
-async function poll(id:string,ticket=generation,count=0) {
+let pollSequence = 0;
+async function poll(id:string, ticket=generation, count=0) {
+  stop();
+  const sequence = ++pollSequence;
+  const current = () => ticket === generation && job.value?.id === id && sequence === pollSequence;
+  const again = () => {
+    if (count < 120) timer = setTimeout(() => void poll(id, ticket, count + 1), 1000);
+  };
   try {
-    const result=await props.call<Job>(`/jobs/${id}`);
-    if(ticket!==generation || job.value?.id!==id)return;
-    job.value=result;
-    if(["queued","running"].includes(result.status) && count<120)timer=setTimeout(()=>void poll(id,ticket,count+1),1000);
-    else if(result.status==="succeeded" && result.kind==="live_index")notice.value=`已建立 ${result.result.indexed} 个片段索引，复用 ${result.result.reused} 个；未授权的私人资料跳过 ${result.result.skipped_private} 个。`;
-  }catch(e){if(ticket===generation)error.value=e instanceof Error?e.message:"暂时无法查询处理结果";}
+    const result = await props.call<Job>(`/jobs/${id}`);
+    if (!current()) return;
+    job.value = result;
+    error.value = "";
+    if (["queued", "running"].includes(result.status)) again();
+    else if (result.status === "succeeded" && result.kind === "live_index")
+      notice.value = `已建立 ${result.result.indexed} 个片段索引，复用 ${result.result.reused} 个；未授权的私人资料跳过 ${result.result.skipped_private} 个。`;
+  } catch (e) {
+    if (!current()) return;
+    error.value = e instanceof Error ? e.message : "暂时无法查询处理结果";
+    if (e instanceof ApiError && ([0, 408, 429].includes(e.status) || e.status >= 500)) again();
+  }
 }
 function track(result:Job) {stop();job.value=result;void poll(result.id);}
 async function index() {await operation(async ticket=>{

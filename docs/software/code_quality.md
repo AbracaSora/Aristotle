@@ -292,3 +292,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 隔离 PostgreSQL 演练先备份含有资料正文的业务库，再通过学生接口删除资料并移除源库。恢复旧备份时确认正文仍在，随后启动 API，核对正文和外发许可均已清除。再次重放处理 0 份资料。恢复前后逐行摘要一致的五张表分别为用户 3 行、题目 12 行、审核 12 行、任务 1 行和作答 1 行。[演练脚本](../../scripts/rehearse_postgres_restore.py)
 
 逐题审核、课程发布错误更正、跨页查看旧试卷和管理员设置均有独立 Chromium 场景。另在空白临时库关闭发布成功响应的模拟，重复更正和发布操作，实际发布接口返回版本号与 1 个知识点。各用例实际使用的服务与受控数据见[测试索引](../../tests/README.md#从学习行为找到断言)。
+
+资料浏览器用例对第一次解释状态查询注入 HTTP 503，检查后续查询取得原页引文，并断言创建解释任务的 POST 只有一次。用例接着删除资料，再次检索确认该来源消失。[资料浏览器用例](../../code/frontend/tests/e2e/material-source.spec.ts)
