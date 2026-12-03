@@ -36,4 +36,4 @@ for attempt in range(cfg.retries + 1):
 
 ### 学习规则的两个时间口径
 
-诊断以 14 天窗口内同一题的首次有效作答计一次独立证据。课程解锁看每个直接前驱当前非空预设集合，每道题取最近一次有效提交，必须做完且正确率至少 2/3。前者用于描述认知状态，后者允许学生通过订正解锁后继。只有当前版本的最终小测通过才标记 mastered。[诊断实现](../../../../code/core_engine/aristotle_core/policy.py) · [课程进度回归](../../../../tests/integration/test_curriculum_contract.py)
+诊断以 14 天窗口内同一题的首次有效作答计一次独立证据。课程解锁看每个直接前驱当前非空预设集合，每道题取最近一次有效提交，必须做完且正确率至少 2/3。前者用于描述认知状态，后者允许学生通过订正解锁后继。只有当前版本的最终小测通过才标记 mastered。[诊断实现](../../../../code/core_engine/aristotle_core/policy.py) · [课程进度回归](../../../../tests/integration/curriculum/test_progress.py)

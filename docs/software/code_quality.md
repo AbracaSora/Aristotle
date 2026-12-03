@@ -280,3 +280,7 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 以上为 12 月 1 日完整护栏实测，7 个文件分别超过课程要求的 60% 和项目门槛 80%。SQLite 用例各自复制一份已迁移并用自编数据初始化的空白学习环境，保留真实密码验证和数据库行为；PostgreSQL 用例逐个创建独立 schema。可在根目录执行 `uv run python scripts/check_guardrails.py --full`，逐文件数据在 `.local/guardrails/guardrails.json` 的 `coverage.core_branches`。
 
 [日期越界缺陷与修复复验](https://github.com/AbracaSora/Aristotle/issues/11) · [诊断反馈按钮的浏览器复验](https://github.com/AbracaSora/Aristotle/issues/12) · [实机部署验收](deployment.md) · [测试与部署记录](../retrospection/2026-12-delivery.md)。
+
+### 2026-12-03 测试结构
+
+原课程接口测试文件有 1,222 行。拆分后的四个测试文件分别为学生进度 326 行、课程发布 209 行、最终小测 270 行、后台任务 284 行。pytest 在拆分前后均收集到 265 项，其中课程接口 58 项。[测试索引和运行命令](../../tests/README.md)
