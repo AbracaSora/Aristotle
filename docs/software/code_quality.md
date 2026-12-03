@@ -296,3 +296,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 资料浏览器用例对第一次解释状态查询注入 HTTP 503，检查后续查询取得原页引文，并断言创建解释任务的 POST 只有一次。用例接着删除资料，再次检索确认该来源消失。[资料浏览器用例](../../code/frontend/tests/e2e/material-source.spec.ts)
 
 管理员设置的浏览器回归让保存后的任务列表返回 503，验证页面同时显示已保存的超时与刷新失败提示。另由接口回归核对 PATCH 回执和随后 GET 的生效限制相同。[管理台用例](../../code/frontend/tests/e2e/model-settings.spec.ts)
+
+浏览器回归使用独立学生账号完成三段诊断，验证应用题全错后只点一次“查看下一步安排”即可接受复习，并能开始不同题目的复测。[诊断到复测的学生操作](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)

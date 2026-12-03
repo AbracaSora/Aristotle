@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ choose: [id: string]; start: [id: string]; materials: []; details: [] }>();
 const data = ref<MapData | null>(null), selected = ref(""), search = ref("");
 const mapError = ref(""), picked = ref<string | null>(null), focusPath = ref(true);
-const detailTab = ref<"knowledge" | "task">("knowledge");
+const detailTab = defineModel<"knowledge" | "task">("detailTab", { required: true });
 const zoom = ref(1), pan = ref({ x: 0, y: 0 });
 let generation = 0;
 let drag: { x: number; y: number; px: number; py: number } | null = null;
@@ -75,7 +75,11 @@ function centerSelected() {
 function resetView() { if(focusPath.value && (graph.value.nodes.length>8 || viewport.value.width<500))centerSelected();else fitAll(); }
 function select(id: string) { if (!isUnlocked(id)) return; selected.value = id; detailTab.value = "knowledge";if(focusPath.value && graph.value.nodes.length>8)centerSelected(); }
 function switchView(focus:boolean){focusPath.value=focus;resetView();}
-function focusTarget() { select(currentTarget.value || props.context?.selected_scope?.knowledge_ids[0] || data.value?.nodes[0]?.id || ""); resetView(); }
+function focusTarget() {
+  const id = currentTarget.value || props.context?.selected_scope?.knowledge_ids[0] || data.value?.nodes[0]?.id;
+  if (id && isUnlocked(id)) selected.value = id;
+  resetView();
+}
 function scale(amount: number) { zoom.value = Math.max(.015, Math.min(3, zoom.value * amount)); }
 function wheel(event: WheelEvent) { if (event.ctrlKey || event.metaKey) { event.preventDefault(); scale(event.deltaY > 0 ? .9 : 1.1); } }
 function pointerDown(event: PointerEvent) {
@@ -102,7 +106,7 @@ async function load() {
     data.value = result; mapError.value = ""; sourceRevision.value++;
     sendPrototypeData();
     if (!selected.value && props.targetKnowledgeId && result.nodes.some(n => n.id === props.targetKnowledgeId)) {
-      selected.value = props.targetKnowledgeId; detailTab.value = "knowledge";
+      selected.value = props.targetKnowledgeId;
     } else if (!result.nodes.some((n) => n.id === selected.value)) focusTarget();
   } catch (e) { if (ticket === generation) mapError.value = e instanceof Error ? e.message : "地图暂时无法加载"; }
 }
@@ -143,7 +147,7 @@ onBeforeUnmount(() => { generation++;window.removeEventListener("message", handl
             </g>
           </svg>
           <div class="map-orientation"><span class="eyebrow">从基础，走向应用</span><p>知识点按先修顺序解锁 <ArrowRight :size="13"/></p></div>
-          <div class="map-controls"><button aria-label="放大地图" @click="scale(1.2)"><Plus :size="17"/></button><span>{{Math.round(zoom*100)}}%</span><button aria-label="缩小地图" @click="scale(1/1.2)"><Minus :size="17"/></button><button aria-label="定位当前学习目标" @click="focusTarget"><Focus :size="17"/></button></div>
+          <div class="map-controls"><button aria-label="放大地图" @click="scale(1.2)"><Plus :size="17"/></button><span>{{Math.round(zoom*100)}}%</span><button aria-label="缩小地图" @click="scale(1/1.2)"><Minus :size="17"/></button><button aria-label="定位当前学习目标" @click="focusTarget(); detailTab='knowledge'"><Focus :size="17"/></button></div>
           <p v-if="!data && !mapError" class="map-loading" role="status">正在读取知识关系与学习证据…</p>
           <p v-else-if="data && !data.nodes.length" class="map-loading">知识结构尚未发布，请联系内容维护者。</p>
         </div>

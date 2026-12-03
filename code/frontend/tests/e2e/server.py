@@ -128,14 +128,8 @@ if __name__ == "__main__":
         seed_design_flow(app.state.sessions)
         with app.state.sessions() as db:
             demo_user = db.get(User, "student2")
-            db.add(
-                User(
-                    id="pdf-reader",
-                    username="pdf-reader",
-                    role="student",
-                    password_hash=demo_user.password_hash,
-                )
-            )
+            for name in ("pdf-reader", "review-learner"):
+                db.add(User(id=name, username=name, role="student", password_hash=demo_user.password_hash))
             course_fixture(db)
         worker = subprocess.Popen(
             [sys.executable, "-m", "aristotle_backend.import_worker"],

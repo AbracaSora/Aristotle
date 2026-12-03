@@ -73,6 +73,7 @@ const page = ref("学习中心"),
   quizOpen = ref(false),
   materialOpen = ref(false);
 const immersive = quizOpen;
+const detailTab = ref<"knowledge" | "task">("knowledge");
 function homePage() {
   return user.value?.role === "admin"
     ? "系统管理"
@@ -109,12 +110,15 @@ async function start(knowledgeId?: string) {
     return;
   }
   await workflow.recommend(knowledgeId);
+  detailTab.value = "task";
   page.value = "学习中心";
 }
 async function openTask(id: string) {
   if (await workflow.open(id)) quizOpen.value = true;
 }
 async function nextStep() {
+  detailTab.value = "task";
+  page.value = "学习中心";
   quizOpen.value = false;
   if (await workflow.next()) quizOpen.value = true;
 }
@@ -137,6 +141,7 @@ async function openMapKnowledge(id: string) {
     if (scope && !(await workflow.choose(scope.id))) return;
   }
   mapKnowledgeTarget.value = id;
+  detailTab.value = "knowledge";
   page.value = "学习中心";
 }
 async function chooseScope(id: string) {
@@ -172,6 +177,8 @@ watch(
   () => {
     quizOpen.value = false;
     materialOpen.value = false;
+    detailTab.value = "knowledge";
+    mapKnowledgeTarget.value = "";
     page.value = homePage();
   },
 );
@@ -279,7 +286,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             }}</NAlert>
             <template v-if="page === '学习地图' || page === '学习中心'">
               <CurriculumMap v-if="page === '学习地图'" :call="learning.call" @start="openMapKnowledge" :key="user.id" />
-              <KnowledgeMapWorkspace v-else :target-knowledge-id="mapKnowledgeTarget" :key="user.id" :details-only="page === '学习中心'" :scopes="scopes" :context="context"
+              <KnowledgeMapWorkspace v-else v-model:detail-tab="detailTab" :target-knowledge-id="mapKnowledgeTarget" :key="user.id" :details-only="page === '学习中心'" :scopes="scopes" :context="context"
                 :state="state" :loading="flowLoading || busy" :call="learning.call" @choose="chooseScope" @start="start"
                 @details="page = '学习中心'" @materials="page = '我的资料'">
                 <template #task>

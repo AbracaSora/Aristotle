@@ -1,0 +1,36 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function finishSegment(page: Page, answers: string[]) {
+  const quiz = page.getByRole("region", { name: "独立答题页面" });
+  for (const [index, answer] of answers.entries()) {
+    await quiz.locator(".answers").getByText(answer, { exact: true }).click();
+    await quiz.getByRole("button", { name: "提交答案" }).click();
+    await quiz.getByRole("button", { name: index === answers.length - 1 ? "查看反馈" : "下一题" }).click();
+  }
+  await quiz.getByRole("button", { name: "完成本段并查看反馈" }).click();
+}
+
+test("应用诊断结束后一步进入推荐，从复习返回不同题目的复测", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "账号" }).fill("review-learner");
+  await page.getByRole("button", { name: /进入学习空间/ }).click();
+  await page.locator("#map-scope").click();
+  await page.getByText("栈：从理解到应用", { exact: true }).click();
+  await page.getByRole("button", { name: "确认范围" }).click();
+  await page.getByRole("button", { name: "当前安排", exact: true }).click();
+  await page.getByRole("button", { name: "开始初始诊断" }).click();
+  await finishSegment(page, ["一对一", "0", "连续存储空间"]);
+  await page.getByRole("button", { name: "继续下一段诊断" }).click();
+  await finishSegment(page, ["最近放上的盘子先取走", "后调用的函数先返回", "只在一端执行入栈和出栈"]);
+  await page.getByRole("button", { name: "继续下一段诊断" }).click();
+  await finishSegment(page, ["2", "B", "1"]);
+  await page.getByRole("button", { name: "查看下一步安排" }).click();
+  const accept = page.getByRole("button", { name: "接受安排并开始" });
+  await expect(accept).toBeVisible();
+  await expect(page.getByText("应用：3 题，正确率 0%", { exact: true })).toBeVisible();
+  await accept.click();
+  await expect(page.getByRole("heading", { name: /先理解栈/ })).toBeVisible();
+  await page.getByRole("button", { name: "已完成复习，查看反馈" }).click();
+  await page.getByRole("button", { name: "开始复测" }).click();
+  await expect(page.locator(".quiz-source")).toContainText("wf_stack_b1:v1");
+});
