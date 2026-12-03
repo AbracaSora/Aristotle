@@ -7,7 +7,7 @@ test("审核一题时保留它的候选标签、理由和核验状态", async ({
   for (const level of ["apply", "analyze"]) {
     const question_id = "review-" + level;
     expect((await request.post(api + "/admin/questions", {headers,data:{
-      question_id,version:1,knowledge_id:"stack",prompt:"入栈两项再弹出一项，余几项？",
+      question_id,version:1,knowledge_id:"stack_ops",prompt:"入栈两项再弹出一项，余几项？",
       options:["一","二"],answer:"一",explanation:"两项减一项。",source:"自编测试",
     }})).status()).toBe(201);
     expect((await request.post(api + "/admin/questions/" + question_id + ":v1/candidates", {headers,data:{
