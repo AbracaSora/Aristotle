@@ -180,6 +180,9 @@ watch(
     detailTab.value = "knowledge";
     mapKnowledgeTarget.value = "";
     page.value = homePage();
+    if (user.value && location.hash === "#register") {
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    }
   },
 );
 onMounted(learning.restore);
@@ -196,7 +199,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
       <NAlert v-if="error" type="warning" class="login-error" role="alert">{{
         error
         }}</NAlert>
-      <LoginPanel :loading="busy" @login="learning.login" />
+      <LoginPanel :loading="busy" @login="learning.login" @register="learning.register" @clear-error="error = ''" />
     </template>
     <div v-else class="shell" :class="{ 'immersive-study': immersive }">
       <aside v-if="!immersive" class="sidebar">

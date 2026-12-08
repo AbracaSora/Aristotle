@@ -1,11 +1,41 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { NButton, NInput } from "naive-ui";
 import { Layers, ArrowRight } from "lucide-vue-next";
 defineProps<{ loading: boolean }>();
-const emit = defineEmits<{ login: [username: string, password: string] }>();
-const username = ref("student1"),
-  password = ref("demo-password");
+const emit = defineEmits<{
+  login: [username: string, password: string];
+  register: [username: string, password: string];
+  clearError: [];
+}>();
+const registering = ref(location.hash === "#register");
+const newName = ref(""), newPassword = ref(""), confirmation = ref("");
+const validation = ref("");
+function selectForm(showRegistration: boolean) {
+  if (registering.value === showRegistration) return;
+  registering.value = showRegistration;
+  newPassword.value = confirmation.value = validation.value = "";
+  emit("clearError");
+}
+function changePage() {
+  selectForm(location.hash === "#register");
+}
+onMounted(() => window.addEventListener("hashchange", changePage));
+onBeforeUnmount(() => window.removeEventListener("hashchange", changePage));
+const registrationError = computed(() => {
+  if (!/^[\p{L}0-9_-]{2,32}$/u.test(newName.value.trim())) return "账号需为 2–32 个字，可用汉字、字母、数字、下划线或短横线。";
+  const length = Array.from(newPassword.value).length;
+  if (length < 8 || length > 200) return "密码长度需为 8–200 个字符。";
+  if (newPassword.value !== confirmation.value) return "两次输入的密码不一致。";
+  return "";
+});
+function register() {
+  validation.value = registrationError.value;
+  if (!validation.value) emit("register", newName.value.trim(), newPassword.value);
+}
+const localDemo = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const username = ref(localDemo ? "student1" : ""),
+  password = ref(localDemo ? "demo-password" : "");
 </script>
 
 <template>
@@ -24,70 +54,84 @@ const username = ref("student1"),
       </p>
     </section>
     <section class="panel login-card">
-      <h2>进入学习空间</h2>
-      <p class="muted">
-        使用分配的账号登录，作答、资料和进度将保存在学习服务中。
-      </p>
-      <form @submit.prevent="emit('login', username.trim(), password)">
-        <label class="field"
-          >账号<NInput
-            v-model:value="username"
-            name="username"
-            autocomplete="username"
-            :disabled="loading"
-            placeholder="请输入账号"
-        /></label>
-        <label class="field"
-          >密码<NInput
-            v-model:value="password"
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            show-password-on="click"
-            :disabled="loading"
-            placeholder="请输入密码"
-        /></label>
-        <NButton
-          attr-type="submit"
-          type="primary"
-          size="large"
-          block
-          :loading="loading"
-          :disabled="!username.trim() || !password"
-          >进入学习空间<template #icon><ArrowRight :size="17" /></template
-        ></NButton>
-      </form>
-      <div class="login-demo">
-        <p class="muted">本地演示账号 · 密码 demo-password</p>
-        <div class="actions">
+      <template v-if="registering">
+        <h2>注册学生账号</h2>
+        <form @submit.prevent="register" @input="validation = ''">
+          <label class="field">账号<NInput v-model:value="newName" name="username" :input-props="{ 'aria-label': '账号' }" autocomplete="username" :disabled="loading" placeholder="2–32 个字，可用汉字、字母、数字、_ 或 -" /></label>
+          <label class="field">密码<NInput v-model:value="newPassword" name="password" :input-props="{ 'aria-label': '密码' }" type="password" autocomplete="new-password" show-password-on="click" :disabled="loading" placeholder="8–200 个字符" /></label>
+          <label class="field">确认密码<NInput v-model:value="confirmation" name="confirmation" :input-props="{ 'aria-label': '确认密码' }" type="password" autocomplete="new-password" :disabled="loading" placeholder="再次输入密码" /></label>
+          <p v-if="validation" role="alert">{{ validation }}</p>
+          <NButton attr-type="submit" type="primary" size="large" block :loading="loading">注册并进入学习空间</NButton>
+        </form>
+        <p><a href="#login" @click="selectForm(false)">已有账号，去登录</a></p>
+      </template>
+      <template v-else>
+        <h2>进入学习空间</h2>
+        <p class="muted">
+          登录后可继续上次的学习，查看自己的资料和作答记录。
+        </p>
+        <form @submit.prevent="emit('login', username.trim(), password)">
+          <label class="field"
+            >账号<NInput
+              v-model:value="username"
+              name="username" :input-props="{ 'aria-label': '账号' }"
+              autocomplete="username"
+              :disabled="loading"
+              placeholder="请输入账号"
+          /></label>
+          <label class="field"
+            >密码<NInput
+              v-model:value="password"
+              name="password" :input-props="{ 'aria-label': '密码' }"
+              type="password"
+              autocomplete="current-password"
+              show-password-on="click"
+              :disabled="loading"
+              placeholder="请输入密码"
+          /></label>
           <NButton
-            size="small"
-            secondary
-            :disabled="loading"
-            @click="username = 'student1'"
-            >学生一</NButton
-          ><NButton
-            size="small"
-            secondary
-            :disabled="loading"
-            @click="username = 'student2'"
-            >学生二</NButton
-          ><NButton
-            size="small"
-            quaternary
-            :disabled="loading"
-            @click="username = 'editor'"
-            >内容维护者</NButton
-          >
-          <NButton
-            size="small"
-            quaternary
-            :disabled="loading"
-            @click="username = 'admin'"
-            >系统管理员</NButton
-          >
+            attr-type="submit"
+            type="primary"
+            size="large"
+            block
+            :loading="loading"
+            :disabled="!username.trim() || !password"
+            >进入学习空间<template #icon><ArrowRight :size="17" /></template
+          ></NButton>
+        </form>
+        <p><a href="#register" @click="selectForm(true)">注册学生账号</a></p>
+        <div v-if="localDemo" class="login-demo">
+          <p class="muted">本地演示账号 · 密码 demo-password</p>
+          <div class="actions">
+            <NButton
+              size="small"
+              secondary
+              :disabled="loading"
+              @click="username = 'student1'"
+              >学生一</NButton
+            ><NButton
+              size="small"
+              secondary
+              :disabled="loading"
+              @click="username = 'student2'"
+              >学生二</NButton
+            ><NButton
+              size="small"
+              quaternary
+              :disabled="loading"
+              @click="username = 'editor'"
+              >内容维护者</NButton
+            >
+            <NButton
+              size="small"
+              quaternary
+              :disabled="loading"
+              @click="username = 'admin'"
+              >系统管理员</NButton
+            >
+          </div>
         </div>
-      </div>
+      </template>
     </section>
   </main>
 </template>

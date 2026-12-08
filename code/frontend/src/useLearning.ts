@@ -133,7 +133,7 @@ export function useLearning() {
       busy.value = false;
     }
   }
-  async function login(username: string, password: string) {
+  async function authenticate(action: "login" | "register", username: string, password: string) {
     if (busy.value) return false;
     busy.value = true;
     clearSession();
@@ -141,7 +141,7 @@ export function useLearning() {
     const context = capture();
     try {
       const result = await context.api.request<LoginResult>(
-        "/auth/login",
+        `/auth/${action}`,
         "POST",
         { username, password },
       );
@@ -431,7 +431,8 @@ export function useLearning() {
     pendingSubmission,
     hasPendingTask,
     restore,
-    login,
+    login: (name: string, password: string) => authenticate("login", name, password),
+    register: (name: string, password: string) => authenticate("register", name, password),
     logout,
     refresh,
     requestTask,

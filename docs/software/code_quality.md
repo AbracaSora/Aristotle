@@ -304,3 +304,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 学生从复测反馈进入历史后按题干找到原题，展开能核对选项与版本，点击纠错仍定位同一版本。接口回归另核对已停用版本的题干。[学生走查](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)
 
 题库审核用例向“栈操作与分析”发布题目，学生诊断固定覆盖“栈的概念”。整套浏览器用例共用隔离数据库时，审核记录不会改变此次诊断的题目集合。
+
+注册覆盖同名并发请求、密码登录、会话撤销、学生角色和独立历史。浏览器用例从登录页打开注册页，检查密码确认、提交第一题、重名反馈与重新登录后的记录。[接口用例](../../tests/integration/test_student_registration.py) · [浏览器用例](../../code/frontend/tests/e2e/registration.spec.ts)

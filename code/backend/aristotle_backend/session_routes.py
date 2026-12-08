@@ -19,9 +19,23 @@ from .db import (
 from .schemas import (
     Login,
     LoginView,
+    StudentRegistration,
     UserView,
 )
-from .security import token_hash, verify_password
+from .security import hash_password, token_hash, verify_password
+
+
+def issue_session(db, user, now):
+    token = secrets.token_urlsafe(32)
+    expires = now + 8 * 60 * 60
+    db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=expires))
+    db.commit()
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_at": expires,
+        "user": {"id": user.id, "username": user.username, "role": user.role},
+    }
 
 
 def install_session_routes(app, *, demo_home=True):
@@ -89,16 +103,27 @@ def install_session_routes(app, *, demo_home=True):
         valid = verify_password(body.password, password_hash)
         if not user or not valid:
             fail(401, "用户名或密码错误")
-        token = secrets.token_urlsafe(32)
-        expires = request.app.state.clock() + 8 * 60 * 60
-        db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=expires))
-        db.commit()
-        return {
-            "access_token": token,
-            "token_type": "bearer",
-            "expires_at": expires,
-            "user": {"id": user.id, "username": user.username, "role": user.role},
-        }
+        return issue_session(db, user, request.app.state.clock())
+
+    @app.post("/api/v1/auth/register", response_model=LoginView, status_code=201, tags=["会话"])
+    def register(body: StudentRegistration, request: Request, db=Depends(get_db)):
+        if body.username.casefold() in {"student1", "student2", "editor", "admin"}:
+            fail(409, "该账号名不可用，请换一个账号名")
+        user = User(
+            id=str(uuid4()),
+            username=body.username,
+            password_hash=hash_password(body.password),
+            role="student",
+        )
+        db.add(user)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            if db.scalar(select(User.id).where(User.username == body.username)):
+                fail(409, "该账号名已使用，请登录或更换账号名")
+            raise
+        return issue_session(db, user, request.app.state.clock())
 
     @app.get("/api/v1/auth/me", response_model=UserView, tags=["会话"])
     def me(user=Depends(current_user)):
