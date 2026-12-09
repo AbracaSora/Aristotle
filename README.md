@@ -31,7 +31,7 @@
 | [学生实机演示 · 1 分 04 秒](docs/media/student-learning-demo.mp4) | 选择章节初诊、根据应用题表现回看资料、换题复测；在地图上验证三题全错仍锁定、订正两题解锁、通过最终小测才标记掌握。 |
 | [测试与部署验收 · 约 1 分钟](docs/media/test-and-deployment-demo.mp4) | 运行一键测试，展开业务用例与安全回归，查看三级等保对照、PostgreSQL 发布冒烟、浏览器用例和覆盖率。 |
 
-[章节时间与演示数据说明](docs/media/README.md) · [在 IDE 运行同一套验证](tests/run_checks.md)
+[一键运行学生实机演示](docs/media/README.md#一键运行学生实机演示) · [章节时间与演示数据说明](docs/media/README.md) · [在 IDE 运行同一套验证](tests/run_checks.md)
 
 ### 早期原型演示：围绕“栈”的学习闭环
 

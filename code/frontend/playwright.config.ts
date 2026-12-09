@@ -1,8 +1,10 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 const repoRoot = path.resolve(process.cwd(), "../..");
-const uv = process.env.UV_BIN || path.join(process.env.HOME || ".", ".local/bin/uv");
+const userUv = path.join(process.env.HOME || ".", ".local/bin/uv");
+const uv = process.env.UV_BIN || (existsSync(userUv) ? userUv : "uv");
 // A dedicated database: E2E must never seed or mutate the developer's business DB.
 const apiPort = 18021;
 const uiPort = 15180;
@@ -20,20 +22,32 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
   },
-  webServer: [
+  webServer: testServers(apiPort, uiPort, uiScript),
+});
+
+export function testServers(
+  apiPort: number, uiPort: number, mode: "dev" | "preview" | "demo",
+): PlaywrightTestConfig["webServer"] {
+  const dist = "../../.local/student-demo-client";
+  const serve = mode === "demo"
+    ? `npm run build -- --outDir ${dist} --emptyOutDir && npm run preview -- --outDir ${dist}`
+    : `npm run ${mode} --`;
+  return [
     {
-      command: `${uv} run python code/frontend/tests/e2e/server.py ${apiPort}`,
+      command: `"${uv}" run --locked python code/frontend/tests/e2e/server.py ${apiPort}`,
       cwd: repoRoot,
+      env: { PYTHON_DOTENV_DISABLED: "1", ARISTOTLE_DELETION_JOURNAL: "" },
       url: `http://127.0.0.1:${apiPort}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
     },
     {
-      command: `ARISTOTLE_BACKEND_URL=http://127.0.0.1:${apiPort} npm run ${uiScript} -- --host 127.0.0.1 --port ${uiPort} --strictPort`,
+      command: `${serve} --host 127.0.0.1 --port ${uiPort} --strictPort`,
       cwd: ".",
+      env: { ARISTOTLE_BACKEND_URL: `http://127.0.0.1:${apiPort}`, VITE_API_BASE_URL: "/api/v1" },
       url: `http://127.0.0.1:${uiPort}`,
       reuseExistingServer: false,
-      timeout: 30_000,
+      timeout: mode === "demo" ? 120_000 : 30_000,
     },
-  ],
-});
+  ];
+}

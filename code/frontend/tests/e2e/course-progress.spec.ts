@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { explain } from "./fixtures/student-demo";
 
 test("全部答错仍锁定，订正两题解锁，最终小测通过才显示掌握", async ({page})=>{
   await page.goto("/");
@@ -47,8 +48,10 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     correctIds.push(match![1]);
   }
   await expect(entry.getByText(/各题最近一次答对 0 道/)).toBeVisible();
+  await explain(page, "三道预设题全部完成，最近答对数仍是零。");
   await map();
   await expect(child.getByRole("button",{name:"进入学习"})).toBeDisabled();
+  await explain(page, "回到地图：先修正确率不足，后继知识点仍然锁定。");
   await root.getByRole("button",{name:"进入学习"}).click();
   await entry.getByRole("button",{name:"进入预设练习"}).click();
   await entry.getByRole("button",{name:"重新练习并更新各题结果"}).click();
@@ -59,8 +62,10 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   }
   await map();
   await expect(child.getByRole("button",{name:"进入学习"})).toBeEnabled();
+  await explain(page, "订正两题后，前驱达到 2/3，后继「栈的概念」已经解锁。");
   await root.getByRole("button",{name:"进入学习"}).click();
   await expect(entry.getByRole("heading",{name:"课程进度 · 预设题已完成"})).toBeVisible();
+  await explain(page, "达到先修门槛后还可以参加最终小测。本场演示使用受控模型出卷。");
   await entry.getByRole("button",{name:/生成最终小测/}).click();
   const paper=entry.getByRole("region",{name:"最终小测"});
   await paper.getByRole("group").first().waitFor();
@@ -69,6 +74,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   }
   await paper.getByRole("button",{name:"提交整卷"}).click();
   await expect(entry.getByRole("heading",{name:"课程进度 · 已掌握"})).toBeVisible();
+  await explain(page, "最终小测通过，当前知识点才显示「已掌握」。");
   await page.setViewportSize({width:375,height:844});
   await expect(paper.getByRole("status")).toContainText("小测通过");
 });

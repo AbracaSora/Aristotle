@@ -11,6 +11,18 @@
 
 测试视频的终端面板显示本次 `uv run --locked python scripts/run_checks.py` 子进程的实时输出。发布冒烟实际创建临时 PostgreSQL 容器；末段展示同一版本先前完成的全量回归。三级等保部分展示项目自查与待补证据。[运行说明](../../tests/run_checks.md) · [安全对照](../software/security_baseline.md)
 
+## 一键运行学生实机演示
+
+以含 `pyproject.toml` 的 Aristotle 仓库为工作目录，运行：
+
+```bash
+npm --prefix code/frontend run demo:student
+```
+
+也可在 VS Code 的“运行和调试”中选择 **Aristotle · 学生实机演示**，按 F5。浏览器先用一个演示账号完成章节初诊、资料复习和换题复测，再用另一个账号展示先修锁定、订正解锁和最终小测。关键结果有中文提示和停留时间。末段完成后浏览器及本次服务自动关闭。
+
+首次使用需要 Node.js 22、uv、Python 3.12 和浏览器。在仓库根目录执行 `uv sync --locked --python 3.12` 和 `npm --prefix code/frontend ci`。演示优先使用 Playwright Chromium，尚未安装时尝试本机 Chrome；也可在 `code/frontend` 运行 `npx playwright install chromium`。本机 18121、15280 端口需要空闲。每次运行创建新的 SQLite 演示库，在 `.local/student-demo-client` 单独构建前端，模型使用受控响应。
+
 ## 栈知识点实机演示
 
 录制日期：2026-10-28。被录制版本：`25afe85`。前端为仓库 Vue 页面，后端为实际运行的 FastAPI 与独立 SQLite 演示库；使用自编演示题与预设作答情境，没有外部模型调用。
