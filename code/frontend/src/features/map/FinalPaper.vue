@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createRequestId } from "../../requestId";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { NButton, NAlert } from "naive-ui";
 import type { CourseCall, CourseQuestion, CourseFeedback } from "./course";
@@ -69,7 +70,7 @@ async function load() {
 }
 async function create() {
   await run(async()=>{
-    createId.value ||=crypto.randomUUID();
+    createId.value ||=createRequestId();
     const row=await props.call<PaperRef>(path,'POST',{request_id:createId.value,rules:{question_count:5,pass_score:0.8}});
     await listPage(0); await read(row.test_id); createId.value="";
   });
@@ -78,7 +79,7 @@ async function submit() {
   const current=paper.value;
   if(!current || current.questions.some(q=>!choices.value[q.key])) return;
   await run(async()=>{
-    submission.value ||= crypto.randomUUID();
+    submission.value ||= createRequestId();
     const result=await props.call<NonNullable<Paper['result']>>('/ai-tests/'+current.test_id+'/submit','POST',{
       submission_id:submission.value,answers:current.questions.map(q=>({question_key:q.key,selected_option_id:choices.value[q.key]})),
     });

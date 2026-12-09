@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import {
   NButton,
   NInput,
@@ -7,9 +7,11 @@ import {
   NAlert,
   NTag,
   NInputNumber,
+  NPopconfirm,
 } from "naive-ui";
 import { levelLabels, type User, type Job, type Level } from "../types";
 import CurriculumPublisher from "./CurriculumPublisher.vue";
+import ManualCandidate from "./ManualCandidate.vue";
 import CandidateReview from "./CandidateReview.vue";
 const props = defineProps<{
   user: User;
@@ -29,6 +31,10 @@ const questions = ref<any[]>([]),
   reason = ref(""),
   result = ref<Job | null>(null),
   notice = ref("");
+const reviewableCandidates = computed(() => {
+  const pendingKeys = new Set(questions.value.filter(q => q.status === "pending_review").map(q => q.key));
+  return candidates.value.filter(candidate => candidate.decision === "pending" && pendingKeys.has(candidate.question_key));
+});
 const draft = ref(
   JSON.stringify(
     {
@@ -132,6 +138,15 @@ async function create() {
     notice.value = "草稿已建立，尚不可分配给学生。";
   });
 }
+async function retire(key: string) {
+  await run(async () => {
+    await props.call(`/admin/questions/${encodeURIComponent(key)}/retire`, "POST");
+    const question = questions.value.find(item => item.key === key);
+    if (question) question.status = "retired";
+    if (selected.value === key) selected.value = "";
+    notice.value = `已停用题目版本 ${key}。`;
+  });
+}
 async function annotate() {
   await run(async () => {
     result.value = await props.call<Job>(
@@ -192,6 +207,12 @@ onMounted(() => run(reload, false));
           <NButton size="small" :disabled="busy" @click="revision(q)"
             >以此建立修订草稿</NButton
           >
+          <NPopconfirm v-if="q.status !== 'retired'" @positive-click="retire(q.key)">
+            <template #trigger><NButton size="small" :disabled="busy">停用版本</NButton></template>
+            确认停用 {{ q.key }}？
+          </NPopconfirm>
+          <ManualCandidate v-if="['draft', 'pending_review'].includes(q.status)"
+            :question="q" :call="call" :disabled="busy" @saved="run(reload, false)" />
         </article>
       </details>
     </section>
@@ -254,7 +275,7 @@ onMounted(() => run(reload, false));
     </section>
     <section class="panel">
       <h2>3. 人工审核与问题处理</h2>
-      <CandidateReview v-for="c in candidates.filter(c => c.decision === 'pending')" :key="c.id"
+      <CandidateReview v-for="c in reviewableCandidates" :key="c.id"
         :candidate="c" :question="questions.find(q => q.key === c.question_key)" :busy="busy" @review="review(c.id, $event)" />
       <details class="history-details">
         <summary>已审核标注与修订记录</summary>

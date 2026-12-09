@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onActivated, ref } from 'vue';
 import { NButton, NAlert } from 'naive-ui';
+import type { KnowledgeGraph, KnowledgeState } from '../../types';
+import courseOutline from './curriculum.json';
 import TerrainMap from './TerrainMap.vue';
 import { courseLabel, courseState, type CourseCall, type Subject, type CourseProgress } from './course';
 
@@ -17,6 +19,33 @@ const chapter = computed(() => subject.value?.chapters.find(item => item.id === 
 const points = computed(() => chapter.value?.knowledge_points ?? []);
 const locations = computed(() => new Map(subjects.value.flatMap(s => s.chapters.flatMap(c =>
   c.knowledge_points.map(p => [p.id, { subject: s, chapter: c, point: p }] as const)))));
+const graphLocks = ref<Record<string, string[]>>({});
+function graphCatalog(graph: KnowledgeGraph & { states: KnowledgeState[] }): Subject[] {
+  const outline = new Map(courseOutline.subjects.flatMap(s => s.nodes.map(n =>
+    [n.id, { subjectId: s.id, subjectName: s.title, chapter: n.chapter }] as const)));
+  const states = new Map(graph.states.map(s => [s.knowledge_id, s.status]));
+  const catalog = new Map<string, Subject>();
+  graphLocks.value = Object.fromEntries(graph.nodes.map(n =>
+    [n.id, n.prerequisites.filter(id => states.get(id) !== 'provisional')]));
+  for (const node of graph.nodes) {
+    const group = outline.get(node.id) ?? { subjectId: 'knowledge', subjectName: '知识图谱', chapter: '知识点' };
+    const subject = catalog.get(group.subjectId) ?? { id: group.subjectId, name: group.subjectName, chapters: [] };
+    catalog.set(subject.id, subject);
+    let chapter = subject.chapters.find(c => c.name === group.chapter);
+    if (!chapter) {
+      chapter = { id: subject.id + '-' + group.chapter, name: group.chapter, knowledge_points: [] };
+      subject.chapters.push(chapter);
+    }
+    chapter.knowledge_points.push({ id: node.id, name: node.name, description: '', prerequisite_ids: node.prerequisites });
+  }
+  return [...catalog.values()];
+}
+function unlocked(id: string) {
+  return progress.value[id]?.unlocked ?? graphLocks.value[id]?.length === 0;
+}
+function label(id: string) {
+  return progress.value[id] ? courseLabel(progress.value[id]) : unlocked(id) ? '可学习' : '先修待达标';
+}
 async function locatePoint(id: string) {
   const location = locations.value.get(id);
   if (!location) return;
@@ -29,8 +58,8 @@ const regions = computed(() => (subject.value?.chapters ?? []).map(c => ({
   id: c.id, title: c.name, description: c.knowledge_points.length + ' 个知识点',
 })));
 const visibleNodes = computed(() => chapter.value ? points.value.map(p => ({
-  id: p.id, title: p.name, description: courseLabel(progress.value[p.id]), locked: !progress.value[p.id]?.unlocked,
-  color: courseState(progress.value[p.id]).color,
+  id: p.id, title: p.name, description: label(p.id), locked: !unlocked(p.id),
+  color: progress.value[p.id] ? courseState(progress.value[p.id]).color : unlocked(p.id) ? "#fff9eb" : "#777d80",
 })) : regions.value);
 const edges = computed(() => {
   const visible = new Set(points.value.map(p => p.id));
@@ -43,27 +72,32 @@ async function load() {
     const [catalog, rows] = await Promise.all([
       props.call<Subject[]>('/subjects'), props.call<CourseProgress[]>('/progress'),
     ]);
-    subjects.value = catalog;
+    const hasCourse = catalog.some(s => s.chapters.some(c => c.knowledge_points.length));
+    graphLocks.value = {};
+    subjects.value = hasCourse ? catalog : graphCatalog(await props.call<KnowledgeGraph & { states: KnowledgeState[] }>('/knowledge-map'));
     progress.value = Object.fromEntries(rows.map(p => [p.knowledge_id, p]));
-    if (!catalog.some(s => s.id === subjectId.value)) subjectId.value = (catalog.find(s => s.chapters.length) ?? catalog[0])?.id ?? '';
+    if (!subjects.value.some(s => s.id === subjectId.value)) {
+      subjectId.value = subjects.value.find(s => s.chapters.length)?.id ?? '';
+      chapterId.value = hasCourse ? '' : subject.value?.chapters[0]?.id ?? '';
+    }
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '课程读取失败';
   } finally { loading.value = false; }
 }
 function select(id: string) {
   if (!chapter.value) chapterId.value = id;
-  else if (progress.value[id]?.unlocked) emit('start', id);
+  else if (unlocked(id)) emit('start', id);
   else void locatePoint(id);
 }
-onMounted(load);
+onActivated(load);
 </script>
 
 <template>
   <section aria-label="408 课程地图">
-    <h1>学习地图</h1>
+    <header class="section-heading"><h1>学习地图</h1><slot /></header>
     <p v-if="loading" role="status">正在读取课程进度…</p>
     <NAlert v-else-if="error" type="warning">{{ error }} <NButton text @click="load">重新加载</NButton></NAlert>
-    <p v-else-if="!subject">还没有发布的课程。可到学习中心进行诊断。</p>
+    <p v-else-if="!subject">暂无已发布课程，可从当前学习安排开始诊断。</p>
     <template v-else>
       <nav class="subject-tabs" aria-label="科目">
         <button v-for="s in subjects" :key="s.id" :class="{active: s.id === subjectId}"
@@ -82,19 +116,19 @@ onMounted(load);
       </nav>
       <article v-else class="panel">
         <div v-for="p in points" :key="p.id" class="curriculum-node">
-          <div><strong :id="'map-point-' + p.id" tabindex="-1">{{ p.name }}</strong><p>{{ courseLabel(progress[p.id]) }} ·
-            已完成 {{ progress[p.id]?.completed_count ?? 0 }} / {{ progress[p.id]?.total_count ?? 0 }} 题</p>
+          <div><strong :id="'map-point-' + p.id" tabindex="-1">{{ p.name }}</strong><p>{{ label(p.id) }} <template v-if="progress[p.id]">·
+            已完成 {{ progress[p.id]?.completed_count ?? 0 }} / {{ progress[p.id]?.total_count ?? 0 }} 题</template></p>
             <div v-if="p.prerequisite_ids.length" class="prerequisites">
               <template v-for="id in p.prerequisite_ids" :key="id">
                 <button type="button" @click="locatePoint(id)">
-                  {{ progress[p.id]?.unmet_prerequisite_ids.includes(id) ? '待达标先修' : '先修' }} ·
+                  {{ (progress[p.id]?.unmet_prerequisite_ids ?? graphLocks[p.id])?.includes(id) ? '待达标先修' : '先修' }} ·
                   {{ locations.get(id)?.point.name ?? id }}
                   <span v-if="locations.get(id)?.chapter.id !== chapterId">（{{ locations.get(id)?.chapter.name }}）</span>
                 </button>
               </template>
             </div>
           </div>
-          <NButton :disabled="!progress[p.id]?.unlocked" @click="select(p.id)">进入学习</NButton>
+          <NButton :disabled="!unlocked(p.id)" @click="select(p.id)">进入学习</NButton>
         </div>
       </article>
     </template>

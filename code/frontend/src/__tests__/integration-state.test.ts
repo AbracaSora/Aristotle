@@ -161,10 +161,12 @@ describe("学习 API 对接状态", () => {
     await store.login("student1", "password");
     await store.requestTask();
     service.loseNextSubmission = true;
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
     await store.submit("l1:v1", "B");
     expect(store.task.value?.attempts).toHaveLength(0);
     expect(store.pendingSubmission.value?.selected).toBe("B");
     await store.submit("l1:v1", "B");
+    expect(service.bodies[0].submission_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(service.bodies[0].submission_id).toBe(
       service.bodies[1].submission_id,
     );

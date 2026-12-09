@@ -9,6 +9,7 @@ const props = defineProps<{
   timeline: TimelineItem[];
   loading: boolean;
   compact?: boolean;
+  showScope?: boolean;
 }>();
 const emit = defineEmits<{
   choose: [id: string];
@@ -82,9 +83,9 @@ const labels: Record<string, string> = {
       <li :class="{ current: context?.stage === 'activity' }">04 学习与练习</li>
       <li>05 反馈与复测</li>
     </ol>
-    <div v-if="!compact" class="scope-bar">
+    <div v-if="showScope || !compact" class="scope-bar">
       <label>学习范围</label>
-      <NSelect aria-label="学习范围" :value="picked || context?.selected_scope?.id" :options="scopes.map((s) => ({
+      <NSelect id="map-scope" aria-label="学习范围" :value="picked || context?.selected_scope?.id" :options="scopes.map((s) => ({
         label: s.title + (s.published ? '' : '（尚未开放）'),
         value: s.id,
         disabled: !s.published,
@@ -106,7 +107,6 @@ const labels: Record<string, string> = {
           按知识点和认知维度分段收集证据。诊断阶段可以探测先修尚未满足的知识点，之后的学习安排会遵循先修关系。
         </p>
         <NButton type="primary" :loading="loading" @click="emit('diagnose')">开始初始诊断</NButton>
-        <NButton text @click="emit('materials')">先整理自己的讲义</NButton>
       </div>
       <div v-else-if="context.diagnostic.status === 'active'" class="flow-focus">
         <h3>

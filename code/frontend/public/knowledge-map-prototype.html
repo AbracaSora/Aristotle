@@ -682,14 +682,42 @@
         drawTerrain(layer, plan.width, plan.height);
       }
       function worldPoint(x, y) { return { x: (x - state.panX) / state.zoom, y: (y - state.panY) / state.zoom }; }
+      const dragLayer = document.createElement('canvas');
+      const dragMargin = 128;
+      let cachedView = null;
+      function paintMap(target) {
+        target.save();
+        target.translate(state.panX, state.panY);
+        target.scale(state.zoom, state.zoom);
+        target.drawImage(terrainLayer, 0, 0, state.layout.width, state.layout.height);
+        drawRoads(target);
+        drawNodes(target);
+        target.restore();
+      }
+      function paintDragLayer() {
+        if (!cachedView || cachedView.layout !== state.layout || cachedView.zoom !== state.zoom ||
+            cachedView.width !== canvas.width || cachedView.height !== canvas.height ||
+            Math.abs(state.panX - cachedView.x) > dragMargin || Math.abs(state.panY - cachedView.y) > dragMargin) {
+          const padding = Math.ceil(dragMargin * state.dpr);
+          dragLayer.width = canvas.width + 2 * padding;
+          dragLayer.height = canvas.height + 2 * padding;
+          const layer = dragLayer.getContext('2d');
+          layer.setTransform(state.dpr, 0, 0, state.dpr, padding, padding);
+          paintMap(layer);
+          cachedView = { layout: state.layout, zoom: state.zoom, x: state.panX, y: state.panY,
+            width: canvas.width, height: canvas.height, margin: padding / state.dpr };
+        }
+        ctx.drawImage(dragLayer, state.panX - cachedView.x - cachedView.margin,
+          state.panY - cachedView.y - cachedView.margin, dragLayer.width / state.dpr, dragLayer.height / state.dpr);
+      }
       function draw() {
         if (!state.graph || !state.layout || !state.terrain) return;
         // The sea fills the viewport independently of the island's pan and zoom.
         const sea = ctx.createLinearGradient(0, 0, state.width, state.height);
         sea.addColorStop(0, '#173e4b'); sea.addColorStop(.5, '#245762'); sea.addColorStop(1, '#102f40');
         ctx.fillStyle = sea; ctx.fillRect(0, 0, state.width, state.height);
-        ctx.save(); ctx.translate(state.panX, state.panY); ctx.scale(state.zoom, state.zoom);
-        ctx.drawImage(terrainLayer, 0, 0, state.layout.width, state.layout.height); drawRoads(); drawNodes(); ctx.restore();
+        if (state.dragging && state.moved) paintDragLayer();
+        else paintMap(ctx);
         if (state.hover && state.hover.screen) drawTooltip(state.hover.screen.x, state.hover.screen.y, state.hover.node);
       }
       function drawTerrain(ctx, w, h) {
@@ -732,7 +760,7 @@
         ctx.strokeStyle='rgba(233,220,175,.85)';ctx.lineWidth=2;ctx.stroke(coastPath);
         ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round'; state.terrain.rivers.forEach((river, i) => { const major = i % 3 === 0; ctx.strokeStyle = major ? 'rgba(52, 128, 170, .72)' : 'rgba(70, 155, 190, .5)'; ctx.lineWidth = major ? 2.6 : 1.35; ctx.beginPath(); let started = false; river.forEach((p, j) => { if (!isLandPoint(p.x, p.y)) return; if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { const prev = river[j - 1]; ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + p.x) / 2, (prev.y + p.y) / 2); } }); if (started) ctx.stroke(); }); ctx.restore();
       }
-      function drawRoads() {
+      function drawRoads(ctx) {
         const pos=state.layout.pos,selected=state.selected;
         const edges=selected?state.graph.edges.filter(([a,b])=>a===selected.id||b===selected.id):state.layout.overviewEdges;
         const cacheKey=selected?.id || '__overview';
@@ -750,8 +778,27 @@
           ctx.strokeStyle='rgba(91,76,51,.45)';ctx.lineWidth=.8;ctx.setLineDash([3,7]);ctx.stroke(path);ctx.restore();
         });
       }
-      function drawNodes() {
-        const pos = state.layout.pos; const labelBoxes=[]; const roadPoints=[...(state.layout.roadCache?.get(state.selected?.id || '__overview')?.routes.values() || [])].flat(); state.graph.nodes.forEach(node => { const p = pos.get(node.id); const active = state.selected && state.selected.id === node.id; const near = state.hover && state.hover.node.id === node.id; ctx.save(); ctx.translate(p.x, p.y);
+      const labelMetrics = new WeakMap();
+      function drawFlagLabel(ctx, node) {
+        ctx.font = '600 16px system-ui, sans-serif';
+        let label = labelMetrics.get(node);
+        if (!label) {
+          const lines = node.label.match(/.{1,10}/gu) || [node.label];
+          const width = Math.max(...lines.map(line => ctx.measureText(line).width)) + 18;
+          label = { lines, width, height: lines.length * 22 + 8 };
+          labelMetrics.set(node, label);
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(250,248,237,.94)';
+        ctx.beginPath();
+        ctx.roundRect(-label.width / 2, 20, label.width, label.height, 6);
+        ctx.fill();
+        ctx.fillStyle = '#253f39';
+        label.lines.forEach((line, i) => ctx.fillText(line, 0, 24 + i * 22));
+      }
+      function drawNodes(ctx) {
+        const pos = state.layout.pos; state.graph.nodes.forEach(node => { const p = pos.get(node.id); const active = state.selected && state.selected.id === node.id; const near = state.hover && state.hover.node.id === node.id; ctx.save(); ctx.translate(p.x, p.y);
           if(node.type==='章节区域') {
             ctx.scale(1/state.zoom,1/state.zoom);
             ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='rgba(16,39,31,.8)';ctx.shadowBlur=6;
@@ -766,22 +813,8 @@
           ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(0, -27); ctx.stroke();
           ctx.fillStyle = node.color || (active ? '#f6c967' : near ? '#fff0bf' : '#f4faf6'); ctx.strokeStyle = active ? '#7d4b15' : '#215b51'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(1, -27); ctx.lineTo(20, -21); ctx.lineTo(1, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
-          const labelScale=Math.max(1,Math.min(1.7,.55/state.zoom));ctx.scale(labelScale,labelScale);
-          ctx.font='600 16px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
-          const lines=node.label.match(/.{1,10}/gu)||[node.label];
-          const labelWidth=Math.max(...lines.map(line=>ctx.measureText(line).width))+18,labelHeight=lines.length*22+8;
-          const candidates=[{x:-labelWidth/2,y:20},{x:-labelWidth/2,y:-labelHeight-38},{x:28,y:-labelHeight/2},{x:-labelWidth-28,y:-labelHeight/2}];
-          let chosen=candidates[0],best=Infinity;
-          for(const candidate of candidates){
-            const box={x:p.x+candidate.x*labelScale,y:p.y+candidate.y*labelScale,w:labelWidth*labelScale,h:labelHeight*labelScale};
-            let score=roadPoints.filter(q=>q.x>box.x-5&&q.x<box.x+box.w+5&&q.y>box.y-5&&q.y<box.y+box.h+5).length;
-            score+=labelBoxes.filter(q=>box.x<q.x+q.w&&box.x+box.w>q.x&&box.y<q.y+q.h&&box.y+box.h>q.y).length*1000;
-            const sx=box.x*state.zoom+state.panX,sy=box.y*state.zoom+state.panY;
-            if(sx<6||sx+box.w*state.zoom>state.width-6||sy<6||sy+box.h*state.zoom>state.height-6)score+=500;
-            if(score<best){best=score;chosen=candidate}
-          }
-          labelBoxes.push({x:p.x+chosen.x*labelScale,y:p.y+chosen.y*labelScale,w:labelWidth*labelScale,h:labelHeight*labelScale});
-          ctx.shadowBlur=0;ctx.fillStyle='rgba(250,248,237,.94)';ctx.beginPath();ctx.roundRect(chosen.x,chosen.y,labelWidth,labelHeight,6);ctx.fill();ctx.fillStyle='#253f39';lines.forEach((line,i)=>ctx.fillText(line,chosen.x+labelWidth/2,chosen.y+4+i*22)); ctx.restore(); });
+          drawFlagLabel(ctx, node);
+          ctx.restore(); });
       }
       function drawTooltip(x, y, node) { const text = node.label + ' · ' + node.type; ctx.save(); ctx.font = '12px system-ui'; const width = ctx.measureText(text).width + 20; const tx = clamp(x + 14, 8, state.width - width - 8), ty = clamp(y - 40, 8, state.height - 35); ctx.fillStyle = 'rgba(5, 19, 18, .93)'; ctx.strokeStyle = 'rgba(246, 201, 103, .5)'; ctx.beginPath(); ctx.roundRect(tx, ty, width, 27, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#f4dda1'; ctx.textBaseline = 'middle'; ctx.fillText(text, tx + 10, ty + 14); ctx.restore(); }
       function connected(start, links) {
@@ -807,11 +840,68 @@
       function renderNodeList() { nodeList.innerHTML = ''; state.graph.nodes.forEach(n => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n.label; b.dataset.id = n.id; b.addEventListener('click', () => selectNode(n)); nodeList.appendChild(b); }); }
       function generate() { try { const graph = parseGraph(input.value); const requestedCellCount = clamp(Number(cellCountInput.value) || 1160, 100, 22000); cellCountInput.value = requestedCellCount; cellCountRange.value = clamp(requestedCellCount, +cellCountRange.min, +cellCountRange.max); state.graph = graph; generateWorld(graph, requestedCellCount); state.selected = null; state.hover = null; document.getElementById('nodeCount').textContent = graph.nodes.length; document.getElementById('edgeCount').textContent = graph.edges.length; document.getElementById('layerCount').textContent = state.layout.layers.length; selectedEl.innerHTML = '<strong>拖动探索地图 · 滚轮缩放</strong><p>总览仅显示无交叉道路；选择节点查看全部直接前后驱，依赖数据完整保留。</p>'; status.textContent = '生成成功 · ' + requestedCellCount + ' 个 Voronoi 单元已完成。'; status.className = 'status ok'; renderNodeList(); fitView(); } catch (e) { status.textContent = e.message || 'JSON 解析失败。'; status.className = 'status'; } }
 
-      canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); state.dragging = true; state.moved = false; state.lastX = e.offsetX; state.lastY = e.offsetY; });
-      canvas.addEventListener('pointermove', e => { const dx = e.offsetX - state.lastX, dy = e.offsetY - state.lastY; if (state.dragging) { if (Math.abs(dx) + Math.abs(dy) > 2) state.moved = true; state.panX += dx; state.panY += dy; state.lastX = e.offsetX; state.lastY = e.offsetY; } const wp = worldPoint(e.offsetX, e.offsetY); let found = null; if (state.layout) state.graph.nodes.some(n => { const p = state.layout.pos.get(n.id); if (Math.hypot(wp.x - p.x, wp.y - p.y) < (n.type === '章节区域' ? 100/state.zoom : 33)) { found = n; return true; } return false; }); state.hover = found ? { node: found, screen: { x: e.offsetX, y: e.offsetY } } : null; canvas.style.cursor = found ? 'pointer' : state.dragging ? 'grabbing' : 'grab'; draw(); });
-      canvas.addEventListener('pointerup', e => { state.dragging = false; if (!state.moved && state.hover) selectNode(state.hover.node); });
-      canvas.addEventListener('pointerleave', () => { state.hover = null; if (!state.dragging) draw(); });
-      canvas.addEventListener('wheel', e => { e.preventDefault(); const before = worldPoint(e.offsetX, e.offsetY); state.zoom = clamp(state.zoom * (e.deltaY > 0 ? .9 : 1.1), Math.min(.55, state.width / state.layout.width, state.height / state.layout.height), 2.8); state.panX = e.offsetX - before.x * state.zoom; state.panY = e.offsetY - before.y * state.zoom; draw(); }, { passive: false });
+      function nodeAt(x, y) {
+        if (!state.layout) return null;
+        const point = worldPoint(x, y);
+        return state.graph.nodes.find(node => {
+          const position = state.layout.pos.get(node.id);
+          const radius = node.type === '章节区域' ? 100 / state.zoom : 33;
+          return Math.hypot(point.x - position.x, point.y - position.y) < radius;
+        });
+      }
+      let pendingFrame = 0;
+      function scheduleDraw() {
+        if (pendingFrame) return;
+        pendingFrame = requestAnimationFrame(() => {
+          pendingFrame = 0;
+          draw();
+        });
+      }
+      let dragOrigin;
+      canvas.addEventListener('pointerdown', e => {
+        if (state.dragging) return;
+        canvas.setPointerCapture(e.pointerId);
+        dragOrigin = { x: e.offsetX, y: e.offsetY, panX: state.panX, panY: state.panY, id: e.pointerId };
+        cachedView = null;
+        state.dragging = true;
+        state.moved = false;
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (state.dragging) {
+          if (e.pointerId !== dragOrigin.id) return;
+          const dx = e.offsetX - dragOrigin.x, dy = e.offsetY - dragOrigin.y;
+          if (!state.moved && Math.abs(dx) + Math.abs(dy) <= 2) return;
+          state.moved = true;
+          state.panX = dragOrigin.panX + dx;
+          state.panY = dragOrigin.panY + dy;
+          state.hover = null;
+          canvas.style.cursor = 'grabbing';
+        } else {
+          const node = nodeAt(e.offsetX, e.offsetY);
+          if (!node && !state.hover) return;
+          state.hover = node ? { node, screen: { x: e.offsetX, y: e.offsetY } } : null;
+          canvas.style.cursor = node ? 'pointer' : 'grab';
+        }
+        scheduleDraw();
+      });
+      canvas.addEventListener('pointerup', e => {
+        if (!state.dragging || e.pointerId !== dragOrigin.id) return;
+        state.dragging = false;
+        canvas.style.cursor = 'grab';
+        const node = !state.moved && nodeAt(e.offsetX, e.offsetY);
+        if (node) selectNode(node);
+      });
+      canvas.addEventListener('lostpointercapture', e => {
+        if (dragOrigin?.id === e.pointerId) {
+          state.dragging = false;
+          if (cachedView) { cachedView = null; dragLayer.width = dragLayer.height = 0; scheduleDraw(); }
+          canvas.style.cursor = 'grab';
+        }
+      });
+      canvas.addEventListener('pointerleave', () => {
+        if (state.hover) { state.hover = null; scheduleDraw(); }
+      });
+      canvas.addEventListener('wheel', e => { e.preventDefault(); const before = worldPoint(e.offsetX, e.offsetY); state.zoom = clamp(state.zoom * (e.deltaY > 0 ? .9 : 1.1), Math.min(.55, state.width / state.layout.width, state.height / state.layout.height), 2.8); state.panX = e.offsetX - before.x * state.zoom; state.panY = e.offsetY - before.y * state.zoom; scheduleDraw(); }, { passive: false });
       let subjectWorld=null;
       function showSubjectView(message) {
         if(!subjectWorld || subjectWorld.seed!==message.seed){

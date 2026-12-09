@@ -14,10 +14,10 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await page.goto("/");
   await page.getByRole("textbox", { name: "账号" }).fill("review-learner");
   await page.getByRole("button", { name: /进入学习空间/ }).click();
+  await page.getByRole("button",{name:"当前学习安排"}).click();
   await page.locator("#map-scope").click();
   await page.getByText("栈：从理解到应用", { exact: true }).click();
   await page.getByRole("button", { name: "确认范围" }).click();
-  await page.getByRole("button", { name: "当前安排", exact: true }).click();
   await page.getByRole("button", { name: "开始初始诊断" }).click();
   await finishSegment(page, ["一对一", "0", "连续存储空间"]);
   await page.getByRole("button", { name: "继续下一段诊断" }).click();
@@ -32,9 +32,14 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await expect(page.getByRole("heading", { name: /先理解栈/ })).toBeVisible();
   await page.getByRole("button", { name: "已完成复习，查看反馈" }).click();
   await page.getByRole("button", { name: "开始复测" }).click();
-  await expect(page.locator(".quiz-source")).toContainText("wf_stack_b1:v1");
+  await expect(page.getByRole("heading", { name: /空栈依次 push/ })).toBeVisible();
   await finishSegment(page, ["3", "X", "8"]);
-  await page.getByRole("region", { name: "独立答题页面" }).getByRole("button", { name: "学习记录" }).click();
+  await page.getByRole("button", { name: "返回学习空间" }).click();
+  const sidebar = page.locator("aside.sidebar");
+  await sidebar.getByRole("button", { name: "展开导航" }).click();
+  await expect(sidebar.locator(".nav-link")).toHaveCount(0);
+  await sidebar.getByRole("button", { name: /的用户菜单/ }).click();
+  await page.getByRole("menuitem", { name: "学习记录" }).click();
   const row = page.locator(".history-row").filter({ has: page.getByRole("heading", { name: /空栈依次 push/ }) });
   await expect(row).toHaveCount(1);
   await row.getByText("查看本次作答").click();
@@ -42,4 +47,16 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await expect(row).toContainText("你的选项：3");
   await row.getByRole("button", { name: /报告答案/ }).click();
   await expect(page.getByRole("heading", { name: "报告题目问题 · wf_stack_b1:v1" })).toBeVisible();
+});
+
+test("学生从头像进入学习记录后可以返回学习地图", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "账号" }).fill("student2");
+  await page.getByRole("button", { name: /进入学习空间/ }).click();
+  await page.getByRole("button", { name: "student2 的用户菜单" }).click();
+  await page.getByRole("menuitem", { name: "学习记录" }).click();
+  await expect(page.getByRole("heading", { name: "学习记录", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "返回学习地图" }).click();
+  await expect(page.getByRole("heading", { name: "学习地图", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "当前学习安排" })).toBeVisible();
 });

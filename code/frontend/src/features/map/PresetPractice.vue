@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createRequestId } from "../../requestId";
 import { levelLabels, levelDescriptions } from "../../types";
 import SourceExplorer from "../../components/SourceExplorer.vue";
 import { computed, ref } from "vue";
@@ -40,7 +41,7 @@ async function submit() {
   const active = task.value;
   if (!current || !active || !selected.value) return;
   await run(async () => {
-    pendingId.value ||= crypto.randomUUID();
+    pendingId.value ||= createRequestId();
     const result = await props.call<CourseFeedback & {attempt_id:string}>('/tasks/' + active.id + '/attempts','POST',{
       question_key:current.key, selected_option_id:selected.value, submission_id:pendingId.value,
     });

@@ -28,3 +28,28 @@ test("审核一题时保留它的候选标签、理由和核验状态", async ({
   const candidates=await (await request.get(api+"/admin/candidates",{headers})).json();
   expect(candidates.items.find((c: {question_key:string}) => c.question_key==="review-apply:v1").review.final_level).toBe("apply");
 });
+
+test("维护者录入候选标签并确认停用指定版本", async ({ page, request }) => {
+  const login = await request.post("/api/v1/auth/login", { data: { username: "editor", password: "demo-password" } });
+  const headers = { Authorization: "Bearer " + (await login.json()).access_token };
+  const question = {
+    question_id: "manual-review", version: 1, knowledge_id: "stack_ops", prompt: "一次入栈后有几项？",
+    options: ["一", "二"], answer: "一", explanation: "从空栈开始。", source: "自编测试",
+  };
+  expect((await request.post("/api/v1/admin/questions", { headers, data: question })).status()).toBe(201);
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "账号" }).fill("editor");
+  await page.getByRole("button", { name: /进入学习空间/ }).click();
+  await page.getByText(/^题目版本 ·/).click();
+  const row = page.locator("details.history-details article.source-chunk").filter({ hasText: "manual-review:v1" });
+  await row.getByText("手动录入候选标签").click();
+  await row.locator(".n-base-selection-label").click();
+  await page.locator(".n-base-select-option").first().click();
+  await row.getByPlaceholder("置信度（0 至 1）").fill("0.8");
+  await row.getByPlaceholder("标注理由").fill("辨认一次入栈后的数量");
+  await row.getByRole("button", { name: "提交候选审核" }).click();
+  await expect(row).toContainText("pending_review");
+  await row.getByRole("button", { name: "停用版本" }).click();
+  await page.locator(".n-popconfirm").getByRole("button").last().click();
+  await expect(row).toContainText("retired");
+});

@@ -6,7 +6,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await page.getByRole("textbox",{name:"密码"}).fill("demo-password");
   await page.getByRole("button",{name:/进入学习空间/}).click();
   async function map() {
-    await page.getByRole("button",{name:"学习地图",exact:true}).first().click();
+    await page.getByRole("link",{name:"Aristotle 首页"}).click();
     await page.getByRole("button",{name:"data-structures",exact:true}).click();
     await page.getByRole("button",{name:"线性结构与栈",exact:true}).click();
   }
@@ -22,7 +22,21 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await expect(child.getByRole("button",{name:"进入学习"})).toBeDisabled();
   await child.getByRole("button",{name:/待达标先修.*线性结构基础/}).click();
   await expect(root.locator("strong")).toBeFocused();
-  await root.getByRole("button",{name:"进入学习"}).click();
+  const canvas = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img");
+  // The root is the only available flag in this chapter. Tap its painted face.
+  const flag = await canvas.evaluate(element => {
+    const surface = element as HTMLCanvasElement;
+    const pixels = surface.getContext("2d")!.getImageData(0, 0, surface.width, surface.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 255 && pixels[i+1] === 249 && pixels[i+2] === 235) {
+        return { x: ((i/4) % surface.width + 0.5) * surface.clientWidth / surface.width,
+          y: (Math.floor(i/4 / surface.width) + 0.5) * surface.clientHeight / surface.height };
+      }
+    }
+    throw new Error("可学习旗帜未绘制");
+  });
+  await canvas.click({ position: flag });
+  await expect(page.getByRole("button", { name: "返回学习地图" })).toBeVisible();
   const entry=page.getByRole("region",{name:"课程掌握进度"});
   await entry.getByRole("button",{name:"进入预设练习"}).click();
   const practice=entry.getByRole("region",{name:"课程预设练习"});

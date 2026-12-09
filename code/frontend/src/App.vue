@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import {
   NConfigProvider,
+  NDropdown,
   NButton,
   NTag,
   NAlert,
@@ -14,12 +15,12 @@ import {
 } from "naive-ui";
 import {
   Layers,
-  Network,
-  Library,
-  History,
   LogOut,
   RefreshCw,
+  PanelLeftOpen,
+  PanelLeftClose,
 } from "lucide-vue-next";
+import HistoryStats from "./features/records/HistoryStats.vue";
 import HistoryList from "./features/records/HistoryList.vue";
 import CurriculumMap from "./features/map/CurriculumMap.vue";
 import LoginPanel from "./components/LoginPanel.vue";
@@ -44,12 +45,6 @@ const theme = {
     borderRadius: "9px",
   },
 };
-const nav = [
-  { name: "学习中心", icon: Library },
-  { name: "学习地图", icon: Network },
-  { name: "我的资料", icon: Library },
-  { name: "学习记录", icon: History },
-];
 const learning = useLearning();
 const workflow = useWorkflow(learning);
 const { scopes, context, timeline, reports, loading: flowLoading } = workflow;
@@ -69,17 +64,18 @@ const {
   mutating,
   pendingSubmission,
 } = learning;
-const page = ref("学习中心"),
+const page = ref("学习地图"),
   quizOpen = ref(false),
   materialOpen = ref(false);
 const immersive = quizOpen;
-const detailTab = ref<"knowledge" | "task">("knowledge");
+const sidebarExpanded = ref(false);
+const detailTab = ref<"knowledge" | "task">("task");
 function homePage() {
   return user.value?.role === "admin"
     ? "系统管理"
     : user.value?.role === "maintainer"
       ? "内容工作台"
-      : "学习中心";
+      : "学习地图";
 }
 const knowledgeOptions = computed(() =>
   (graph.value?.nodes || []).map((node) => ({
@@ -101,7 +97,7 @@ async function start(knowledgeId?: string) {
     !context.value.diagnostic ||
     context.value.diagnostic.status === "active"
   ) {
-    page.value = "学习中心";
+    page.value = "学习安排";
     if (!context.value.diagnostic) await workflow.begin(knowledgeId);
     const segment = context.value.diagnostic?.segments.find(
       (s) => s.status !== "completed",
@@ -111,14 +107,14 @@ async function start(knowledgeId?: string) {
   }
   await workflow.recommend(knowledgeId);
   detailTab.value = "task";
-  page.value = "学习中心";
+  page.value = "学习安排";
 }
 async function openTask(id: string) {
   if (await workflow.open(id)) quizOpen.value = true;
 }
 async function nextStep() {
   detailTab.value = "task";
-  page.value = "学习中心";
+  page.value = "学习安排";
   quizOpen.value = false;
   if (await workflow.next()) quizOpen.value = true;
 }
@@ -142,7 +138,7 @@ async function openMapKnowledge(id: string) {
   }
   mapKnowledgeTarget.value = id;
   detailTab.value = "knowledge";
-  page.value = "学习中心";
+  page.value = "知识点学习";
 }
 async function chooseScope(id: string) {
   if (await workflow.choose(id)) quizOpen.value = false;
@@ -177,7 +173,8 @@ watch(
   () => {
     quizOpen.value = false;
     materialOpen.value = false;
-    detailTab.value = "knowledge";
+    sidebarExpanded.value = false;
+    detailTab.value = "task";
     mapKnowledgeTarget.value = "";
     page.value = homePage();
   },
@@ -198,34 +195,34 @@ const date = new Intl.DateTimeFormat("zh-CN", {
         }}</NAlert>
       <LoginPanel :loading="busy" @login="learning.login" />
     </template>
-    <div v-else class="shell" :class="{ 'immersive-study': immersive }">
-      <aside v-if="!immersive" class="sidebar">
-        <a href="#" class="brand" @click.prevent="page = homePage()"><span class="brand-icon">
+    <div v-else class="shell" :class="{ 'immersive-study': immersive, 'sidebar-expanded': sidebarExpanded, 'student-shell': user.role === 'student' }">
+      <aside v-if="!immersive" id="workspace-sidebar" class="sidebar">
+        <a href="#" class="brand" aria-label="Aristotle 首页" title="Aristotle 首页" @click.prevent="page = homePage()"><span class="brand-icon">
             <Layers :size="23" />
           </span><span>Aristotle <span class="brand-number">408</span></span></a>
-        <p class="nav-label">我的学习空间</p>
-        <nav aria-label="主导航">
-          <button v-for="item in user.role === 'student'
-            ? nav
-            : [
-              {
-                name: user.role === 'admin' ? '系统管理' : '内容工作台',
-                icon: Layers,
-              },
-            ]" :key="item.name" :class="['nav-link', { active: page === item.name }]" :aria-label="item.name"
-            @click="page = item.name">
-            <component :is="item.icon" :size="19" /><span>{{ item.name }}</span>
+        <button type="button" class="sidebar-toggle" :aria-expanded="sidebarExpanded" aria-controls="workspace-sidebar"
+          :title="sidebarExpanded ? '收起导航' : '展开导航'" :aria-label="sidebarExpanded ? '收起导航' : '展开导航'"
+          @click="sidebarExpanded = !sidebarExpanded">
+          <component :is="sidebarExpanded ? PanelLeftClose : PanelLeftOpen" :size="19" />
+          <span v-if="sidebarExpanded">收起导航</span>
+        </button>
+        <nav v-if="user.role !== 'student'" id="primary-nav" aria-label="主导航">
+          <button class="nav-link active" :aria-label="homePage()" :title="homePage()" @click="page = homePage()">
+            <Layers :size="19" /><span>{{ homePage() }}</span>
           </button>
         </nav>
-        <div class="sidebar-note">
-        </div>
+
         <div class="profile">
-          <span class="avatar">{{ user.username[0]?.toUpperCase() }}</span>
+            <NDropdown v-if="user.role === 'student'" trigger="click" placement="right-end" :node-props="() => ({ role: 'menuitem' })"
+              :options="[{label:'学习记录',key:'history'}, {label:'退出登录',key:'logout'}]"
+              @select="key => { if (key === 'history') { quizOpen = false; page = '学习记录'; } else learning.logout(); }">
+              <button class="avatar student-avatar" type="button" aria-haspopup="menu" :aria-label="user.username + ' 的用户菜单'"
+                :disabled="busy || submitting || mutating">{{ user.username[0]?.toUpperCase() }}</button>
+            </NDropdown>
+          <span v-else class="avatar" :title="user.username">{{ user.username[0]?.toUpperCase() }}</span>
           <div>
             <strong>{{ user.username }}</strong><small>{{
-              user.role === "student"
-                ? "学习进度已连接"
-                : user.role === "admin"
+              user.role === "student" ? "学习进度已连接" : user.role === "admin"
                   ? "系统管理员"
                   : "内容维护者"
             }}</small>
@@ -244,6 +241,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
           <div class="actions">
             <span>● &nbsp;
               {{ context?.selected_scope?.title || "尚未选择范围" }}</span>
+
             <NButton text size="small" :disabled="busy || submitting || mutating" @click="learning.logout">退出 / 切换账号
             </NButton>
           </div>
@@ -254,7 +252,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             }}</NAlert>
     <PracticePage v-model:show="quizOpen" :task="task" :submitting="submitting" :loading="busy || flowLoading"
       :error="error" :pending="pendingSubmission" :call="learning.call" @submit="learning.submit"
-      @history="page = '学习记录'" @materials="page = '我的资料'" @next-task="nextStep" @complete="workflow.act('complete')"
+      @next-task="nextStep" @complete="workflow.act('complete')"
       @rebuild="
         async () => {
           quizOpen = false;
@@ -265,13 +263,13 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             <ManagementConsole :key="user.id" :user="user" :call="learning.call" />
           </template>
           <template v-else-if="!quizOpen">
-            <div v-if="!immersive && page !== '学习地图'" class="heading">
+            <div v-if="!immersive && !['学习地图', '知识点学习'].includes(page)" class="heading">
               <div>
                 <p class="eyebrow">
                   {{ date }}
                 </p>
                 <h1>
-                  {{ page === "学习地图" ? "让每一步学习，都有方向。" : page }}
+                  {{ page }}
                 </h1>
                 <p class="subtitle">诊断起点，安排学习，再通过复测检验。</p>
               </div>
@@ -284,18 +282,31 @@ const date = new Intl.DateTimeFormat("zh-CN", {
                 ? "正在读取学习数据…"
                 : "尚未取得学习数据，请确认服务可用后刷新。"
             }}</NAlert>
-            <template v-if="page === '学习地图' || page === '学习中心'">
-              <CurriculumMap v-if="page === '学习地图'" :call="learning.call" @start="openMapKnowledge" :key="user.id" />
-              <KnowledgeMapWorkspace v-else v-model:detail-tab="detailTab" :target-knowledge-id="mapKnowledgeTarget" :key="user.id" :details-only="page === '学习中心'" :scopes="scopes" :context="context"
+            <template v-if="['知识点学习', '学习地图', '学习安排'].includes(page)">
+              <KeepAlive><CurriculumMap v-if="page === '学习地图'" :call="learning.call" @start="openMapKnowledge" :key="user.id">
+                <NButton @click="page = '学习安排'">当前学习安排</NButton>
+              </CurriculumMap></KeepAlive>
+              <NButton v-if="page === '学习安排'" @click="page = '学习地图'; detailTab = 'task'">返回学习地图</NButton>
+              <KnowledgeMapWorkspace v-if="page === '知识点学习'" v-model:detail-tab="detailTab" :target-knowledge-id="page === '知识点学习' ? mapKnowledgeTarget : undefined" :key="page + user.id" details-only :scopes="scopes" :context="context"
                 :state="state" :loading="flowLoading || busy" :call="learning.call" @choose="chooseScope" @start="start"
-                @details="page = '学习中心'" @materials="page = '我的资料'">
+                @details="page = '学习地图'">
+                <template #navigation>
+                  <NButton size="small" @click="page = '学习地图'; detailTab = 'task'">返回学习地图</NButton>
+                  <NButton size="small" quaternary :loading="busy" aria-label="刷新学习状态" title="刷新学习状态" @click="refreshAll">
+                    <template #icon><RefreshCw :size="16" /></template>
+                  </NButton>
+                </template>
                 <template #task>
                   <WorkflowWorkspace compact :scopes="scopes" :context="context" :timeline="timeline"
                     :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
                     @recommend="workflow.recommend()" @open="openTask"
-                    @action="(action, id) => workflow.act(action, id)" @next="nextStep" @materials="page = '我的资料'" />
+                    @action="(action, id) => workflow.act(action, id)" @next="nextStep" />
                 </template>
               </KnowledgeMapWorkspace>
+              <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :scopes="scopes" :context="context" :timeline="timeline"
+                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
+                    @recommend="workflow.recommend()" @open="openTask"
+                    @action="(action, id) => workflow.act(action, id)" @next="nextStep" />
             </template>
             <template v-else-if="page === '我的资料'">
               <div class="section-heading">
@@ -346,6 +357,8 @@ const date = new Intl.DateTimeFormat("zh-CN", {
               </div>
             </template>
             <template v-else>
+              <NButton size="small" @click="page = homePage()">返回学习地图</NButton>
+              <HistoryStats :key="user.id" :history="history" :call="learning.call" />
               <NAlert type="info" class="notice">历史作答完整保留；当前诊断按最近 14
                 天及独立诊断边界取有效记录，同一稳定题目在窗口内只取首次作答。以下已显示
                 {{ history.items.length }} /
@@ -409,13 +422,36 @@ const date = new Intl.DateTimeFormat("zh-CN", {
   flex-shrink: 0;
 }
 
-@media (min-width: 901px) {
-  .sidebar {
-    width: 270px;
-  }
+.shell { --rail-width: 64px; }
+.shell.sidebar-expanded { --rail-width: 244px; }
+.sidebar { width: var(--rail-width); padding: 18px 8px 12px; overflow-y: auto; z-index: 5; }
+.shell:not(.immersive-study) .workspace { margin-left: var(--rail-width); }
+.sidebar .brand, .sidebar-toggle, .sidebar .nav-link { display: flex; justify-content: center; align-items: center; }
+.sidebar .brand { margin: 0 0 12px; }
+.sidebar-toggle, .sidebar .nav-link { width: 100%; min-height: 44px; padding: 8px; gap: 10px; border-radius: 8px; }
+.sidebar-toggle { background: transparent; color: #526c62; cursor: pointer; border: 0; font: inherit; margin-bottom: 8px; }
+.sidebar-toggle:hover { background: #eef6f1; }
+.sidebar nav { margin: 0; }
+.sidebar .profile { display: flex; flex-direction: column; margin-top: auto; gap: 6px; }
+.shell:not(.sidebar-expanded) .sidebar :is(.brand > span:last-child, .nav-link span, .profile > div) { display: none; }
+.sidebar-expanded .sidebar { padding-inline: 14px; }
+.sidebar-expanded .sidebar :is(.brand, .nav-link, .sidebar-toggle) { justify-content: flex-start; }
+.sidebar-expanded .sidebar :is(.brand > span:last-child, .nav-link span) { display: inline; }
+.sidebar-expanded .profile { flex-direction: row; }
 
-  .workspace {
-    margin-left: 270px;
-  }
+@media (max-width: 600px) {
+  .shell:not(.immersive-study) .workspace { margin-left: 0; }
+  .sidebar { width: 100%; padding: 6px 12px; flex-direction: row; align-items: center; gap: 6px; }
+  .sidebar .brand, .sidebar-toggle { width: auto; margin: 0; }
+  .sidebar nav { flex: 1; justify-content: flex-end; }
+  .sidebar .nav-link { width: auto; flex-direction: row; }
+  .sidebar .profile { display: none; }
+  .sidebar-expanded .sidebar { flex-wrap: wrap; }
+  .sidebar-expanded .sidebar nav { flex-basis: 100%; justify-content: flex-start; }
+}
+.student-avatar { cursor: pointer; border: 0; flex-shrink: 0; }
+@media(max-width:600px){
+  .student-shell .sidebar .profile { display:flex; margin:0 0 0 auto; padding:0; border:0; }
+  .student-shell .sidebar .profile > div,.student-shell .sidebar .profile > .n-button { display:none; }
 }
 </style>

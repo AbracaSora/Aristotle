@@ -8,13 +8,13 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await page.getByRole("textbox", { name: "密码" }).fill("demo-password");
   await page.getByRole("button", { name: /进入学习空间/ }).click();
 
-  await expect(page.getByRole("region", {name:"知识地图与学习路径"})).toBeVisible();
+  await expect(page.getByRole("region", {name:"408 课程地图"})).toBeVisible();
+  await page.getByRole("button",{name:"当前学习安排"}).click();
   const scope = page.locator("#map-scope");
   await scope.click();
   await page.getByText("栈：从理解到应用", { exact: true }).click();
   await page.getByRole("button", { name: "确认范围" }).click();
 
-  await page.getByRole("button", { name: "当前安排", exact:true }).click();
   await page.getByRole("button", { name: "开始初始诊断", exact:true }).click();
   const practice = page.getByRole("region", {name:"独立答题页面"});
   await expect(practice.getByRole("heading", {name:"线性结构基础",exact:true})).toBeVisible();
@@ -25,7 +25,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   for (let question = 0; question < 3; question += 1) {
     await page.locator(".answers .n-radio").first().click();
     await page.getByRole("button", { name: "提交答案" }).click();
-    await expect(page.getByText("单题结果仅作为一条作答证据。", { exact: false })).toBeVisible();
+    await expect(practice.locator(".feedback")).toContainText(/回答正确|正确答案/);
     if (question < 2) {
       await page.getByRole("button", { name: "下一题" }).click();
     }
@@ -39,7 +39,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await expect(practice.locator(".quiz-top")).toContainText("理解");
   await practice.getByRole("button", {name:"返回学习空间"}).click();
   await expect(practice).toBeHidden();
-  await page.getByRole("button", {name:"学习地图", exact:true}).first().click();
+  await page.getByRole("link",{name:"Aristotle 首页"}).click();
   await page.getByRole("button", {name:"data-structures", exact:true}).click();
   await page.getByRole("button", {name:"线性结构与栈", exact:true}).click();
   const canvas = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img", {name:"知识点及其先修关系图"});

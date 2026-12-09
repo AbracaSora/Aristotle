@@ -1,3 +1,4 @@
+import { createRequestId } from "./requestId";
 import { computed, ref } from "vue";
 import { ApiError, createApiClient } from "./api";
 import type {
@@ -226,7 +227,7 @@ export function useLearning() {
       taskId: active.id,
       questionKey,
       selected,
-      submissionId: crypto.randomUUID(),
+      submissionId: createRequestId(),
     };
     pendingSubmission.value = submission;
     submitting.value = true;

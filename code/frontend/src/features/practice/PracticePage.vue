@@ -17,7 +17,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   "update:show": [show: boolean];
   submit: [key: string, answer: string];
-  history: [];
   nextTask: [];
   complete: [];
   rebuild: [];
@@ -130,10 +129,7 @@ function next() {
                   ? "开始复测"
                   : "查看下一步安排"
             }}</NButton>
-            <NButton @click="
-              emit('update:show', false);
-            emit('history');
-            ">学习记录</NButton>
+
           </div>
         </div>
       </template>
@@ -182,19 +178,11 @@ function next() {
           <NRadio v-for="option in question.options" :key="option" :value="option">{{ option }}</NRadio>
         </NRadioGroup>
         <NAlert v-if="feedback" class="feedback" :type="feedback.correct ? 'success' : 'warning'" :title="feedback.correct ? '回答正确' : '正确答案：' + feedback.answer
-          ">{{ feedback.explanation }} 单题结果仅作为一条作答证据。</NAlert>
+          ">{{ feedback.explanation }}</NAlert>
         <p v-if="uncertain && !feedback" class="muted">
-          提交结果尚未确认，重试将使用同一个提交编号和原答案。
+          提交未确认，请点击「重试保存」。
         </p>
-        <p class="muted quiz-source">
-          题目 {{ question.key }} ·
-          {{
-            question.dataset === "demo-seed"
-              ? "演示样例，尚非正式审核题库"
-              : "内容维护者发布"
-          }}
-        </p>
-        <details v-if="feedback" class="history-details"><summary>查看生成 Prompt</summary><p>{{ question.generation_prompt || "该题未提供生成 Prompt（真题不适用）。" }}</p></details><div class="dialog-actions">
+        <div class="dialog-actions">
           <NButton v-if="!feedback" type="primary" :disabled="!selected || question.status !== 'published'"
             :loading="submitting" @click="selected && emit('submit', question.key, selected)">{{ uncertain ? "重试保存" :
               "提交答案" }}</NButton>
@@ -204,7 +192,7 @@ function next() {
         </div>
         <details v-if="feedback && call" :open="explanationOpen" class="history-details"
           @toggle="explanationOpen = ($event.target as HTMLDetailsElement).open">
-          <summary>查阅资料与 AI 辅助解释（可选）</summary>
+          <summary>相关资料</summary>
           <SourceExplorer v-if="explanationOpen" :key="feedback.id" :knowledge-id="question.knowledge_id"
             :knowledge-name="task.goal?.title || question.knowledge_id" :attempt-id="feedback.id" :call="call"
             @materials="emit('update:show', false); emit('materials')" />
