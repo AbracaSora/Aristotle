@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { explain } from "./fixtures/student-demo";
+import { explain, readStep } from "./fixtures/student-demo";
 
 test("全部答错仍锁定，订正两题解锁，最终小测通过才显示掌握", async ({page})=>{
   await page.goto("/");
@@ -38,11 +38,13 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   const correctIds:string[]=[];
   for(let i=0;i<3;i++){
     // The published three baseline linear questions all have A as their correct option.
+    await readStep(practice.locator("legend"), "question");
     await practice.getByRole("radio").nth(1).check();
     await practice.getByRole("button",{name:"提交本题"}).click();
     await expect(practice.getByRole("status")).toContainText("答错了");
     await expect(practice.getByRole("status")).toContainText("本题考查");
     await expect(practice.getByText(`本轮已答 ${i+1} / 3 题`)).toBeVisible();
+    await readStep(practice.getByRole("status"), "feedback");
     const match=(await practice.getByRole("status").innerText()).match(/正确选项 ([A-H])/);
     expect(match).toBeTruthy();
     correctIds.push(match![1]);
@@ -56,9 +58,11 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await entry.getByRole("button",{name:"进入预设练习"}).click();
   await entry.getByRole("button",{name:"重新练习并更新各题结果"}).click();
   for(const [i,id] of correctIds.slice(0,2).entries()){
+    await readStep(practice.locator("legend"), "question");
     await practice.getByRole("radio").nth(id.charCodeAt(0)-65).check();
     await practice.getByRole("button",{name:"提交本题"}).click();
     await expect(practice.getByText(`本轮已答 ${i+1} / 3 题`)).toBeVisible();
+    await readStep(practice.getByRole("status"), "feedback");
   }
   await map();
   await expect(child.getByRole("button",{name:"进入学习"})).toBeEnabled();
@@ -70,6 +74,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   const paper=entry.getByRole("region",{name:"最终小测"});
   await paper.getByRole("group").first().waitFor();
   for(const field of await paper.getByRole("group").all()){
+    await readStep(field, "question");
     await field.getByRole("radio").first().check();
   }
   await paper.getByRole("button",{name:"提交整卷"}).click();

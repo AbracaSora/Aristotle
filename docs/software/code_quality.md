@@ -328,3 +328,5 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 ### 学生实机演示入口
 
 以独立 Chromium 验证了仓库根目录的一键命令。演示按顺序通过章节推荐与复测、先修解锁与最终掌握两个场景，九处中文讲解均已出现。验证时为父进程指定了无效的前端 API 地址，演示仍从同源代理访问临时库。相同用例在普通端到端配置下亦通过。[运行说明](../media/README.md#一键运行学生实机演示)
+
+在 macOS 的 VS Code 内启动可见 Chromium，实际操作了答题页右上角的暂停、继续和下一步，确认恢复后脚本提交当前选项并展示判分。演示配置、讲解控件和两条场景通过 TypeScript 严格检查；仓库完整质量护栏通过。课堂验证也从 VS Code 重新生成了六组通过的本地报告。

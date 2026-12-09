@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { explain } from "./fixtures/student-demo";
+import { explain, readStep } from "./fixtures/student-demo";
 
 async function finishSegment(page: Page, answers: string[]) {
   const quiz = page.getByRole("region", { name: "独立答题页面" });
   for (const [index, answer] of answers.entries()) {
+    await readStep(quiz.locator(".question"), "question");
     await quiz.locator(".answers").getByText(answer, { exact: true }).click();
     await quiz.getByRole("button", { name: "提交答案" }).click();
+    await readStep(quiz.locator(".feedback"), "feedback");
     await quiz.getByRole("button", { name: index === answers.length - 1 ? "查看反馈" : "下一题" }).click();
   }
   await quiz.getByRole("button", { name: "完成本段并查看反馈" }).click();
@@ -33,6 +35,7 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await explain(page, "栈的应用题 3 道全错。推荐依据已经显示，下一步是回看资料。");
   await accept.click();
   await expect(page.getByRole("heading", { name: /先理解栈/ })).toBeVisible();
+  await explain(page, "先读复习资料。系统会保留原来的作答证据，再用新题检验。");
   await page.getByRole("button", { name: "已完成复习，查看反馈" }).click();
   await page.getByRole("button", { name: "开始复测" }).click();
   await expect(page.locator(".quiz-source")).toContainText("wf_stack_b1:v1");

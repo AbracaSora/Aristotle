@@ -19,7 +19,7 @@
 npm --prefix code/frontend run demo:student
 ```
 
-也可在 VS Code 的“运行和调试”中选择 **Aristotle · 学生实机演示**，按 F5。浏览器先用一个演示账号完成章节初诊、资料复习和换题复测，再用另一个账号展示先修锁定、订正解锁和最终小测。关键结果有中文提示和停留时间。末段完成后浏览器及本次服务自动关闭。
+也可在 VS Code 的“运行和调试”中选择 **Aristotle · 学生实机演示**，按 F5。浏览器先用一个演示账号完成章节初诊、资料复习和换题复测，再用另一个账号展示先修锁定、订正解锁和最终小测。默认每题读题 5 秒，提交后反馈停留 4.5 秒，推荐、复习和解锁等讲解停留 8.5 秒。右上角可点“暂停”留在当前画面，点“继续”恢复计时，或点“下一步”立即推进。普通回归测试跳过这些停留。末段完成后浏览器及本次服务自动关闭。
 
 首次使用需要 Node.js 22、uv、Python 3.12 和浏览器。在仓库根目录执行 `uv sync --locked --python 3.12` 和 `npm --prefix code/frontend ci`。演示优先使用 Playwright Chromium，尚未安装时尝试本机 Chrome；也可在 `code/frontend` 运行 `npx playwright install chromium`。本机 18121、15280 端口需要空闲。每次运行创建新的 SQLite 演示库，在 `.local/student-demo-client` 单独构建前端，模型使用受控响应。
 

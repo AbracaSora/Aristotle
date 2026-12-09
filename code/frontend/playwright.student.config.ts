@@ -10,7 +10,7 @@ export default defineConfig({
   metadata: { studentDemo: true },
   workers: 1,
   retries: 0,
-  timeout: 180_000,
+  timeout: 30 * 60_000,
   outputDir: "../../.local/student-demo",
   reporter: "list",
   use: {
@@ -18,8 +18,9 @@ export default defineConfig({
     viewport: { width: 1440, height: 810 },
     baseURL: `http://127.0.0.1:${uiPort}`,
     headless: false,
+    actionTimeout: 15_000,
     channel: process.env.PLAYWRIGHT_CHANNEL || (existsSync(chromium.executablePath()) ? undefined : "chrome"),
-    launchOptions: { slowMo: 220 },
+    launchOptions: { slowMo: 450 },
   },
   projects: [
     { name: diagnosis, testMatch: "recommendation-journey.spec.ts" },
