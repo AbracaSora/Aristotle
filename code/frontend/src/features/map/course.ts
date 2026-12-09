@@ -1,4 +1,4 @@
-import type { Level } from "../../types";
+import type { Level, HistoryPage, Task } from "../../types";
 
 export type CourseCall = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
@@ -16,6 +16,43 @@ export interface CourseProgress {
   required_correct_count: number;
   unmet_prerequisite_ids: string[];
   ai_test_eligible: boolean;
+}
+
+export function flagColor(completed: number, total: number, correct: number) {
+  if (completed <= 0) return "#fff9eb";
+  if (total <= 0 || completed < total) return "#e5bb68";
+  return correct === total ? "#40876c" : "#8caabd";
+}
+
+// Graph progress provides completion totals only. History is newest first.
+export async function graphCorrectCounts(call: CourseCall) {
+  const latest = new Map<string, HistoryPage["items"][number]>();
+  let offset = 0;
+  while (true) {
+    const page = await call<HistoryPage>(`/history?limit=200&offset=${offset}`);
+    for (const attempt of page.items) {
+      if (attempt.content_status !== "published") continue;
+      const id = attempt.question_key.replace(/:v\d+$/, "");
+      const previous = latest.get(id);
+      if (!previous || attempt.question_version > previous.question_version) latest.set(id, attempt);
+    }
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.total) break;
+  }
+  const correctKeys = new Set([...latest.values()].filter(a => a.correct).map(a => a.question_key));
+  const taskIds = [...new Set([...latest.values()].filter(a => a.correct).map(a => a.task_id))];
+  const counts: Record<string, number> = {};
+  for (let i = 0; i < taskIds.length; i += 4) {
+    const tasks = await Promise.all(taskIds.slice(i, i + 4).map(id => call<Task>(`/tasks/${encodeURIComponent(id)}`)));
+    for (const task of tasks) {
+      for (const q of task.questions) {
+        if (!correctKeys.delete(q.key)) continue;
+        const point = q.knowledge_id || task.knowledge_id;
+        counts[point] = (counts[point] ?? 0) + 1;
+      }
+    }
+  }
+  return counts;
 }
 
 export const courseStates = {

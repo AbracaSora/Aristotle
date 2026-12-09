@@ -30,7 +30,10 @@ import { useLearning } from "./useLearning";
 import { useWorkflow } from "./useWorkflow";
 import WorkflowWorkspace from "./components/WorkflowWorkspace.vue";
 import MaterialImportPanel from "./components/MaterialImportPanel.vue";
-import KnowledgeMapWorkspace from "./components/KnowledgeMapWorkspace.vue";
+import { useMessage } from "naive-ui";
+import KnowledgeAiTestEntry from "./components/KnowledgeAiTestEntry.vue";
+import SourceExplorer from "./components/SourceExplorer.vue";
+import type { CourseProgress } from "./features/map/course";
 const ManagementConsole = defineAsyncComponent(
   () => import("./components/ManagementConsole.vue"),
 );
@@ -69,7 +72,6 @@ const page = ref("学习地图"),
   materialOpen = ref(false);
 const immersive = quizOpen;
 const sidebarExpanded = ref(false);
-const detailTab = ref<"knowledge" | "task">("task");
 function homePage() {
   return user.value?.role === "admin"
     ? "系统管理"
@@ -106,14 +108,12 @@ async function start() {
     return;
   }
   await workflow.recommend();
-  detailTab.value = "task";
   page.value = "学习安排";
 }
 async function openTask(id: string) {
   if (await workflow.open(id)) quizOpen.value = true;
 }
 async function nextStep() {
-  detailTab.value = "task";
   page.value = "学习安排";
   quizOpen.value = false;
   if (await workflow.next()) quizOpen.value = true;
@@ -130,10 +130,44 @@ async function refreshAll() {
   });
 }
 const mapKnowledgeTarget = ref("");
-function openMapKnowledge(id: string) {
+const mapProgress = ref<CourseProgress>();
+const openingPoint = ref(false);
+const mapReviewTask = ref("");
+const message = useMessage();
+async function refreshMapProgress() {
+  const id = mapKnowledgeTarget.value;
+  const rows = await learning.call<CourseProgress[]>('/progress');
+  if (id === mapKnowledgeTarget.value) mapProgress.value = rows.find(row => row.knowledge_id === id);
+}
+function returnToMap() {
+  quizOpen.value = false;
+  page.value = "学习地图";
+}
+async function openMapKnowledge(id: string, chapter: string, progress?: CourseProgress) {
+  if (openingPoint.value || flowLoading.value) return;
   mapKnowledgeTarget.value = id;
-  detailTab.value = "knowledge";
-  page.value = "知识点学习";
+  mapProgress.value = progress;
+  if (progress) {
+    page.value = "知识点学习";
+    return;
+  }
+  openingPoint.value = true;
+  try {
+    if (context.value?.selected_scope?.id !== chapter && !await workflow.choose(chapter)) return;
+    const newReview = context.value?.diagnostic?.status !== "active" && context.value?.initial_completed;
+    if (context.value?.diagnostic?.status !== "active") {
+      if (!await workflow.begin(context.value?.initial_completed ? id : undefined)) return;
+    }
+    const segments = context.value?.diagnostic?.segments.filter(s => s.knowledge_id === id) || [];
+    const segment = segments.find(s => s.status !== "completed") ?? segments[0];
+    if (segment) {
+      mapReviewTask.value = segment.status === "completed" ? segment.task_id : "";
+      await openTask(segment.task_id);
+      if (quizOpen.value && (mapReviewTask.value || newReview)) message.info("本次为复习模式", { duration: 2500 });
+    } else error.value = "当前测试没有这个知识点的题目。请在「当前学习安排」完成本轮测试。";
+  } finally {
+    openingPoint.value = false;
+  }
 }
 async function chooseScope(id: string) {
   if (await workflow.choose(id)) quizOpen.value = false;
@@ -169,8 +203,8 @@ watch(
     quizOpen.value = false;
     materialOpen.value = false;
     sidebarExpanded.value = false;
-    detailTab.value = "task";
     mapKnowledgeTarget.value = "";
+    mapReviewTask.value = "";
     page.value = homePage();
     if (user.value && location.hash === "#register") {
       window.history.replaceState(window.history.state, "", location.pathname + location.search);
@@ -248,9 +282,12 @@ const date = new Intl.DateTimeFormat("zh-CN", {
           <NAlert v-if="error" type="warning" class="notice" role="alert">{{
             error
             }}</NAlert>
-    <PracticePage v-model:show="quizOpen" :task="task" :submitting="submitting" :loading="busy || flowLoading"
+              <KeepAlive><CurriculumMap v-if="!quizOpen && page === '学习地图' && user.role === 'student'" :call="learning.call" @start="openMapKnowledge" :key="user.id">
+                <NButton @click="page = '学习安排'">当前学习安排</NButton>
+              </CurriculumMap></KeepAlive>
+    <PracticePage :review="page === '学习地图' && !!task && task.id === mapReviewTask" v-model:show="quizOpen" :task="task" :submitting="submitting" :loading="busy || flowLoading"
       :error="error" :pending="pendingSubmission" :call="learning.call" @submit="learning.submit"
-      @next-task="nextStep" @complete="workflow.act('complete')"
+      @back-map="returnToMap" @next-task="nextStep" @complete="workflow.act('complete')"
       @rebuild="
         async () => {
           quizOpen = false;
@@ -281,26 +318,16 @@ const date = new Intl.DateTimeFormat("zh-CN", {
                 : "尚未取得学习数据，请确认服务可用后刷新。"
             }}</NAlert>
             <template v-if="['知识点学习', '学习地图', '学习安排'].includes(page)">
-              <KeepAlive><CurriculumMap v-if="page === '学习地图'" :call="learning.call" @start="openMapKnowledge" :key="user.id">
-                <NButton @click="page = '学习安排'">当前学习安排</NButton>
-              </CurriculumMap></KeepAlive>
-              <NButton v-if="page === '学习安排'" @click="page = '学习地图'; detailTab = 'task'">返回学习地图</NButton>
-              <KnowledgeMapWorkspace v-if="page === '知识点学习'" v-model:detail-tab="detailTab" :target-knowledge-id="page === '知识点学习' ? mapKnowledgeTarget : undefined" :key="page + user.id" details-only :scopes="scopes" :context="context"
-                :state="state" :loading="flowLoading || busy" :call="learning.call" @choose="chooseScope" @start="start"
-                @details="page = '学习地图'">
-                <template #navigation>
-                  <NButton size="small" @click="page = '学习地图'; detailTab = 'task'">返回学习地图</NButton>
-                  <NButton size="small" quaternary :loading="busy" aria-label="刷新学习状态" title="刷新学习状态" @click="refreshAll">
-                    <template #icon><RefreshCw :size="16" /></template>
-                  </NButton>
-                </template>
-                <template #task>
-                  <WorkflowWorkspace compact :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
-                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start"
-                    @recommend="workflow.recommend()" @open="openTask"
-                    @action="(action, id) => workflow.act(action, id)" @next="nextStep" />
-                </template>
-              </KnowledgeMapWorkspace>
+
+              <NButton v-if="page === '学习安排'" @click="page = '学习地图'">返回学习地图</NButton>
+              <section v-if="page === '知识点学习' && mapProgress" :key="mapKnowledgeTarget" aria-label="知识点答题">
+                <header class="section-heading"><h1>{{ knowledgeName(mapKnowledgeTarget) }}</h1>
+                  <NButton size="small" @click="returnToMap">返回学习地图</NButton>
+                </header>
+                <KnowledgeAiTestEntry :knowledge-id="mapKnowledgeTarget" :progress="mapProgress" :call="learning.call"
+                  @changed="workflow.run(refreshMapProgress)" @back="returnToMap" />
+                <SourceExplorer :knowledge-id="mapKnowledgeTarget" :knowledge-name="knowledgeName(mapKnowledgeTarget)" :call="learning.call" />
+              </section>
               <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
                     :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
                     @recommend="workflow.recommend()" @open="openTask"

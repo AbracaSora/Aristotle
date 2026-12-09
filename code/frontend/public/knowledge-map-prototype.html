@@ -806,13 +806,15 @@
             ctx.font='600 13px system-ui';ctx.fillStyle='#f5f2db';ctx.fillText(node.description,0,30);
             ctx.restore();return;
           }
-          if (node.locked) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = .55; }
+          if (node.locked) ctx.globalAlpha = .85;
           if (!node.locked && (active || near)) { ctx.fillStyle = active ? 'rgba(246, 201, 103, .28)' : 'rgba(244, 250, 246, .2)'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.fill(); }
           ctx.beginPath();ctx.arc(0,0,9,0,TAU);ctx.fillStyle='#f5e9c9';ctx.fill();ctx.strokeStyle='#66765d';ctx.lineWidth=2;ctx.stroke();
           ctx.lineCap = 'round'; ctx.strokeStyle = active ? '#7d4b15' : '#173f39'; ctx.lineWidth = active ? 3.5 : 3;
           ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(0, -27); ctx.stroke();
           ctx.fillStyle = node.color || (active ? '#f6c967' : near ? '#fff0bf' : '#f4faf6'); ctx.strokeStyle = active ? '#7d4b15' : '#215b51'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(1, -27); ctx.lineTo(20, -21); ctx.lineTo(1, -14); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(1, -27); ctx.lineTo(20, -21); ctx.lineTo(1, -14); ctx.closePath(); ctx.fill();
+          if (node.locked) ctx.setLineDash([3, 2]);
+          ctx.stroke(); ctx.setLineDash([]);
           drawFlagLabel(ctx, node);
           ctx.restore(); });
       }

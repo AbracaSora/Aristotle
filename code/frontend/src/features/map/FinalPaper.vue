@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestionAssistant from "../../components/QuestionAssistant.vue";
 import { createRequestId } from "../../requestId";
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { NButton, NAlert } from "naive-ui";
@@ -8,9 +9,11 @@ interface Paper extends PaperRef {
   questions:CourseQuestion[]; error:{message:string}|null;
   result:{score:number; passed:boolean; feedback:CourseFeedback[]; events:{event_id:string;type:"ai_test_submitted"|"knowledge_mastered";occurred_at:string}[]; learning_feedback:{summary:string;suggestions:string[];source:"ai"|"rule"}}|null;
 }
-const props = defineProps<{knowledgeId:string; eligible:boolean; call:CourseCall}>();
-const emit = defineEmits<{changed:[]}>();
+const props = defineProps<{knowledgeId:string; eligible:boolean; assistantActive:boolean; call:CourseCall}>();
+const emit = defineEmits<{changed:[]; back:[]}>();
 const sheets=ref<PaperRef[]>([]), paper=ref<Paper>(), choices=ref<Record<string,string>>({});
+const focusedKey = ref("");
+const assistantQuestion = computed(() => paper.value?.questions.find(q => q.key === focusedKey.value) ?? paper.value?.questions[0]);
 const nextOffset = ref(0), total = ref(0);
 const events=computed(()=>Array.from(new Map((paper.value?.result?.events ?? []).map(e=>[e.event_id,e])).values()));
 const busy=ref(false), error=ref(""), submission=ref(""), createId=ref("");
@@ -91,23 +94,26 @@ onBeforeUnmount(()=>{alive=false;clearTimeout(timer);});
 </script>
 <template><section aria-label="最终小测">
   <h4>最终小测</h4>
+  <QuestionAssistant v-if="assistantActive && assistantQuestion" :key="assistantQuestion.key + paper?.status"
+    :stem="assistantQuestion.stem" :knowledge-id="knowledgeId" :options="assistantQuestion.options.map(o=>o.text)"
+    :call="call" :explanation="paper?.result?.feedback.find(f=>f.question_key===assistantQuestion?.key)?.explanation" />
   <NAlert v-if="error" type="warning">{{error}} <NButton text :disabled="busy" @click="run(load)">刷新试卷</NButton></NAlert>
   <p v-if="paper?.status==='generating'" role="status">正在生成小测…</p>
   <p v-if="paper?.error">{{paper.error.message}}</p>
   <form v-if="paper?.status==='ready'" @submit.prevent="submit">
-    <fieldset v-for="q in paper.questions" :key="q.key" :disabled="busy || !!submission">
+    <fieldset v-for="q in paper.questions" :key="q.key" @focusin="focusedKey=q.key" @pointerdown="focusedKey=q.key" :disabled="busy || !!submission">
       <legend>{{q.stem}}</legend><label v-for="o in q.options" :key="o.id">
         <input v-model="choices[q.key]" type="radio" :name="q.key" :value="o.id"> {{o.text}}</label>
     </fieldset>
     <NButton attr-type="submit" :loading="busy" :disabled="paper.questions.some(q=>!choices[q.key])">{{submission?'重试提交':'提交整卷'}}</NButton>
   </form>
-  <template v-if="paper?.result"><p role="status">{{paper.result.passed?'小测通过':'小测未通过'}} · {{Math.round(paper.result.score*100)}}%</p>
+  <template v-if="paper?.result"><NButton @click="emit('back')">返回学习地图</NButton><p role="status">{{paper.result.passed?'小测通过':'小测未通过'}} · {{Math.round(paper.result.score*100)}}%</p>
     <p>{{paper.result.learning_feedback.source==="ai"?"模型反馈":"规则反馈"}} · {{paper.result.learning_feedback.summary}}</p>
     <ul v-if="events.length" aria-label="本次学习记录"><li v-for="event in events" :key="event.event_id">
       {{event.type==="knowledge_mastered"?"已记录知识点掌握":"已保存整卷作答"}} ·
       <time :datetime="event.occurred_at">{{new Date(event.occurred_at).toLocaleString("zh-CN")}}</time>
     </li></ul><ul><li v-for="s in paper.result.learning_feedback.suggestions" :key="s">{{s}}</li></ul>
-    <details v-for="(f,i) in paper.result.feedback" :key="f.question_key"><summary>第 {{i+1}} 题 · {{f.correct?'正确':'错误'}}</summary><p>{{paper.questions[i]?.stem}} · 正确选项 {{f.answer.option_id}}。{{f.explanation}}</p></details>
+    <details v-for="(f,i) in paper.result.feedback" :key="f.question_key" @focusin="focusedKey=f.question_key" @pointerdown="focusedKey=f.question_key"><summary>第 {{i+1}} 题 · {{f.correct?'正确':'错误'}}</summary><p>{{paper.questions[i]?.stem}} · 正确选项 {{f.answer.option_id}}。{{f.explanation}}</p></details>
   </template>
   <NButton v-if="eligible && !sheets.some(s=>['generating','ready'].includes(s.status))" :loading="busy" @click="create">生成最终小测（5 题，80% 通过）</NButton>
   <nav v-if="sheets.length>1" aria-label="历史试卷"><NButton v-for="s in sheets" :key="s.test_id" :disabled="busy" @click="run(()=>read(s.test_id))" :aria-current="paper?.test_id === s.test_id ? 'true' : undefined">第 {{s.version}} 卷</NButton>

@@ -3,10 +3,10 @@ import { computed, nextTick, onActivated, ref } from 'vue';
 import { NButton, NAlert } from 'naive-ui';
 import type { KnowledgeGraph, KnowledgeState, Scope } from '../../types';
 import TerrainMap from './TerrainMap.vue';
-import { courseStates, courseState, type CourseCall, type Subject, type CourseProgress } from './course';
+import { flagColor, graphCorrectCounts, courseStates, courseState, type CourseCall, type Subject, type CourseProgress } from './course';
 
 const props = defineProps<{call: CourseCall}>();
-const emit = defineEmits<{start: [id: string]}>();
+const emit = defineEmits<{start: [id: string, chapter: string, progress?: CourseProgress]}>();
 const subjects = ref<Subject[]>([]);
 const progress = ref<Record<string, CourseProgress>>({});
 const subjectId = ref('');
@@ -20,11 +20,18 @@ const locations = computed(() => new Map(subjects.value.flatMap(s => s.chapters.
   c.knowledge_points.map(p => [p.id, { subject: s, chapter: c, point: p }] as const)))));
 const graphLocks = ref(new Map<string, string[]>());
 
+const graphCorrect = ref<Record<string, number>>({});
+const graphCompletion = ref<Record<string, { completed: number; total: number }>>({});
+
 async function loadGraphCatalog() {
-  const [graph, scopes] = await Promise.all([
+  const [graph, scopes, completion] = await Promise.all([
     props.call<KnowledgeGraph & { states: KnowledgeState[] }>('/knowledge-map'),
     props.call<{ items: Scope[] }>('/scopes'),
+    props.call<typeof graphCompletion.value>('/curriculum-progress'),
   ]);
+  graphCompletion.value = completion;
+  graphCorrect.value = Object.values(completion).some(p => p.total > 0 && p.completed === p.total)
+    ? await graphCorrectCounts(props.call) : {};
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const states = new Map(graph.states.map(state => [state.knowledge_id, state.status]));
   graphLocks.value = new Map(graph.nodes.map(node => [
@@ -62,7 +69,9 @@ const regions = computed(() => (subject.value?.chapters ?? []).map(c => ({
 })));
 const visibleNodes = computed(() => chapter.value ? points.value.map(p => ({
   id: p.id, title: p.name, description: pointState(p.id).label, locked: pointState(p.id) === courseStates.locked,
-  color: pointState(p.id).color,
+  color: flagColor(progress.value[p.id]?.completed_count ?? graphCompletion.value[p.id]?.completed ?? 0,
+    progress.value[p.id]?.total_count ?? graphCompletion.value[p.id]?.total ?? 0,
+    progress.value[p.id]?.latest_correct_count ?? graphCorrect.value[p.id] ?? 0),
 })) : regions.value);
 const edges = computed(() => {
   const visible = new Set(points.value.map(p => p.id));
@@ -85,7 +94,7 @@ async function load() {
 }
 function select(id: string) {
   if (!chapter.value) chapterId.value = id;
-  else if (pointState(id) !== courseStates.locked) emit('start', id);
+  else if (pointState(id) !== courseStates.locked) emit('start', id, chapter.value.id, progress.value[id]);
   else void locatePoint(id);
 }
 onActivated(load);
