@@ -4,6 +4,7 @@ import { NButton, NTag, NAlert, NSelect } from "naive-ui";
 import type { Scope, LearningContext, TimelineItem, Level } from "../types";
 import { levelLabels, stateLabels } from "../types";
 const props = defineProps<{
+  knowledgeName?: (id: string) => string;
   scopes: Scope[];
   context: LearningContext | null;
   timeline: TimelineItem[];
@@ -101,16 +102,25 @@ const labels: Record<string, string> = {
       }}
     </p>
     <template v-if="context?.selected_scope">
+      <p v-if="context.initial_completed">已完成 {{ context.selected_scope.title }} 的章节初诊。</p>
+      <details v-if="context.diagnostic?.missing?.length">
+        <summary>本轮缺题的知识点与认知维度（{{ context.diagnostic.missing.length }} 项）</summary>
+        <ul><li v-for="item in context.diagnostic.missing" :key="item.knowledge_id + item.level">
+          {{ knowledgeName?.(item.knowledge_id) || item.knowledge_id }} · {{ levelLabels[item.level] }}
+        </li></ul>
+      </details>
       <div v-if="!context.diagnostic" class="flow-focus">
         <h3>先了解起点</h3>
+        <p v-if="context.initial_preview">{{context.selected_scope.title}} · {{context.initial_preview.point_count}} 个知识点，预计 {{context.initial_preview.segment_count}} 段、{{context.initial_preview.question_count}} 题。按当前已发布题库计算。</p>
         <p>
           按知识点和认知维度分段收集证据。诊断阶段可以探测先修尚未满足的知识点，之后的学习安排会遵循先修关系。
         </p>
-        <NButton type="primary" :loading="loading" @click="emit('diagnose')">开始初始诊断</NButton>
+        <NButton type="primary" :loading="loading" :disabled="context.initial_preview?.question_count === 0" @click="emit('diagnose')">开始初始诊断</NButton>
+        <p v-if="context.initial_preview?.question_count === 0">本章暂无已发布诊断题。</p>
       </div>
       <div v-else-if="context.diagnostic.status === 'active'" class="flow-focus">
         <h3>
-          继续本轮诊断 · {{ context.diagnostic.completed_segments }} /
+          {{ context.diagnostic.kind === "retest" ? "知识点复测" : context.diagnostic.kind === "legacy" ? "历史测试" : "章节初诊" }} · {{context.diagnostic.question_count}} 题 · {{ context.diagnostic.completed_segments }} /
           {{ context.diagnostic.segments.length }} 段
         </h3>
         <div class="tags">
@@ -119,7 +129,7 @@ const labels: Record<string, string> = {
               group.answered }}/{{ group.questions }}</NTag>
         </div>
         <p class="muted">{{ context.diagnostic.notice }}</p>
-        <NButton v-if="segment" type="primary" :loading="loading" @click="emit('open', segment.task_id)">继续诊断 · {{
+        <NButton v-if="segment" type="primary" :loading="loading" @click="emit('open', segment.task_id)">继续作答 · {{
           levelLabels[segment.level] }}</NButton>
       </div>
       <template v-else>

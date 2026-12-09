@@ -1,5 +1,7 @@
 # Aristotle 测试
 
+[在 IDE 一键运行与查看 HTML 测试报告](run_checks.md)
+
 在 GitHub 打开 **Code → tests** 即可浏览测试用例文档和后端测试代码。查看某次提交实际执行的检查，打开 [Actions](https://github.com/AbracaSora/Aristotle/actions)，按提交号找到对应运行。已复现的缺陷及修复记录放在 [Issues](https://github.com/AbracaSora/Aristotle/issues)。
 
 ## 测试用例与记录

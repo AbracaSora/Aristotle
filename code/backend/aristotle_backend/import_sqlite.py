@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, inspect, select, text, tuple_
 from sqlalchemy.engine import make_url
 from sqlalchemy.sql.functions import count
 
+from .chapter_scopes import upgrade_scope_sql
 from .config import PROJECT_ROOT, database_url
 from .db import Base, open_database
 
@@ -54,7 +55,11 @@ def require_empty_target(new):
 def copy_table(old, new, table, schema):
     present = {c["name"] for c in schema.get_columns(table.name)}
     expected = set(table.columns.keys())
-    optional = {"external_processing_allowed"} if table.name == "materials" else set()
+    optional = {
+        "materials": {"external_processing_allowed"},
+        "diagnostic_rounds": {"selection"},
+        "content_reports": {"final_test_id", "paper_question_key", "practice_sheet_id"},
+    }.get(table.name, set())
     if present - expected or expected - present - optional:
         raise ValueError(f"Source table {table.name} has a different schema; refusing partial import")
     query = select(*(col for col in table.columns if col.name in present))
@@ -98,6 +103,11 @@ def copy_snapshot(old, new):
                 "COALESCE((SELECT MAX(sequence) FROM graphs), 1), EXISTS(SELECT 1 FROM graphs))"
             )
         )
+    if "diagnostic_rounds" in tables:
+        columns = {col["name"] for col in schema.get_columns("diagnostic_rounds")}
+        if "selection" not in columns:
+            for statement in upgrade_scope_sql(new.dialect.name):
+                new.execute(text(statement))
     return counts
 
 

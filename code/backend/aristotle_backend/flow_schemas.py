@@ -6,7 +6,7 @@ from .schemas import Identifier, Input, Level, Text
 
 
 class ScopeChoice(Input):
-    scope_id: Identifier
+    scope_id: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,72}$")]
 
 
 class DiagnosticInput(Input):
@@ -37,6 +37,8 @@ class ModelJobInput(Input):
 
 
 class ReportInput(Input):
+    final_test_id: Identifier | None = None
+    practice_sheet_id: Identifier | None = None
     question_key: str
     category: Literal["answer", "explanation", "label"]
     message: Annotated[Text, Field(max_length=1000)]

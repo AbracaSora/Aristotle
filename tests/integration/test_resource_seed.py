@@ -13,8 +13,7 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
     seed_design_flow(app.state.sessions)
     headers = login()
     assert (
-        client.patch("/api/v1/learning-scope", headers=headers, json={"scope_id": "foundations"}).status_code
-        == 200
+        client.patch("/api/v1/learning-scope", headers=headers, json={"scope_id": "stack"}).status_code == 200
     )
     diagnostic = client.post("/api/v1/diagnostics", headers=headers, json={}).json()
     task_id = diagnostic["segments"][0]["task_id"]
@@ -67,10 +66,13 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
             )
             == 24
         )
-        assert not db.get(LearningScope, "foundations").published
+        assert not db.get(LearningScope, "stack").published
 
     context = client.get("/api/v1/learning-context", headers=headers).json()
-    assert context["selected_scope"]["id"] == "resource-DS-1"
+    assert context["selected_scope"] is None
+    client.patch(
+        "/api/v1/learning-scope", headers=headers, json={"scope_id": "resource-DS-1"}
+    ).raise_for_status()
     knowledge = client.get("/api/v1/knowledge", headers=headers).json()
     assert knowledge["nodes"] and all(node["id"].startswith("DS-") for node in knowledge["nodes"])
     assert client.get("/api/v1/history", headers=headers).json()["total"] == 1
@@ -136,6 +138,42 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
     h = login()
     client.patch("/api/v1/learning-scope", headers=h, json={"scope_id": "resource-DS-3"}).raise_for_status()
     target = {"knowledge_id": "DS-stack", "target_level": level}
+    # At launch only one non-preset segment was available. Publish the remaining
+    # inventory after the chapter assessment so the first local retest is fresh.
+    with app.state.sessions() as db:
+        chapter_ids = db.get(LearningScope, "resource-DS-3").knowledge_ids
+        quiz = db.scalar(
+            select(Question).where(
+                Question.knowledge_id.in_(chapter_ids),
+                Question.knowledge_id != "DS-stack",
+                Question.status == "published",
+            )
+        )
+        stocked = db.scalars(
+            select(Question).where(
+                Question.knowledge_id.in_(db.get(LearningScope, "resource-DS-3").knowledge_ids),
+                Question.key != quiz.key,
+                Question.status == "published",
+            )
+        ).all()
+        keys = [q.key for q in stocked]
+        for q in stocked:
+            q.status = "retired"
+        db.commit()
+    initial = client.post("/api/v1/diagnostics", headers=h, json={}).json()
+    assert initial["kind"] == "initial" and initial["missing"]
+    url = "/api/v1/tasks/" + initial["segments"][0]["task_id"]
+    q = client.post(url + "/actions", headers=h, json={"action": "accept"}).json()["task"]["questions"][0]
+    client.post(
+        url + "/attempts",
+        headers=h,
+        json={"question_key": q["key"], "selected": q["options"][0], "submission_id": str(uuid4())},
+    ).raise_for_status()
+    client.post(url + "/actions", headers=h, json={"action": "complete"}).raise_for_status()
+    with app.state.sessions() as db:
+        for q in db.scalars(select(Question).where(Question.key.in_(keys))):
+            q.status = "published"
+        db.commit()
     rounds = []
     for round_index in range(3):
         response = client.post("/api/v1/diagnostics", headers=h, json=target)

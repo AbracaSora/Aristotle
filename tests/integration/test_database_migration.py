@@ -12,6 +12,7 @@ from aristotle_backend.migrations import migration_config, schema_head, upgrade_
 from aristotle_backend.seed import seed_demo
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
 
 
 def test_unmigrated_database_fails_startup_without_silently_creating_tables(tmp_path):
@@ -135,6 +136,8 @@ def test_postgres_url_uses_psycopg_and_explicit_sqlite_is_preserved():
 
 def test_default_is_postgresql_and_env_file_does_not_override_shell(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "PROJECT_ROOT", tmp_path)
+    # Exercise dotenv only against this test's temporary project directory.
+    monkeypatch.delenv("PYTHON_DOTENV_DISABLED", raising=False)
     monkeypatch.delenv("ARISTOTLE_DATABASE_URL", raising=False)
     assert database_url().startswith("postgresql+psycopg://")
     (tmp_path / ".env").write_text("ARISTOTLE_DATABASE_URL=postgresql://env-user:local@localhost/file_db\n")
@@ -191,7 +194,6 @@ def test_foreign_key_constraints_are_enforced(test_database_url):
 
 def test_curriculum_upgrade_preserves_existing_attempts_and_supports_roundtrip(tmp_path):
     from aristotle_backend.db import Attempt, Task, TaskQuestion
-    from sqlalchemy.orm import sessionmaker
 
     url = f"sqlite:///{tmp_path / 'pre-curriculum.db'}"
     upgrade_database(url, "0002_semantic_learning")
@@ -237,3 +239,71 @@ def test_curriculum_upgrade_preserves_existing_attempts_and_supports_roundtrip(t
     with sessions() as db:
         assert db.get(Attempt, "before-answer").submission_id == "before-submission"
     engine.dispose()
+
+
+def test_published_chapter_becomes_selectable_on_upgrade_without_republishing(tmp_path):
+    from aristotle_backend.db import CurriculumChapter, CurriculumPoint, CurriculumSubject, LearningScope
+
+    url = f"sqlite:///{tmp_path / 'published.db'}"
+    upgrade_database(url, "0003_curriculum_tests")
+    engine = create_database_engine(url)
+    sessions = sessionmaker(engine)
+    try:
+        base = {"status": "published", "order": 0}
+        with sessions.begin() as db:
+            db.add(CurriculumSubject(id="ds", data={**base, "name": "数据结构"}))
+            db.flush()
+            db.add(CurriculumChapter(id="linear", subject_id="ds", data={**base, "name": "线性结构"}))
+            db.flush()
+            db.add(
+                CurriculumPoint(id="stack", chapter_id="linear", data=base, graph_version="v1", updated_at=1)
+            )
+            db.add(
+                LearningScope(
+                    id="old-topic", title="旧专题", knowledge_ids=["stack"], published=True, description=""
+                )
+            )
+        upgrade_database(url)
+        with sessions() as db:
+            chapter = db.get(LearningScope, "chapter-linear")
+            assert chapter.published and chapter.title == "数据结构 · 线性结构"
+            assert chapter.knowledge_ids == ["stack"]
+            assert not db.get(LearningScope, "old-topic").published
+    finally:
+        engine.dispose()
+
+
+def test_previous_demo_snapshot_restores_old_round_without_promoting_it(tmp_path, test_database_url):
+    from aristotle_backend.db import DiagnosticRound, LearningScope
+
+    path = tmp_path / "old-demo.db"
+    url = f"sqlite:///{path}"
+    upgrade_database(url, "0003_curriculum_tests")
+    original = create_database_engine(url)
+    with original.begin() as db:
+        db.execute(
+            text("INSERT INTO users (id,username,role,password_hash) VALUES ('s','s','student','fixture')")
+        )
+        db.execute(
+            text("""INSERT INTO learning_scopes (id,title,knowledge_ids,published,description)
+            VALUES ('stack','旧主题','["linear","stack"]',true,''),
+                   ('stack-analysis','旧扩展','["linear","stack","stack_ops"]',true,'')""")
+        )
+        db.execute(
+            text("""INSERT INTO diagnostic_rounds (id,user_id,scope_id,status,blueprint,created_at)
+            VALUES ('old','s','stack','completed','[{"knowledge_id":"stack","level":"apply"}]',1)""")
+        )
+    original.dispose()
+    upgrade_database(test_database_url)
+    before = path.read_bytes()
+    import_snapshot(path, test_database_url)
+    assert path.read_bytes() == before
+    engine, sessions = open_database(test_database_url)
+    try:
+        with sessions() as db:
+            assert db.get(LearningScope, "demo-stack-operations").knowledge_ids == ["stack_ops"]
+            assert not db.get(LearningScope, "stack-analysis").published
+            assert db.get(DiagnosticRound, "old").selection is None
+            assert "演示章" in db.get(LearningScope, "stack").title
+    finally:
+        engine.dispose()

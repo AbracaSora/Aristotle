@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "test": "tsc --noEmit -p tsconfig.test.json && vitest run --config vitest.config.ts",
     "test:e2e": "playwright test",
+    "demo:student": "playwright test --config playwright.student.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

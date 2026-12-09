@@ -86,7 +86,7 @@ const knowledgeOptions = computed(() =>
 function knowledgeName(id: string) {
   return graph.value?.nodes.find((node) => node.id === id)?.name || id;
 }
-async function start(knowledgeId?: string) {
+async function start() {
   if (submitting.value || busy.value || flowLoading.value) return;
   if (!context.value?.selected_scope) {
     page.value = homePage();
@@ -98,14 +98,14 @@ async function start(knowledgeId?: string) {
     context.value.diagnostic.status === "active"
   ) {
     page.value = "学习安排";
-    if (!context.value.diagnostic) await workflow.begin(knowledgeId);
+    if (!context.value.diagnostic) await workflow.begin();
     const segment = context.value.diagnostic?.segments.find(
       (s) => s.status !== "completed",
     );
     if (segment) await openTask(segment.task_id);
     return;
   }
-  await workflow.recommend(knowledgeId);
+  await workflow.recommend();
   detailTab.value = "task";
   page.value = "学习安排";
 }
@@ -130,12 +130,7 @@ async function refreshAll() {
   });
 }
 const mapKnowledgeTarget = ref("");
-async function openMapKnowledge(id: string) {
-  const currentScope = context.value?.selected_scope;
-  if (!currentScope?.knowledge_ids.includes(id)) {
-    const scope = scopes.value.find(s => s.published && s.knowledge_ids.includes(id));
-    if (scope && !(await workflow.choose(scope.id))) return;
-  }
+function openMapKnowledge(id: string) {
   mapKnowledgeTarget.value = id;
   detailTab.value = "knowledge";
   page.value = "知识点学习";
@@ -177,6 +172,9 @@ watch(
     detailTab.value = "task";
     mapKnowledgeTarget.value = "";
     page.value = homePage();
+    if (user.value && location.hash === "#register") {
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    }
   },
 );
 onMounted(learning.restore);
@@ -193,7 +191,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
       <NAlert v-if="error" type="warning" class="login-error" role="alert">{{
         error
         }}</NAlert>
-      <LoginPanel :loading="busy" @login="learning.login" />
+      <LoginPanel :loading="busy" @login="learning.login" @register="learning.register" @clear-error="error = ''" />
     </template>
     <div v-else class="shell" :class="{ 'immersive-study': immersive, 'sidebar-expanded': sidebarExpanded, 'student-shell': user.role === 'student' }">
       <aside v-if="!immersive" id="workspace-sidebar" class="sidebar">
@@ -297,13 +295,13 @@ const date = new Intl.DateTimeFormat("zh-CN", {
                   </NButton>
                 </template>
                 <template #task>
-                  <WorkflowWorkspace compact :scopes="scopes" :context="context" :timeline="timeline"
-                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
+                  <WorkflowWorkspace compact :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
+                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start"
                     @recommend="workflow.recommend()" @open="openTask"
                     @action="(action, id) => workflow.act(action, id)" @next="nextStep" />
                 </template>
               </KnowledgeMapWorkspace>
-              <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :scopes="scopes" :context="context" :timeline="timeline"
+              <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
                     :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
                     @recommend="workflow.recommend()" @open="openTask"
                     @action="(action, id) => workflow.act(action, id)" @next="nextStep" />

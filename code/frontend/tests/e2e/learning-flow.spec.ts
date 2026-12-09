@@ -12,7 +12,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await page.getByRole("button",{name:"当前学习安排"}).click();
   const scope = page.locator("#map-scope");
   await scope.click();
-  await page.getByText("栈：从理解到应用", { exact: true }).click();
+  await page.getByText("data-structures · 线性结构与栈", { exact: true }).click();
   await page.getByRole("button", { name: "确认范围" }).click();
 
   await page.getByRole("button", { name: "开始初始诊断", exact:true }).click();

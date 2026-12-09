@@ -8,10 +8,12 @@ from sqlalchemy.sql.functions import count
 
 from aristotle_backend.learning_context import LearnerAction
 
-from .api_access import student_session
+from .api_access import maintainer_session, student_session
+from .corrections import start_correction
 from .curriculum import (
     assert_unlocked,
     fail,
+    lock_user,
     point_or_404,
     preset_questions,
     preset_task_view,
@@ -22,6 +24,7 @@ from .curriculum import (
     summary,
 )
 from .curriculum_schemas import (
+    ClosureReason,
     CreateTest,
     CurriculumPublication,
     PresetTaskView,
@@ -48,6 +51,7 @@ from .final_tests import (
     submit_test,
     test_summary,
 )
+from .practice_sheets import install_practice_routes
 
 
 def install_curriculum_routes(app, get_db, student, maintainer):
@@ -62,6 +66,14 @@ def install_curriculum_routes(app, get_db, student, maintainer):
         ctx.db.commit()
         response.status_code = 201 if created else 200
         return preset_task_view(ctx.db, task)
+
+    @app.post(
+        "/api/v1/knowledge-points/{knowledge_id}/corrections/{question_key}",
+        response_model=PresetTaskView,
+        tags=["408 课程"],
+    )
+    def correction(knowledge_id: str, question_key: str, ctx=Depends(student_session)):
+        return start_correction(ctx, knowledge_id, question_key)
 
     @app.get("/api/v1/subjects", response_model=list[SubjectWithChapters], tags=["408 课程"])
     def subjects(user=Depends(student), db=Depends(get_db)):
@@ -89,6 +101,24 @@ def install_curriculum_routes(app, get_db, student, maintainer):
         )
         db.commit()
         return {"graph_version": body.graph_version, "knowledge_points": len(body.knowledge_points)}
+
+    @app.get("/api/v1/admin/knowledge-points/{knowledge_id}/open-tests", tags=["408 内容维护"])
+    def open_tests(knowledge_id: str, ctx=Depends(maintainer_session)):
+        rows = ctx.db.scalars(
+            select(FinalTest)
+            .where(FinalTest.knowledge_id == knowledge_id, FinalTest.status.in_(("ready", "generating")))
+            .order_by(FinalTest.created_at, FinalTest.id)
+        )
+        return {"items": [created_view(row) for row in rows]}
+
+    @app.post("/api/v1/admin/ai-tests/{test_id}/abandon", response_model=TestCreated, tags=["408 内容维护"])
+    def close_open_test(test_id: str, body: ClosureReason, ctx=Depends(maintainer_session)):
+        owner = ctx.db.scalar(select(FinalTest.user_id).where(FinalTest.id == test_id))
+        if not owner:
+            fail(404, "试卷不存在")
+        lock_user(ctx.db, owner)
+        row = ctx.db.get(FinalTest, test_id)
+        return abandon_paper(ctx, row, body.reason)
 
     @app.get(
         "/api/v1/admin/standard-questions/{question_key}",
@@ -143,6 +173,7 @@ def install_curriculum_routes(app, get_db, student, maintainer):
             for p in c["knowledge_points"]
         ]
 
+    install_practice_routes(app)
     install_final_test_routes(app, get_db, student)
 
 
@@ -198,6 +229,12 @@ def install_final_test_routes(app, get_db, student):
     def detail(test_id: str, user=Depends(student), db=Depends(get_db)):
         return detail_view(own_test(db, user.id, test_id))
 
+    @app.post("/api/v1/ai-tests/{test_id}/abandon", response_model=TestCreated, tags=["408 最终小测"])
+    def abandon(test_id: str, ctx=Depends(student_session)):
+        lock_user(ctx.db, ctx.user.id)
+        row = own_test(ctx.db, ctx.user.id, test_id)
+        return abandon_paper(ctx, row)
+
     @app.post("/api/v1/ai-tests/{test_id}/submit", response_model=TestResult, tags=["408 最终小测"])
     def submit(test_id: str, body: SubmitTest, ctx=Depends(student_session)):
         result, fresh = submit_test(
@@ -213,3 +250,24 @@ def install_final_test_routes(app, get_db, student):
             ctx.db.expire_all()
             result = own_test(ctx.db, ctx.user.id, test_id).result
         return result
+
+
+def abandon_paper(ctx, row, reason="学生结束未提交试卷"):
+    row = ctx.db.get(FinalTest, row.id, with_for_update=True, populate_existing=True)
+    if row.status == "abandoned":
+        return created_view(row)
+    if row.status not in ("generating", "ready"):
+        fail(409, "只能结束尚未提交的在途试卷")
+    row.status = "abandoned"
+    row.error = {"code": "abandoned", "message": reason}
+    ctx.db.add(
+        Audit(
+            id=str(uuid4()),
+            actor_id=ctx.user.id,
+            action="abandon_final_test",
+            target=row.id,
+            at=ctx.request.app.state.clock(),
+        )
+    )
+    ctx.db.commit()
+    return created_view(row)

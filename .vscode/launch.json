@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Aristotle · 学生实机演示",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm --prefix code/frontend run demo:student",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Aristotle · 课堂验证",
+      "type": "debugpy",
+      "subProcess": false,
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/run_checks.py",
+      "args": ["--open"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Aristotle · 完整回归",
+      "type": "debugpy",
+      "subProcess": false,
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/run_checks.py",
+      "args": ["--full", "--open"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

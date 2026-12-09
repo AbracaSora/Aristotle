@@ -25,6 +25,11 @@ class Login(Input):
     password: Annotated[str, Field(min_length=1, max_length=200)]
 
 
+class StudentRegistration(Input):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[\p{L}0-9_-]{2,32}$")]
+    password: Annotated[str, Field(min_length=8, max_length=200)]
+
+
 class Node(Input):
     id: Identifier
     name: Annotated[Text, Field(max_length=100)]
@@ -221,6 +226,7 @@ class TaskView(BaseModel):
     activity: str = "practice"
     scope_id: str | None = None
     round_id: str | None = None
+    assessment_kind: Literal["initial", "retest", "legacy"] | None = None
     goal: dict | None = None
     plan: list[dict] = Field(default_factory=list)
     evidence_facts: list[str] = Field(default_factory=list)

@@ -5,6 +5,7 @@ import type { useLearning } from "../useLearning";
 import type { LearningContext, Task } from "../types";
 function setup() {
   const data: LearningContext = {
+    initial_completed: false,
     selected_scope: {
       id: "stack",
       title: "栈",
@@ -36,6 +37,9 @@ function setup() {
         data.diagnostic = {
           id: "d",
           scope_id: "stack",
+          kind: body.knowledge_id ? "retest" : "initial",
+          question_count: 3,
+          missing: [],
           status: "active",
           completed_segments: 0,
           notice: "",

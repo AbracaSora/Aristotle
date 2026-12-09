@@ -1,11 +1,12 @@
 """Fixed diagnostic blueprints and student-visible round progress."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
-from aristotle_core.policy import question_practice_order
+from aristotle_core.policy import LEVELS, question_practice_order
 from sqlalchemy import func, select
 
-from .db import Attempt, Question, Task, TaskProgress
+from .db import Attempt, LearningScope, Question, Task, TaskProgress
+from .round_selection import selection_for
 
 
 def last_answered_by_question(db, user_id):
@@ -39,6 +40,15 @@ def build_blueprint(targets, levels, questions, last_answered):
                     }
                 )
     return blueprint
+
+
+def chapter_preview(scope, questions):
+    groups = build_blueprint(scope.knowledge_ids, LEVELS, questions, {})
+    return {
+        "point_count": len(scope.knowledge_ids),
+        "question_count": sum(len(entry["keys"]) for entry in groups),
+        "segment_count": len(groups),
+    }
 
 
 def segment_decision(entry, policy_version):
@@ -83,12 +93,42 @@ def diagnostic_view(db, row):
     # blueprint ordering, not random UUID ordering, determines student progression.
     order = {(b["knowledge_id"], b["level"]): i for i, b in enumerate(row.blueprint)}
     entries.sort(key=lambda e: order[(e["knowledge_id"], e["level"])])
+    selection = selection_for(row, db.get(LearningScope, row.scope_id))
     return {
         "id": row.id,
+        "kind": selection["kind"],
+        "question_count": sum(e["question_count"] for e in entries),
+        "missing": missing_groups(selection, order),
         "scope_id": row.scope_id,
         "status": row.status,
         "created_at": row.created_at,
         "segments": entries,
         "completed_segments": sum(e["status"] == "completed" for e in entries),
         "notice": "演示题诊断采用规则基线，尚未验证测量效度；阅读不会增加掌握证据。",
+    }
+
+
+def missing_groups(selection, groups):
+    return [
+        {"knowledge_id": point, "level": level}
+        for point in selection["knowledge_ids"]
+        for level in selection["levels"]
+        if (point, level) not in groups
+    ]
+
+
+def coverage_view(scope, questions):
+    counts = Counter((q.knowledge_id, q.level) for q in questions)
+    groups = [
+        {"knowledge_id": point, "level": level, "available": counts[point, level]}
+        for point in scope.knowledge_ids
+        for level in LEVELS
+    ]
+    return {
+        "scope_id": scope.id,
+        **chapter_preview(scope, questions),
+        "groups": groups,
+        "empty_groups": sum(g["available"] == 0 for g in groups),
+        "partial_groups": sum(0 < g["available"] < 3 for g in groups),
+        "sufficient_groups": sum(g["available"] >= 3 for g in groups),
     }

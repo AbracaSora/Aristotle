@@ -165,6 +165,10 @@ def prerequisite_counts(total, completed, latest_correct):
     }
 
 
+def latest_errors(rows):
+    return [row.question_key for row in rows if not row.latest_correct]
+
+
 def point_progress(point, attempts, tests):
     preset = point.data["preset_set"]
     rows = [attempts[key] for key in preset["question_keys"] if key in attempts]
@@ -181,6 +185,7 @@ def point_progress(point, attempts, tests):
         "mastery_status": status,
         "preset_total": total,
         "preset_completed": completed,
+        "correction_question_keys": latest_errors(rows),
         **prerequisite_counts(total, completed, latest_correct),
         "completion_rate": completed / total if total else None,
         "attempt_count": count,
@@ -378,6 +383,8 @@ def retry_preset(db, user_id, task_id, now):
         previous.decision["preset_set_version"],
     ):
         fail(409, "预设集合已经更新，请重新进入练习")
+    if "corrects_attempt_id" in previous.decision:
+        fail(409, "请从当前待订正列表创建下一项订正")
     if successor := previous.decision.get("retry_task_id"):
         return db.get(Task, successor), False
     submitted = db.scalar(select(count()).select_from(Attempt).where(Attempt.task_id == task_id))

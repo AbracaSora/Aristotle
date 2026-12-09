@@ -207,3 +207,43 @@ def test_publication_rejects_unrepresentable_utc_dates(curriculum, client, login
         result = http.post("/api/v1/admin/curriculum", headers=editor, json=payload)
     assert result.status_code == 422
     assert client.post("/api/v1/admin/curriculum", headers=editor, json=curriculum).status_code == 200
+
+
+def test_republishing_chapter_updates_scope_and_keeps_previous_answers(curriculum, client, login, app):
+    from aristotle_backend.curriculum import publish_curriculum
+    from aristotle_backend.curriculum_schemas import CurriculumPublication
+
+    headers = login()
+    scope = next(
+        s
+        for s in client.get("/api/v1/scopes", headers=headers).json()["items"]
+        if s["id"] == "chapter-chapter-a"
+    )
+    assert set(scope["knowledge_ids"]) == {
+        p["id"] for p in curriculum["knowledge_points"] if p["chapter_id"] == "chapter-a"
+    }
+    client.patch("/api/v1/learning-scope", headers=headers, json={"scope_id": scope["id"]}).raise_for_status()
+    started = client.post("/api/v1/diagnostics", headers=headers, json={}).json()
+    segment = next(s for s in started["segments"] if s["knowledge_id"] == "root")
+    path = "/api/v1/tasks/" + segment["task_id"]
+    task = client.post(path + "/actions", headers=headers, json={"action": "accept"}).json()["task"]
+    q = task["questions"][0]
+    client.post(
+        path + "/attempts",
+        headers=headers,
+        json={"question_key": q["key"], "selected": q["options"][0], "submission_id": "chapter-membership"},
+    ).raise_for_status()
+    for point in curriculum["knowledge_points"]:
+        if point["id"] == "other":
+            point["chapter_id"] = "chapter-b"
+            point["subject_id"] = curriculum["chapters"][1]["subject_id"]
+    with app.state.sessions() as db:
+        publish_curriculum(db, CurriculumPublication.model_validate(curriculum))
+        db.commit()
+    context = client.get("/api/v1/learning-context", headers=headers).json()
+    assert "other" not in context["selected_scope"]["knowledge_ids"]
+    assert context["diagnostic"] is None
+    old = client.get("/api/v1/diagnostics/" + started["id"], headers=headers).json()
+    assert old["status"] == "superseded"
+    assert client.get(path, headers=headers).json()["attempts"][0]["question_key"] == q["key"]
+    assert client.post("/api/v1/diagnostics", headers=headers, json={}).status_code == 201

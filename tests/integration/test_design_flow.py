@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 import pytest
-from aristotle_backend.db import Material, Question, ServiceJob, SourceChunk
+from aristotle_backend.db import LearningScope, Material, Question, ServiceJob, SourceChunk
 from aristotle_backend.design_seed import seed_design_flow
 from sqlalchemy import select
 
@@ -9,6 +9,16 @@ from sqlalchemy import select
 @pytest.fixture
 def design(app):
     seed_design_flow(app.state.sessions)
+    with app.state.sessions.begin() as db:
+        db.add(
+            LearningScope(
+                id="test-linear",
+                title="单知识点测试章",
+                knowledge_ids=["linear"],
+                description="独立测试章节",
+                published=True,
+            )
+        )
     return app
 
 
@@ -23,7 +33,7 @@ def action(client, h, task_id, kind):
     return r.json()
 
 
-def diagnose_all(client, h, app, weak_apply=False, body=None):
+def diagnose_all(client, h, app, weak_apply=False, body=None, wrong_point=None):
     r = client.post("/api/v1/diagnostics", headers=h, json=body or {})
     assert r.status_code == 201, r.text
     diagnostic = r.json()
@@ -35,7 +45,7 @@ def diagnose_all(client, h, app, weak_apply=False, body=None):
                 row = db.get(Question, q["key"])
                 answer = (
                     next(o for o in row.options if o != row.answer)
-                    if weak_apply and q["level"] == "apply"
+                    if (weak_apply and q["level"] == "apply") or row.knowledge_id == wrong_point
                     else row.answer
                 )
             r = client.post(
@@ -78,7 +88,7 @@ def test_scope_is_explicit_unsupported_does_not_reset_history_and_cross_scope_ta
 ):
     h = login()
     assert client.post("/api/v1/recommendations", headers=h, json={}).status_code == 409
-    choose(client, h, "foundations")
+    choose(client, h, "test-linear")
     diagnostic = client.post("/api/v1/diagnostics", headers=h, json={}).json()
     segment = diagnostic["segments"][0]
     assert (
@@ -104,7 +114,7 @@ def test_scope_is_explicit_unsupported_does_not_reset_history_and_cross_scope_ta
 
 def test_task_accept_skip_replace_and_premature_complete_are_real_states(client, login, design):
     h = login()
-    choose(client, h, "foundations")
+    choose(client, h, "test-linear")
     diagnose_all(client, h, design)
     task = client.post("/api/v1/recommendations", headers=h, json={}).json()
     assert task["lifecycle"] == "recommended"
@@ -209,7 +219,7 @@ def test_mock_annotation_config_roles_failure_and_review_gate(client, login, des
 
 def test_report_retirement_reason_and_role_changes_are_audited(client, login, design):
     h, editor, admin = login(), login("editor"), login("admin")
-    choose(client, h, "foundations")
+    choose(client, h, "test-linear")
     diagnose_all(client, h, design)
     r = client.post(
         "/api/v1/content-reports",
@@ -253,7 +263,7 @@ def test_import_jobs_survive_refresh_and_only_owner_can_list_them(client, login,
 
 def test_retired_question_in_unfinished_diagnostic_can_rebuild_without_losing_history(client, login, design):
     h, editor = login(), login("editor")
-    choose(client, h, "foundations")
+    choose(client, h, "test-linear")
     diagnostic = client.post("/api/v1/diagnostics", headers=h, json={}).json()
     task_id = diagnostic["segments"][0]["task_id"]
     action(client, h, task_id, "accept")
@@ -371,10 +381,13 @@ def test_thirty_recommendations_respect_evidence_content_and_owner(
 ):
     h = login()
     choose(client, h)
-    diagnostic = (
-        {"knowledge_id": "stack", "target_level": "understand"} if scenario == "missing-prerequisite" else {}
+    diagnose_all(
+        client,
+        h,
+        design,
+        weak_apply=scenario == "two-errors",
+        wrong_point="linear" if scenario == "missing-prerequisite" else None,
     )
-    diagnose_all(client, h, design, weak_apply=scenario == "two-errors", body=diagnostic)
     owner = login("student2") if source_case == "other-user" else h
     point = "linear" if source_case == "other-point" else "stack"
     note = client.post(
@@ -436,7 +449,7 @@ def test_thirty_recommendations_respect_evidence_content_and_owner(
 def test_explicit_level_takes_precedence_after_understanding_diagnostic(client, login, design):
     headers = login()
     choose(client, headers)
-    diagnose_all(client, headers, design, body={"knowledge_id": "linear"})
+    diagnose_all(client, headers, design)
     diagnose_all(client, headers, design, body={"knowledge_id": "stack", "target_level": "understand"})
     payload = {"knowledge_id": "stack", "target_level": "understand"}
     response = client.post("/api/v1/recommendations", headers=headers, json=payload)
@@ -450,7 +463,7 @@ def test_explicit_level_takes_precedence_after_understanding_diagnostic(client, 
 def test_restarted_diagnostic_recognizes_answered_older_version_only_for_its_student(client, login, design):
     student, peer = login(), login("student2")
     for headers in (student, peer):
-        choose(client, headers, "foundations")
+        choose(client, headers, "test-linear")
     first = client.post("/api/v1/diagnostics", headers=student, json={}).json()
     task = action(client, student, first["segments"][0]["task_id"], "accept")["task"]
     q = task["questions"][0]
@@ -515,10 +528,10 @@ def test_practice_and_replacement_rank_by_student_history_across_diagnostic_roun
             )
         db.commit()
     student = login()
-    choose(client, student, "foundations")
+    choose(client, student, "test-linear")
     target = {"knowledge_id": "linear", "target_level": "remember"}
     for expected in ([1, 2, 3], [4, 5, 6]):
-        diagnostic = diagnose_all(client, student, design, body=target)
+        diagnostic = diagnose_all(client, student, design, body=None if expected[0] == 1 else target)
         segment_id = diagnostic["segments"][0]["task_id"]
         task = client.get(f"/api/v1/tasks/{segment_id}", headers=student).json()
         assert task["question_keys"] == [f"l{i}:v1" for i in expected]
@@ -545,3 +558,165 @@ def test_practice_and_replacement_rank_by_student_history_across_diagnostic_roun
     assert client.post("/api/v1/tasks", headers=student, json=target).json()["question_keys"] == expected_keys
     peer = client.post("/api/v1/tasks", headers=login("student2"), json=target)
     assert peer.json()["question_keys"] == ["l1:v1", "l2:v1", "l3:v1"]
+
+
+def test_chapter_initial_and_targeted_retest_have_independent_completion(client, login, design):
+    headers = login()
+    choose(client, headers)
+
+    def context():
+        return client.get("/api/v1/learning-context", headers=headers).json()
+
+    def start(body):
+        return client.post("/api/v1/diagnostics", headers=headers, json=body)
+
+    target = {"knowledge_id": "stack", "target_level": "apply"}
+    assert start(target).status_code == 409
+    assert start({"target_level": "apply"}).status_code == 422
+    assert start({"knowledge_id": "unknown"}).status_code == 422
+    preview = context()["initial_preview"]
+    assert preview == {"point_count": 2, "question_count": 9, "segment_count": 3}
+    initial = diagnose_all(client, headers, design)
+    assert initial["kind"] == "initial" and initial["question_count"] == preview["question_count"]
+    assert {"knowledge_id": "linear", "level": "analyze"} in initial["missing"]
+    assert start({}).status_code == 409
+    retest = start(target).json()
+    assert context()["stage"] == "retest"
+    assert context()["initial_completed"]
+    assert context()["diagnostic"]["kind"] == "retest"
+    assert start(target).status_code == 409
+    assert client.post("/api/v1/recommendations", headers=headers, json={}).status_code == 409
+    restart = client.post(f"/api/v1/diagnostics/{retest['id']}/restart", headers=headers).json()
+    assert restart["kind"] == "retest" and restart["question_count"] == 3
+    (segment,) = restart["segments"]
+    task_id = segment["task_id"]
+    task = action(client, headers, task_id, "accept")["task"]
+    for q in task["questions"]:
+        client.post(
+            f"/api/v1/tasks/{task_id}/attempts",
+            headers=headers,
+            json={
+                "submission_id": str(uuid4()),
+                "question_key": q["key"],
+                "selected": q["options"][0],
+            },
+        ).raise_for_status()
+    action(client, headers, task_id, "complete")
+    assert context()["diagnostic"]["id"] == initial["id"]
+
+
+def test_legacy_target_round_cannot_unlock_chapter_recommendations(client, login, design):
+    from aristotle_backend.db import DiagnosticRound
+
+    headers = login()
+    choose(client, headers)
+    with design.state.sessions() as db:
+        db.add(
+            DiagnosticRound(
+                id="old-local",
+                user_id="student1",
+                scope_id="stack",
+                status="completed",
+                blueprint=[{"knowledge_id": "stack", "level": "apply"}],
+                created_at=1,
+            )
+        )
+        db.commit()
+    assert client.get("/api/v1/learning-context", headers=headers).json()["diagnostic"] is None
+    assert client.post("/api/v1/recommendations", headers=headers, json={}).status_code == 409
+    assert client.get("/api/v1/diagnostics/old-local", headers=headers).json()["kind"] == "legacy"
+    initial = diagnose_all(client, headers, design)
+    with design.state.sessions() as db:
+        db.get(DiagnosticRound, initial["id"]).selection = None
+        db.commit()
+    assert client.get("/api/v1/learning-context", headers=headers).json()["diagnostic"]["kind"] == "initial"
+
+
+def test_inflight_retest_preserves_state_and_can_end_without_replacement(client, login, design):
+    h, editor = login(), login("editor")
+    choose(client, h)
+    diagnose_all(client, h, design)
+    path = "/api/v1"
+    target = {"knowledge_id": "stack", "target_level": "apply"}
+
+    def evidence():
+        states = client.get(path + "/learning-state", headers=h).json()["states"]
+        node = next(s for s in states if s["knowledge_id"] == "stack")
+        return next(i for i in node["cognitive"] if i["level"] == "apply")
+
+    initial = evidence()
+    assert initial["count"] == 3
+
+    def start():
+        result = client.post(path + "/diagnostics", headers=h, json=target)
+        assert result.status_code == 201
+        return result.json()
+
+    first = start()
+    assert evidence() == initial
+    tid = first["segments"][0]["task_id"]
+    q = action(client, h, tid, "accept")["task"]["questions"][0]
+    client.post(
+        f"{path}/tasks/{tid}/attempts",
+        headers=h,
+        json={"submission_id": str(uuid4()), "question_key": q["key"], "selected": q["options"][0]},
+    ).raise_for_status()
+    assert evidence() == initial
+    cancel = path + "/diagnostics/" + first["id"] + "/cancel"
+    assert client.post(cancel, headers=login("student2")).status_code == 404
+    assert client.post(cancel, headers=h).json()["status"] == "superseded"
+    assert client.post(cancel, headers=h).status_code == 200 and evidence() == initial
+    last = start()
+    with design.state.sessions() as db:
+        keys = db.scalars(
+            select(Question.key).where(Question.knowledge_id == "stack", Question.level == "apply")
+        ).all()
+    for key in keys:
+        client.post(f"{path}/admin/questions/{key}/retire", headers=editor).raise_for_status()
+    rebuilt = client.post(f"{path}/diagnostics/{last['id']}/restart", headers=h)
+    assert rebuilt.status_code == 200 and rebuilt.json()["status"] == "superseded"
+    assert client.get(path + "/learning-context", headers=h).json()["initial_completed"]
+    assert client.post(path + "/recommendations", headers=h, json={}).status_code == 201
+
+
+def test_pending_recommendation_matches_explicit_goal_and_scope_counts(client, login, design):
+    h = login()
+    choose(client, h)
+    diagnose_all(client, h, design)
+
+    def recommend(goal):
+        return client.post("/api/v1/recommendations", headers=h, json=goal)
+
+    target = {"knowledge_id": "linear", "target_level": "understand"}
+    first = recommend(target).json()
+    assert recommend({}).json()["id"] == first["id"]
+    for change in [{"knowledge_id": "stack"}, {"target_level": "apply"}]:
+        result = recommend({**target, **change})
+        assert result.status_code == 409 and first["id"] in result.json()["error"]["message"]
+    action(client, h, first["id"], "skip")
+    assert recommend({"knowledge_id": "stack", "target_level": "apply"}).json()["knowledge_id"] == "stack"
+    info = client.get("/api/v1/admin/scopes/stack/question-coverage", headers=login("editor")).json()
+    assert info["sufficient_groups"] == 3 and info["empty_groups"] == 5
+    assert info["question_count"] == 9 and len(info["groups"]) == 8
+
+    def timeline(offset):
+        return client.get(f"/api/v1/learning-timeline?limit=1&offset={offset}", headers=h).json()
+
+    assert timeline(0)["total"] == timeline(1)["total"] and timeline(0)["items"] != timeline(1)["items"]
+
+
+def test_finished_retest_publishes_new_result_and_feedback_together(client, login, design):
+    headers = login()
+    choose(client, headers)
+    initial = diagnose_all(client, headers, design)
+    assert client.post(f"/api/v1/diagnostics/{initial['id']}/cancel", headers=headers).status_code == 409
+    retest = diagnose_all(
+        client, headers, design, body={"knowledge_id": "stack", "target_level": "apply"}, weak_apply=True
+    )
+    task_id = retest["segments"][0]["task_id"]
+    task = client.get(f"/api/v1/tasks/{task_id}", headers=headers).json()
+    states = client.get("/api/v1/learning-state", headers=headers).json()["states"]
+    state = next(item for item in states if item["knowledge_id"] == "stack")
+    score = next(item for item in state["cognitive"] if item["level"] == "apply")
+    assert score["count"] == 3 and score["correct_rate"] == 0
+    assert task["feedback"]["state"] == state

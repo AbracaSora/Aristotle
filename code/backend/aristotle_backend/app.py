@@ -78,7 +78,7 @@ def application(engine, sessions):
         version="0.1.0",
         lifespan=lifespan,
         responses={code: {"model": ErrorView} for code in (401, 403, 404, 409, 422, 503)},
-        description="408 预设题、先修解锁、持久化 AI 小测与旧诊断接口；PDF 仍为占位。",
+        description="408 预设题、先修解锁、持久化 AI 小测与旧诊断接口；支持文本型 PDF 导入、片段确认与授权来源解释。",
     )
     app.state.sessions, app.state.engine, app.state.clock = sessions, engine, time.time
     from .migrations import schema_head

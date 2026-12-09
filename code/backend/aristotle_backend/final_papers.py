@@ -5,7 +5,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 
 from .curriculum import POLICY, assert_unlocked, fail, iso, lock_user, progress_views, public_question
-from .db import FinalTest, Question, StandardQuestion
+from .db import CurriculumPoint, FinalTest, Question, StandardQuestion
 from .model_jobs import ensure_enabled
 from .providers import ProviderFailure, fingerprint, provider_config
 
@@ -35,6 +35,7 @@ def published_examples(db, keys):
 
 
 def eligible_point(db, user, knowledge_id):
+    db.get(CurriculumPoint, knowledge_id, with_for_update=True)
     point = assert_unlocked(db, user.id, knowledge_id)
     state = progress_views(db, user.id)[knowledge_id]
     if not state["ai_test"]["eligible"]:
@@ -124,7 +125,7 @@ def detail_view(row):
         "questions": [public_question(q) for q in row.questions] if visible else [],
         "rules": row.rules if visible else None,
         "result": row.result if row.status == "submitted" else None,
-        "error": row.error if row.status == "generation_failed" else None,
+        "error": row.error if row.status in ("generation_failed", "abandoned") else None,
     }
 
 

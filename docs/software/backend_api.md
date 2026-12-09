@@ -20,6 +20,7 @@
 
 | 方法及路径（省略 /api/v1） | 权限 | 说明 |
 | --- | --- | --- |
+| POST /auth/register | 公开 | 学生自助注册，201 返回与登录相同的会话。账号名支持 2–32 个 Unicode 字母、ASCII 数字、下划线或短横线，去除两端空白并区分大小写。密码为 8–200 个字符。重名或保留账号名返回 409，额外角色字段及无效输入返回 422。 |
 | POST /auth/login | 匿名 | username、password；返回令牌、过期时间和身份 |
 | GET /auth/me | 已登录 | 当前用户与角色 |
 | POST /auth/logout | 已登录 | 撤销当前令牌，204 |
@@ -206,3 +207,31 @@ Vue 现在通过上述接口创建新任务与作答；业务数据不再写入 
 管理员保存配置的 PATCH 回执也包含同一组 `active_limits`。页面先显示已保存的生效值，再刷新任务和审计列表。列表暂不可用时仍显示保存结果。
 
 学习记录 `GET /api/v1/history` 的每条作答返回 `prompt`，取自 `question_key` 指向的实际题目版本。历史和停用题沿用该版本的题干，纠错仍使用版本键。
+
+### 章节初诊与复测（2026-12-08）
+
+正式课程发布后，每个含已发布知识点的开放章节出现在 `GET /scopes`。学生通过 `PATCH /learning-scope` 明确选择，浏览地图或进入预设练习不会改变选择。确认章节后，`GET /learning-context` 的 `initial_preview` 提供知识点数、预计段数和总题量；以建立轮次时的已发布题库为准。
+
+`initial_completed` 表示当前章节是否完成初诊。复测期间该值保持为 true，`stage` 为 `retest`，`diagnostic` 返回进行中的复测。复测完成后恢复展示本章初诊，复测详情仍可按轮次 ID 查询。
+
+`POST /diagnostics` 传 `{}` 创建章节初诊，传 `knowledge_id` 及可选 `target_level` 创建该点复测。复测要求本章已完成初诊。轮次返回 `kind`、实际 `question_count` 和缺题的 `missing` 组合。每个知识点在四个认知维度分别取最多三题。全章无题返回 409。已完成的知识点复测仅更新本轮涉及的证据；章节初诊只表示完成可出题的分段，正式掌握仍由知识点最终小测决定。
+
+迁移 0004 保留旧轮次、作答和资料，只在旧蓝图覆盖全章且含多个知识点和维度时承认历史初诊。无法还原启动意图的轮次保留为历史测试。章节成员变动后使用新的初诊，原作答可从历史查看。
+
+### 自主 AI 加练、订正与测试恢复（2026-12-08）
+
+以下路径均以 /api/v1 为前缀。按 OpenAPI 可查看请求约束与响应字段。学生需要自己的登录会话，维护操作需要内容维护者会话。
+
+| 操作 | 请求 | 前端如何使用结果 |
+|---|---|---|
+| 创建自主加练 | POST /knowledge-points/{id}/ai-practices，传 request_id 和 question_count（默认 3，允许 1–20） | 知识点解锁即可开始，包括固定题只做了 1/3 或尚未作答时。202 返回 practice_id；同一请求重放定位原记录。不同请求碰到同点在途加练返回 409，从历史继续或主动结束。 |
+| 查进度和历史 | GET /ai-practices/{practice_id}；GET /knowledge-points/{id}/ai-practices?limit=20&offset=0 | 轮询 generating，ready 后用 questions 渲染。卷题带 AI 来源和审核标志。feedback 仅含已交题；列表提供状态、题数、已答数、答对数和创建时间。generation_failed 可以用新 request_id 重试。 |
+| 逐题提交、退出 | POST /ai-practices/{id}/answers，传 question_key、selected_option_id、submission_id；POST /ai-practices/{id}/abandon | 每题提交后立即返回正确选项、对错和解析；同编号同内容可重放，最后一题后变为 completed。结束未交完的加练得到 abandoned，已交题仍可回看。加练记录独立保存；预设完成数、后继解锁、诊断证据与 mastered 都沿用各自的数据。 |
+| 查看和订正错题 | GET /knowledge-points/{id}/progress-detail 的 correction_question_keys；POST /knowledge-points/{id}/corrections/{question_key} | 按当前集合题序返回各题最近一次有效提交仍答错的版本。点某题可领取单题任务，用原有 POST /tasks/{id}/attempts 提交。更新后的进度和剩余错题可再次查询。 |
+| 中止知识点复测 | POST /diagnostics/{id}/cancel；原有 restart 接口继续可用 | 复测进行中，正式证据保留上次结果；本轮已答题数从 segments 读取。完成最后一段才更新正式证据。主动取消或因全部目标题退役而重建时，原轮次变为 superseded，返回 200，可再取章节推荐。有可用题时重建返回 201。章节初诊仍须完成。 |
+| 请求推荐 | POST /recommendations；knowledge_id、target_level 可省略 | 省略目标或目标一致时复用进行中任务。明确请求不同目标返回 409，并指出现有任务；用户可继续它，或跳过后申请目标任务。 |
+| 关闭未提交的最终卷 | 学生 POST /ai-tests/{id}/abandon；维护者 GET /admin/knowledge-points/{id}/open-tests，POST /admin/ai-tests/{id}/abandon 并传 reason | 维护者可定位阻碍集合换版的卷并逐份说明原因。状态为 abandoned 的卷保留版本和原因。管理端只列试卷摘要；已提交结果保留原有只读契约。 |
+| 报告 AI 题错误 | POST /content-reports 保留 question_key、category、message。最终小测题另传 final_test_id，加练题另传 practice_sheet_id | 只允许报告本人已交的那一道题。管理端列表的 reported_question 给出该题的冻结内容，可 resolve 或 dismiss 并填写理由；原始判分和公共题库保持独立。 |
+| 查轨迹和库存 | GET /learning-timeline?limit=12&offset=0；维护者 GET /admin/scopes/{id}/question-coverage | 轨迹返回 items、total、limit、offset。库存按知识点和认知维度给出每组可选题数、零题组、1–2 题组、至少 3 题组和本章蓝图题数。 |
+
+新迁移为 0005_personal_papers。个人加练存于 practice_sheets，公共题报告、最终卷题报告和加练题报告共用原处置流程，数据库约束每份报告只绑定一种题源。最终小测工作进程同时消费个人加练生成任务；原有学生作答与试卷无须重新生成。

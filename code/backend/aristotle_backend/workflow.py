@@ -20,10 +20,11 @@ from .db import (
 from .diagnostic import build_blueprint, last_answered_by_question, segment_decision
 from .diagnostic import diagnostic_view as diagnostic_view
 from .learning_context import Activity
+from .round_selection import chapter_rounds, requested_selection, require_completed_diagnostic
 from .task_sources import resolve_sources, source_refs
 from .task_storage import store_task
 
-FLOW_VERSION = "learning-flow-0.2"
+FLOW_VERSION = "learning-flow-0.3"
 LEVEL_NAMES = {"remember": "记忆", "understand": "理解", "apply": "应用", "analyze": "分析"}
 LEVEL_TEXT = {
     "remember": "识别概念与事实",
@@ -42,7 +43,7 @@ def selected_scope(db, user, required=False):
     scope = db.get(LearningScope, profile.scope_id) if profile else None
     if required and (not scope or not scope.published):
         reject(409, "请先选择已开放的学习范围")
-    return scope
+    return scope if scope and scope.published else None
 
 
 def in_learning_scope(db, user, rows, key="id"):
@@ -61,6 +62,8 @@ def round_evidence(db, user, attempts):
         .order_by(DiagnosticRound.created_at.desc(), DiagnosticRound.id.desc())
     ).all()
     for row in rounds:
+        if row.status == "active" and (row.selection or {}).get("kind") == "retest":
+            continue
         for entry in row.blueprint:
             boundaries.setdefault((entry["knowledge_id"], entry["level"]), row.created_at)
     return [a for a in attempts if a["at"] >= boundaries.get((a["knowledge_id"], a["level"]), -1)]
@@ -95,6 +98,7 @@ def flow_view(db, task):
         ),
         "feedback": progress.data.get("feedback"),
         "resume_level": progress.data.get("resume_level"),
+        "assessment_kind": task.decision.get("assessment_kind"),
         "implementation": {"orchestration": "rule-baseline", "content": "demo", "llm": "mock/disabled"},
     }
 
@@ -173,18 +177,6 @@ def persist_task(run, scope, decision, activity):
         )
     )
     return task
-
-
-def require_completed_diagnostic(db, user, scope):
-    rounds = db.scalars(
-        select(DiagnosticRound).where(
-            DiagnosticRound.user_id == user.id, DiagnosticRound.scope_id == scope.id
-        )
-    ).all()
-    if any(r.status == "active" for r in rounds):
-        reject(409, "请先完成当前诊断")
-    if not any(r.status == "completed" for r in rounds):
-        reject(409, "请先完成所选范围的初始诊断")
 
 
 def needs_material_review(db, user, target, attempts):
@@ -283,41 +275,44 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     return persist_task(run, scope, decision, Activity(activity, resume_level=resume))
 
 
-def create_diagnostic(run, knowledge_id=None, target_level=None):
+def check_round_start(run, scope, selection, restarting):
+    active, initial = chapter_rounds(run.db, run.user, scope)
+    if active:
+        reject(409, "该章节还有未完成的测试，请先继续原测试")
+    if selection["kind"] == "retest" and not initial and not restarting:
+        reject(409, "请先完成所选章节的初始诊断，再开始复测")
+    if initial and selection["kind"] == "initial":
+        reject(409, "该章节已完成初始诊断")
+
+
+def create_diagnostic(run, knowledge_id=None, target_level=None, restart=None):
     db, user = run.db, run.user
-    graph, now = run.graph, run.now
     scope = selected_scope(db, user, True)
-    nodes = in_learning_scope(db, user, graph.nodes)
-    if knowledge_id and knowledge_id not in scope.knowledge_ids:
-        reject(422, "诊断目标不属于所选范围")
-    targets = [n["id"] for n in nodes if knowledge_id is None or n["id"] == knowledge_id]
-    levels = [target_level] if target_level else LEVELS
+    selection = restart or requested_selection(scope, knowledge_id, target_level)
+    check_round_start(run, scope, selection, restart is not None)
+    nodes = [n for n in run.graph.nodes if n["id"] in selection["knowledge_ids"]]
     blueprint = build_blueprint(
-        targets, levels, available_questions(db, nodes), last_answered_by_question(db, user.id)
+        [n["id"] for n in nodes],
+        selection["levels"],
+        available_questions(db, nodes),
+        last_answered_by_question(db, user.id),
     )
     if not blueprint:
         reject(409, "目标范围没有已发布诊断题，不能生成诊断结论")
-    existing = db.scalar(
-        select(DiagnosticRound).where(
-            DiagnosticRound.user_id == user.id,
-            DiagnosticRound.scope_id == scope.id,
-            DiagnosticRound.status == "active",
-        )
-    )
-    if existing:
-        reject(409, "该范围还有未完成的诊断，请先继续原诊断")
     row = DiagnosticRound(
         id=str(uuid4()),
         user_id=user.id,
         scope_id=scope.id,
         status="active",
         blueprint=blueprint,
-        created_at=now,
+        selection=selection,
+        created_at=run.now,
     )
     db.add(row)
     db.flush()
     for entry in blueprint:
         decision = segment_decision(entry, FLOW_VERSION)
+        decision["assessment_kind"] = selection["kind"]
         persist_task(run, scope, decision, Activity("diagnostic", round_id=row.id))
     return row
 
@@ -342,17 +337,24 @@ def finish_task(run, task, progress):
     progress.data = {**progress.data, "completed_at": now, "feedback": feedback}
     db.flush()
     if progress.round_id:
-        diagnostic = db.get(DiagnosticRound, progress.round_id)
-        remaining = db.scalar(
-            select(TaskProgress.task_id)
-            .where(TaskProgress.round_id == diagnostic.id, TaskProgress.status != "completed")
-            .limit(1)
-        )
-        if not remaining:
-            diagnostic.status = "completed"
-        feedback["next_action"] = "diagnostic_next" if remaining else "diagnostic_done"
+        feedback["next_action"] = complete_segment(db, progress, run.user)
         progress.data = {**progress.data, "feedback": feedback}
     return feedback
+
+
+def complete_segment(db, progress, user):
+    remaining = db.scalar(
+        select(TaskProgress.task_id)
+        .where(TaskProgress.round_id == progress.round_id, TaskProgress.status != "completed")
+        .limit(1)
+    )
+    if remaining:
+        return "diagnostic_next"
+    row = db.get(DiagnosticRound, progress.round_id)
+    row.status = "completed"
+    scope = db.get(LearningScope, row.scope_id)
+    _, initial = chapter_rounds(db, user, scope)
+    return "diagnostic_done" if initial else "chapter_initial"
 
 
 def require_completion_evidence(db, progress, task, rows):

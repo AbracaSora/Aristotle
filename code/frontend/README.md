@@ -2,6 +2,8 @@
 
 Vue 3 + TypeScript + Vite，沿用 Naive UI、Lucide 图标和绿色界面。默认主界面是可交互的先修关系地图，侧栏连接学习任务、维度证据、资料检索和有来源的模型解释。学习端已对接后端 API：登录、知识状态、推荐关卡、服务端判分、学习记录和文字讲义均使用服务端数据。
 
+登录页提供“注册学生账号”入口，可直接打开 `/#register`。注册成功后进入个人学习空间，已发布课程供新账号学习。维护者和管理员继续使用已分配的账号。
+
 ## 启动
 
 已有依赖与业务数据时，在仓库根目录运行 `uv run python scripts/run_learning_space.py`，即可启动 8020 后端和 5180 学习地图。完整验证加 `--verify`；仅重跑浏览器检查加 `--e2e`。`--probe-models` 另做 4 次真实调用，需先配置模型。详见 [学习空间实现](../../docs/software/learning_space_implementation.md)。
