@@ -1,5 +1,7 @@
 # Aristotle 408 部署与验收
 
+可在发布前用独立临时 PostgreSQL 重跑当前工作区的构建、迁移、学生登录及后台进程验收。[一键验收与结果展示](../../tests/run_checks.md) · [三级等保对照](security_baseline.md)
+
 12 月 1 日已在本机用隔离 PostgreSQL 17 + pgvector、生产模式的 API、Vue 构建产物和三个后台进程演练。正式服务器、域名及运维负责人待团队确定。本文给出单台 Linux 主机的部署步骤，以及现场验收需要保留的证据。
 
 ## 拓扑和发布准备

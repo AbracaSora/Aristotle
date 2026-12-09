@@ -1,5 +1,7 @@
 # Aristotle 408
 
+[在 IDE 一键运行测试和部署验收](tests/run_checks.md) · [三级等保对照与差距](docs/software/security_baseline.md)
+
 面向计算机 408 备考大学生的自适应学习 Agent，帮助学生明确「哪些知识还没掌握，下一步应该学什么、练习什么认知活动」。
 
 本项目是[智能软件工程实践课程](https://github.com/bettermorn/IntelligentSWEPractice)的小组实践作品。目前已有需求分析稿、后端 API 原型，以及已接入 API 的 Vue 学习端，范围选择、分段诊断、学习安排、资料复习/练习、反馈复测、导入确认、标注审核和内容纠错已连接到持久化后端；尚未完成完整需求验收或学生试用。以下首版功能仍为产品规划，实际原型范围见各模块说明。

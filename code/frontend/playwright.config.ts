@@ -6,6 +6,7 @@ const uv = process.env.UV_BIN || path.join(process.env.HOME || ".", ".local/bin/
 // A dedicated database: E2E must never seed or mutate the developer's business DB.
 const apiPort = 18021;
 const uiPort = 15180;
+const uiScript = process.env.ARISTOTLE_E2E_PREVIEW === "1" ? "preview" : "dev";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -28,7 +29,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `ARISTOTLE_BACKEND_URL=http://127.0.0.1:${apiPort} npm run dev -- --host 127.0.0.1 --port ${uiPort} --strictPort`,
+      command: `ARISTOTLE_BACKEND_URL=http://127.0.0.1:${apiPort} npm run ${uiScript} -- --host 127.0.0.1 --port ${uiPort} --strictPort`,
       cwd: ".",
       url: `http://127.0.0.1:${uiPort}`,
       reuseExistingServer: false,
