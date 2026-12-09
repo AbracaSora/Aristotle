@@ -273,6 +273,14 @@ def normalize_selection(body, q):
 def validate_new_attempt(ctx, task, q, body):
     if task.mode == "practice" and ctx.db.get(CurriculumPoint, q.knowledge_id):
         assert_unlocked(ctx.db, ctx.user.id, q.knowledge_id)
+    if "corrects_attempt_id" in task.decision:
+        point = ctx.db.get(CurriculumPoint, q.knowledge_id)
+        preset = point.data["preset_set"]
+        if (preset["id"], preset["version"]) != (
+            task.decision["preset_set_id"],
+            task.decision["preset_set_version"],
+        ):
+            fail(409, "预设集合已变更，请重新查看待订正题目")
     if "preset_set_id" not in task.decision:
         assert_task_actionable(ctx.db, task)
     if q.status != "published":

@@ -6,17 +6,21 @@ from dataclasses import dataclass
 from aristotle_core.policy import validate_graph
 from sqlalchemy import select, text, update
 
+from .chapter_scopes import chapter_scope_sql
 from .curriculum_schemas import CurriculumPublication
 from .db import (
     CurriculumChapter,
     CurriculumPoint,
     CurriculumSubject,
+    DiagnosticRound,
     FinalTest,
     Graph,
+    LearningScope,
     PresetSet,
     Question,
     StandardQuestion,
     SystemSetting,
+    TaskProgress,
 )
 
 SUBJECT_IDS = {"data-structures", "computer-organization", "operating-systems", "computer-networks"}
@@ -88,7 +92,7 @@ def validate_preset_revision(db, p):
     versions = db.scalars(select(PresetSet).where(PresetSet.id == preset.id)).all()
     if any(v.knowledge_id != p.id for v in versions):
         raise ValueError("预设集合 ID 不可跨知识点复用")
-    current = db.get(CurriculumPoint, p.id)
+    current = db.get(CurriculumPoint, p.id, with_for_update=True)
     if current:
         previous = current.data["preset_set"]
         if previous["id"] == preset.id and preset.version < previous["version"]:
@@ -214,6 +218,33 @@ def persist_snapshots(db, body, catalog):
     db.flush()
 
 
+def open_scope_members(db):
+    rows = db.execute(select(LearningScope.id, LearningScope.knowledge_ids).where(LearningScope.published))
+    return {key: set(members) for key, members in rows}
+
+
+def publish_chapter_scopes(db):
+    before = open_scope_members(db)
+    for statement in chapter_scope_sql(db.bind.dialect.name):
+        db.execute(text(statement))
+    after = open_scope_members(db)
+    changed = [key for key in before if before[key] != after.get(key)]
+    if changed:
+        db.execute(
+            update(DiagnosticRound)
+            .where(DiagnosticRound.scope_id.in_(changed), DiagnosticRound.status == "active")
+            .values(status="superseded")
+        )
+        db.execute(
+            update(TaskProgress)
+            .where(
+                TaskProgress.scope_id.in_(changed),
+                TaskProgress.status.in_(["recommended", "accepted", "active"]),
+            )
+            .values(status="superseded")
+        )
+
+
 def publish_curriculum(db, body: CurriculumPublication, *, demo=False, now=None):
     """Validate the full graph and frozen versions before changing persistent content."""
     now = time.time() if now is None else now
@@ -241,6 +272,7 @@ def publish_curriculum(db, body: CurriculumPublication, *, demo=False, now=None)
     persist_hierarchy(db, catalog)
     persist_points(db, body, catalog, now)
     persist_snapshots(db, body, catalog)
+    publish_chapter_scopes(db)
 
 
 def validate_question_references(q, catalog):

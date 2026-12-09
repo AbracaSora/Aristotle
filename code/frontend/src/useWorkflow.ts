@@ -126,7 +126,9 @@ export function useWorkflow(learning: ReturnType<typeof useLearning>) {
   async function next() {
     const feedback =
       learning.task.value?.feedback || context.value?.last_feedback;
-    if (feedback?.next_action === "retest") {
+    if (feedback?.next_action === "chapter_initial") {
+      if (!(await begin())) return null;
+    } else if (feedback?.next_action === "retest") {
       if (!(await begin(feedback.knowledge_id, feedback.target_level)))
         return null;
     } else if (feedback?.next_action !== "diagnostic_next") {

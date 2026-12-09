@@ -10,6 +10,8 @@ from .api_access import maintainer_session
 from .db import (
     Attempt,
     ContentReport,
+    FinalTest,
+    PracticeSheet,
     Question,
     ServiceJob,
     SystemSetting,
@@ -85,16 +87,13 @@ def install(app, dependencies, services):
 
     @app.post("/api/v1/content-reports", status_code=201, tags=["内容纠错"])
     def report(body: ReportInput, request: Request, user=Depends(student), db=Depends(get_db)):
-        if not db.scalar(
-            select(Attempt.id)
-            .where(Attempt.user_id == user.id, Attempt.question_key == body.question_key)
-            .limit(1)
-        ):
-            reject(404, "只能报告自己已作答的题目版本")
+        keys = reported_question(db, user.id, body)
         row = ContentReport(
             id=str(uuid4()),
             user_id=user.id,
-            **body.model_dump(),
+            **keys,
+            category=body.category,
+            message=body.message,
             status="open",
             resolution="",
             created_at=request.app.state.clock(),
@@ -106,7 +105,9 @@ def install(app, dependencies, services):
     def report_view(r):
         return {
             "id": r.id,
-            "question_key": r.question_key,
+            "question_key": r.paper_question_key or r.question_key,
+            "final_test_id": r.final_test_id,
+            "practice_sheet_id": r.practice_sheet_id,
             "category": r.category,
             "message": r.message,
             "status": r.status,
@@ -127,18 +128,20 @@ def install(app, dependencies, services):
     def content_reports(user=Depends(maintainer), db=Depends(get_db)):
         return {
             "items": [
-                report_view(r)
+                {**report_view(r), "reported_question": paper_item(db, r)}
                 for r in db.scalars(select(ContentReport).order_by(ContentReport.created_at.desc()))
             ]
         }
 
     @app.post("/api/v1/admin/content-reports/{report_id}/resolve", tags=["内容纠错"])
     def resolve_report(report_id: str, body: ReportResolution, ctx=Depends(maintainer_session)):
-        row = ctx.db.get(ContentReport, report_id)
+        row = ctx.db.get(ContentReport, report_id, with_for_update=True)
         if not row:
             reject(404, "报告不存在")
         if row.status != "open":
             reject(409, "报告已处理")
+        if body.action == "retire" and row.paper_question_key:
+            reject(409, "个人卷不属于公共题库，请记录核查结论")
         if body.action == "retire":
             ctx.db.get(Question, row.question_key).status = "retired"
             old = ctx.db.get(SystemSetting, "retired:" + row.question_key)
@@ -153,3 +156,41 @@ def install(app, dependencies, services):
         return report_view(row)
 
     return annotation_job
+
+
+def reported_question(db, user_id, body):
+    if body.practice_sheet_id:
+        return reported_practice(db, user_id, body)
+    if body.final_test_id is not None:
+        row = db.get(FinalTest, body.final_test_id)
+        if not row or row.user_id != user_id or row.status != "submitted":
+            reject(404, "找不到本人的已提交试卷")
+        if not any(q["key"] == body.question_key for q in row.questions):
+            reject(404, "题目不属于这份试卷")
+        return {"final_test_id": row.id, "paper_question_key": body.question_key}
+    seen = select(Attempt.id).where(Attempt.user_id == user_id, Attempt.question_key == body.question_key)
+    if not db.scalar(seen.limit(1)):
+        reject(404, "只能报告自己已作答的题目版本")
+    return {"question_key": body.question_key}
+
+
+def paper_item(db, report):
+    if not report.paper_question_key:
+        return None
+    row = (
+        db.get(FinalTest, report.final_test_id)
+        if report.final_test_id
+        else db.get(PracticeSheet, report.practice_sheet_id)
+    )
+    return next((q for q in row.questions if q["key"] == report.paper_question_key), None)
+
+
+def reported_practice(db, user_id, body):
+    if body.final_test_id:
+        reject(422, "报告只能关联一份试卷")
+    sheet = db.get(PracticeSheet, body.practice_sheet_id)
+    if not sheet or sheet.user_id != user_id:
+        reject(404, "找不到本人的加练记录")
+    if not any(item["question_key"] == body.question_key for item in sheet.submissions):
+        reject(404, "只能报告自己已提交的加练题目")
+    return {"practice_sheet_id": sheet.id, "paper_question_key": body.question_key}

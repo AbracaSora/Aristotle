@@ -191,6 +191,7 @@ def recover_feedback(sessions, now=None):
 
 
 def main():
+    from .db import PracticeSheet
     from .runtime_logging import configure_logging
 
     configure_logging("final_tests")
@@ -207,11 +208,13 @@ def main():
         replay_deletions(sessions)
         while True:
             expire_generating(sessions)
+            expire_generating(sessions, model=PracticeSheet)
             recover_feedback(sessions)
             result = run_generation(sessions)
+            practice = run_generation(sessions, model=PracticeSheet)
             if args.once:
                 return
-            if not result:
+            if not result and not practice:
                 time.sleep(1)
     finally:
         engine.dispose()

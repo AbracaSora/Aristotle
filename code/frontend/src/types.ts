@@ -133,6 +133,9 @@ export interface Scope {
   description: string;
 }
 export interface Diagnostic {
+  kind: "initial" | "retest" | "legacy";
+  question_count: number;
+  missing: {knowledge_id: string; level: Level}[];
   id: string;
   scope_id: string;
   status: string;
@@ -148,6 +151,8 @@ export interface Diagnostic {
   }[];
 }
 export interface LearningContext {
+  initial_completed: boolean;
+  initial_preview?: {point_count: number; segment_count: number; question_count: number} | null;
   selected_scope: Scope | null;
   diagnostic: Diagnostic | null;
   current_task: Task | null;
@@ -186,6 +191,7 @@ export interface Task {
   id: string;
   lifecycle?: string;
   activity?: string;
+  assessment_kind?: Diagnostic["kind"] | null;
   scope_id?: string;
   round_id?: string;
   goal?: Goal;

@@ -90,7 +90,7 @@ const knowledgeOptions = computed(() =>
 function knowledgeName(id: string) {
   return graph.value?.nodes.find((node) => node.id === id)?.name || id;
 }
-async function start(knowledgeId?: string) {
+async function start() {
   if (submitting.value || busy.value || flowLoading.value) return;
   if (!context.value?.selected_scope) {
     page.value = homePage();
@@ -102,14 +102,14 @@ async function start(knowledgeId?: string) {
     context.value.diagnostic.status === "active"
   ) {
     page.value = "学习中心";
-    if (!context.value.diagnostic) await workflow.begin(knowledgeId);
+    if (!context.value.diagnostic) await workflow.begin();
     const segment = context.value.diagnostic?.segments.find(
       (s) => s.status !== "completed",
     );
     if (segment) await openTask(segment.task_id);
     return;
   }
-  await workflow.recommend(knowledgeId);
+  await workflow.recommend();
   detailTab.value = "task";
   page.value = "学习中心";
 }
@@ -134,12 +134,7 @@ async function refreshAll() {
   });
 }
 const mapKnowledgeTarget = ref("");
-async function openMapKnowledge(id: string) {
-  const currentScope = context.value?.selected_scope;
-  if (!currentScope?.knowledge_ids.includes(id)) {
-    const scope = scopes.value.find(s => s.published && s.knowledge_ids.includes(id));
-    if (scope && !(await workflow.choose(scope.id))) return;
-  }
+function openMapKnowledge(id: string) {
   mapKnowledgeTarget.value = id;
   detailTab.value = "knowledge";
   page.value = "学习中心";
@@ -290,11 +285,11 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             <template v-if="page === '学习地图' || page === '学习中心'">
               <CurriculumMap v-if="page === '学习地图'" :call="learning.call" @start="openMapKnowledge" :key="user.id" />
               <KnowledgeMapWorkspace v-else v-model:detail-tab="detailTab" :target-knowledge-id="mapKnowledgeTarget" :key="user.id" :details-only="page === '学习中心'" :scopes="scopes" :context="context"
-                :state="state" :loading="flowLoading || busy" :call="learning.call" @choose="chooseScope" @start="start"
+                :state="state" :loading="flowLoading || busy" :call="learning.call" @choose="chooseScope"
                 @details="page = '学习中心'" @materials="page = '我的资料'">
                 <template #task>
-                  <WorkflowWorkspace compact :scopes="scopes" :context="context" :timeline="timeline"
-                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
+                  <WorkflowWorkspace compact :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
+                    :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start"
                     @recommend="workflow.recommend()" @open="openTask"
                     @action="(action, id) => workflow.act(action, id)" @next="nextStep" @materials="page = '我的资料'" />
                 </template>

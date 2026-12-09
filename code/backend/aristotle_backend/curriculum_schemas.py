@@ -234,6 +234,7 @@ class TestError(BaseModel):
 
 
 class ProgressDetail(BaseModel):
+    correction_question_keys: list[str]
     latest_correct_count: int
     required_correct_count: int
     prerequisite_qualified: bool
@@ -282,11 +283,15 @@ class PresetTaskView(BaseModel):
     created_at: float  # Existing task time unit remains Unix seconds.
 
 
+class ClosureReason(Input):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
 class TestCreated(BaseModel):
     test_id: str
     knowledge_id: str
     version: int
-    status: Literal["generating", "ready", "generation_failed", "submitted"]
+    status: Literal["generating", "ready", "generation_failed", "submitted", "abandoned"]
     created_at: str
 
 

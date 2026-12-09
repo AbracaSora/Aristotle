@@ -157,6 +157,7 @@ class DiagnosticRound(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     scope_id: Mapped[str] = mapped_column(ForeignKey("learning_scopes.id"))
     status: Mapped[str] = mapped_column(String)
+    selection: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     blueprint: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[float] = mapped_column(Float)
 
@@ -203,9 +204,18 @@ class ServiceJob(Base):
 
 class ContentReport(Base):
     __tablename__ = "content_reports"
+    __table_args__ = (
+        CheckConstraint(
+            "(question_key IS NOT NULL AND final_test_id IS NULL AND practice_sheet_id IS NULL AND paper_question_key IS NULL) OR (question_key IS NULL AND paper_question_key IS NOT NULL AND ((final_test_id IS NOT NULL AND practice_sheet_id IS NULL) OR (final_test_id IS NULL AND practice_sheet_id IS NOT NULL)))",
+            name="report_source",
+        ),
+    )
     id: Mapped[str] = mapped_column(String, primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    question_key: Mapped[str] = mapped_column(ForeignKey("questions.key"))
+    question_key: Mapped[str | None] = mapped_column(ForeignKey("questions.key"))
+    final_test_id: Mapped[str | None] = mapped_column(ForeignKey("final_tests.id"))
+    practice_sheet_id: Mapped[str | None] = mapped_column(ForeignKey("practice_sheets.id"))
+    paper_question_key: Mapped[str | None] = mapped_column(String)
     category: Mapped[str] = mapped_column(String)
     message: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String)
@@ -310,7 +320,7 @@ class FinalTest(Base):
         UniqueConstraint("user_id", "request_id"),
         CheckConstraint("version > 0", name="positive_test_version"),
         CheckConstraint(
-            "status IN ('generating','ready','generation_failed','submitted')", name="test_status"
+            "status IN ('generating','ready','generation_failed','submitted','abandoned')", name="test_status"
         ),
     )
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -345,3 +355,26 @@ Index(
     postgresql_where=FinalTest.status.in_(("generating", "ready")),
     sqlite_where=FinalTest.status.in_(("generating", "ready")),
 )
+
+
+class PracticeSheet(Base):
+    __tablename__ = "practice_sheets"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id"),
+        CheckConstraint(
+            "status IN ('generating','ready','completed','abandoned','generation_failed')",
+            name="practice_status",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    knowledge_id: Mapped[str] = mapped_column(ForeignKey("curriculum_points.id"))
+    request_id: Mapped[str] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String)
+    rules: Mapped[dict] = mapped_column(JSON)
+    generation_context: Mapped[dict] = mapped_column(JSON)
+    questions: Mapped[list] = mapped_column(JSON)
+    submissions: Mapped[list] = mapped_column(JSON)
+    error: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[float] = mapped_column(Float)
+    started_at: Mapped[float | None] = mapped_column(Float)

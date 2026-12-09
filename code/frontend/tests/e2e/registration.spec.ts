@@ -17,8 +17,8 @@ test("新学生注册后进入诊断，退出后可用同一账号登录", async
   await register.click();
   await expect(page.getByRole("region", {name: "知识地图与学习路径"})).toBeVisible();
   await page.locator("#map-scope").click();
-  await page.getByText("栈：从理解到应用", {exact:true}).click();
-  await page.getByRole("button", {name:"确认范围"}).click();
+  await page.getByText("data-structures · 线性结构与栈", {exact:true}).click();
+  await page.getByRole("button", {name:"确认章节"}).click();
   await page.getByRole("button", {name:"当前安排",exact:true}).click();
   await page.getByRole("button", {name:"开始初始诊断"}).click();
   const quiz = page.getByRole("region", {name:"独立答题页面"});

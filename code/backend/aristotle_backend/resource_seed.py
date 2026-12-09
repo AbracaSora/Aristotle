@@ -14,10 +14,7 @@ from aristotle_core.policy import LEVELS, validate_graph
 from sqlalchemy import select
 
 from .config import PROJECT_ROOT, require_demo_mode
-from .db import Graph, LearnerProfile, LearningResource, LearningScope, Question
-
-LEGACY_SCOPE_IDS = {"foundations", "stack", "stack-analysis", "os-planned"}
-RESOURCE_SCOPE_PREFIX = "resource-"
+from .db import Graph, LearningResource, Question
 
 
 @dataclass
@@ -101,7 +98,6 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
         store_resource_graph(db, graph_version, bundle.graph)
         inserted_questions = store_resources(db, bundle)
         supplemental_count = sum(store_question(db, item) for item in bundle.supplemental)
-        scope_count = store_chapter_scopes(db, bundle)
         db.flush()
         publish_resource_catalog(db, graph_version, bundle)
         db.commit()
@@ -112,7 +108,7 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
         "inserted_questions": inserted_questions,
         "supplemental_questions": len(bundle.supplemental),
         "inserted_supplemental": supplemental_count,
-        "scopes": scope_count,
+        "scopes": sum(1 for _ in bundle.chapter_groups()),
         "graph_version": graph_version,
     }
 
@@ -172,32 +168,6 @@ def store_resources(db, bundle):
         inserted += sum(store_question(db, item) for item in items)
         store_guide(db, point, items)
     return inserted
-
-
-def store_chapter_scopes(db, bundle):
-    first_scope_id = None
-    scope_count = 0
-    for subject, chapter_number, chapter_points in bundle.chapter_groups():
-        scope_id = f"{RESOURCE_SCOPE_PREFIX}{subject['subject_code']}-{chapter_number}"
-        first_scope_id = first_scope_id or scope_id
-        scope = db.get(LearningScope, scope_id)
-        if not scope:
-            scope = LearningScope(id=scope_id)
-            db.add(scope)
-        scope.title = f"{subject['subject']} · {chapter_points[0]['chapter']}"
-        scope.knowledge_ids = [point["id"] for point in chapter_points]
-        scope.published = True
-        scope.description = "与四科学习地图一致的章节；题目与认知标签为待审核演示内容。"
-        scope_count += 1
-
-    for legacy_id in LEGACY_SCOPE_IDS:
-        legacy = db.get(LearningScope, legacy_id)
-        if legacy:
-            legacy.published = False
-    for profile in db.scalars(select(LearnerProfile)):
-        if profile.scope_id in LEGACY_SCOPE_IDS:
-            profile.scope_id = first_scope_id
-    return scope_count
 
 
 def publish_resource_catalog(db, graph_version, bundle):

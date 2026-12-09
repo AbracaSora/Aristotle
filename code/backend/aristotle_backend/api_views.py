@@ -10,10 +10,12 @@ from .curriculum import (
 from .db import (
     Attempt,
     Audit,
+    DiagnosticRound,
     Graph,
     Material,
     Question,
     SystemSetting,
+    TaskProgress,
     TaskQuestion,
 )
 from .flow_support import chunks_view
@@ -44,8 +46,18 @@ def audit_record(user, action, target, now):
 
 
 def history_rows(db, user_id):
+    provisional_tasks = (
+        select(TaskProgress.task_id)
+        .join(DiagnosticRound, DiagnosticRound.id == TaskProgress.round_id)
+        .where(
+            DiagnosticRound.user_id == user_id,
+            DiagnosticRound.status != "completed",
+            DiagnosticRound.selection["kind"].as_string() == "retest",
+        )
+    )
     rows = db.execute(
         select(Attempt, Question)
+        .where(Attempt.task_id.not_in(provisional_tasks))
         .join(Question, Attempt.question_key == Question.key)
         .where(Attempt.user_id == user_id, Question.status == "published")
     ).all()

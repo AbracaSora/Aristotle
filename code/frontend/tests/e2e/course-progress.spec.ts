@@ -12,6 +12,10 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   }
   const root=page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础",{exact:true})});
   const child=page.locator(".curriculum-node").filter({has:page.getByText("栈的概念",{exact:true})});
+  const scopeChanges: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "PATCH" && request.url().endsWith("/learning-scope")) scopeChanges.push(request.url());
+  });
   await map();
   await page.getByRole("button",{name:"返回章节"}).click();
   await page.getByRole("button",{name:"栈操作",exact:true}).click();
@@ -23,6 +27,9 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await child.getByRole("button",{name:/待达标先修.*线性结构基础/}).click();
   await expect(root.locator("strong")).toBeFocused();
   await root.getByRole("button",{name:"进入学习"}).click();
+  await expect(page.getByText("尚未选择范围", {exact:false}).first()).toBeVisible();
+  expect(scopeChanges).toHaveLength(0);
+
   const entry=page.getByRole("region",{name:"课程掌握进度"});
   await entry.getByRole("button",{name:"进入预设练习"}).click();
   const practice=entry.getByRole("region",{name:"课程预设练习"});

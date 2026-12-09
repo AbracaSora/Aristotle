@@ -226,6 +226,7 @@ class TaskView(BaseModel):
     activity: str = "practice"
     scope_id: str | None = None
     round_id: str | None = None
+    assessment_kind: Literal["initial", "retest", "legacy"] | None = None
     goal: dict | None = None
     plan: list[dict] = Field(default_factory=list)
     evidence_facts: list[str] = Field(default_factory=list)

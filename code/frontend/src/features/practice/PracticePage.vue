@@ -107,7 +107,7 @@ function next() {
           <h2>
             {{
               task.activity === "diagnostic"
-                ? "本段诊断已完成"
+                ? (task.assessment_kind === "retest" ? "本段复测已完成" : "本段诊断已完成")
                 : task.activity === "material_review"
                   ? "复习已记录"
                   : "本次学习已完成"
@@ -125,10 +125,10 @@ function next() {
           <div class="actions completion-actions">
             <NButton type="primary" :loading="loading" :disabled="loading" @click="emit('nextTask')">{{
               task.feedback.next_action === "diagnostic_next"
-                ? "继续下一段诊断"
+                ? (task.assessment_kind === "retest" ? "继续下一段复测" : "继续下一段诊断")
                 : task.feedback.next_action === "retest"
                   ? "开始复测"
-                  : "查看下一步安排"
+                  : task.feedback.next_action === "chapter_initial" ? "开始章节初诊" : "查看下一步安排"
             }}</NButton>
             <NButton @click="
               emit('update:show', false);

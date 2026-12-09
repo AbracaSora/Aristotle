@@ -8,9 +8,9 @@ test("PDF 经确认和授权后解释可追溯至原页，删除后停止检索"
   await page.getByRole("textbox",{name:"密码"}).fill("demo-password");
   await page.getByRole("button",{name:/进入学习空间/}).click();
   await page.locator("#map-scope").click();
-  await page.locator(".n-base-select-option").filter({hasText:"线性结构基础"}).click();
+  await page.locator(".n-base-select-option").filter({hasText:"data-structures · 线性结构与栈"}).click();
   const changed=page.waitForResponse(r=>r.url().endsWith("/learning-scope")&&r.request().method()==="PATCH");
-  await page.getByRole("button",{name:"确认范围"}).click();
+  await page.getByRole("button",{name:"确认章节"}).click();
   expect((await changed).ok()).toBeTruthy();
   const materials=page.getByRole("button",{name:"我的资料",exact:true}).first();
   await materials.click();

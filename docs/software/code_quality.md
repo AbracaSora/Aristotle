@@ -306,3 +306,15 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 题库审核用例向“栈操作与分析”发布题目，学生诊断固定覆盖“栈的概念”。整套浏览器用例共用隔离数据库时，审核记录不会改变此次诊断的题目集合。
 
 注册覆盖同名并发请求、密码登录、会话撤销、学生角色和独立历史。浏览器用例从登录页打开注册页，检查密码确认、提交第一题、重名反馈与重新登录后的记录。[接口用例](../../tests/integration/test_student_registration.py) · [浏览器用例](../../code/frontend/tests/e2e/registration.spec.ts)
+
+### 章节初诊与局部复测
+
+原逻辑按账号和范围取最近一轮诊断；知识点复测完成也能放行范围推荐。现在轮次保存用途、知识点及维度快照，学习上下文分别提供本章初诊完成情况和当前进行中的测试。章节发布、迁移和旧快照导入使用同一套章节投影。质量检查覆盖规则分支、接口、正式课程改版和历史数据兼容。[代码自审与回归入口](code_review.md#章节初诊与局部复测cr-diag-01)
+
+2026-12-08 完整护栏通过。后端变更的 135 行可执行代码全部命中，评审差异按 Python 源码口径为 398 行。默认后端回归通过 282 项，跳过 1 项 PostgreSQL 专属检查。独立 PostgreSQL 集成套件通过 243 项，另单独复验旧 SQLite 快照导入 PostgreSQL。前端 21 项单测及生产构建通过，隔离 Chromium 的 11 项浏览器用例全部通过。完整本地报告位于 `.local/guardrails-chapter-release/guardrails.json`。
+
+### 个人加练、订正和复测恢复
+
+完整后端护栏通过。当前工作区相对 d26cf8d 的 Python 变更共 1134 行，评审包分为 26 批，最大一批 220 行。结构检查发现 0 项违规，依赖检查发现 0 个环。默认后端套件通过 290 项，跳过 1 项。独立 PostgreSQL 套件通过 252 项。Chromium 原有界面回归通过 11 项。个人加练接口使用受控模型响应检查生成、判分及状态隔离。[评审补丁包](../../quality/backend-review.zip) · [加练回归](../../tests/integration/curriculum/test_private_practice.py)
+
+本地 PostgreSQL 迁移前已备份并核验归档目录。由 0004 升级到 0005 后，原有 29 张业务表的记录数与逐行内容摘要均一致，共保留 149 行。新增个人练习表初始为空。

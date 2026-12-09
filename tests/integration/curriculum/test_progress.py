@@ -146,6 +146,7 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
                 scope_id="contract",
                 user_id="student1",
                 blueprint=[],
+                selection={"kind": "initial", "knowledge_ids": scope_ids, "levels": ["understand"]},
                 status="completed",
                 created_at=1,
             )

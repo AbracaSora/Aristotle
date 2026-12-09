@@ -4,27 +4,16 @@ import os
 import time
 from uuid import uuid4
 
+from sqlalchemy import select
+
 from .config import require_demo_mode
-from .db import Annotation, Audit, LearningResource, LearningScope, Question, Review, User
+from .db import Annotation, Audit, CurriculumSubject, LearningResource, LearningScope, Question, Review, User
 from .security import hash_password
 
 SCOPES = [
-    ("foundations", "线性结构基础", ["linear"], True, "小范围体验：诊断、资料、任务与反馈"),
-    (
-        "stack",
-        "栈：从理解到应用",
-        ["linear", "stack"],
-        True,
-        "包含必要先修，分别检验理解与应用；支持回退与复测",
-    ),
-    (
-        "stack-analysis",
-        "栈操作与分析",
-        ["linear", "stack", "stack_ops"],
-        True,
-        "扩展到操作与分析题，题库仍为演示样例",
-    ),
-    ("os-planned", "操作系统（尚未开放）", [], False, "知识图与审核题库尚未准备，不会伪造诊断"),
+    ("stack", "数据结构 · 线性结构与栈（演示章）", ["linear", "stack"], True, "覆盖线性结构和栈的概念。"),
+    ("demo-stack-operations", "数据结构 · 栈操作（演示章）", ["stack_ops"], True, "覆盖栈操作与分析。"),
+    ("os-planned", "操作系统（尚未开放）", [], False, "知识图与审核题库尚未准备。"),
 ]
 
 
@@ -185,7 +174,8 @@ def seed_stack_examples(db):
 
 
 def seed_scopes_and_lessons(db):
-    for key, title, ids, published, description in SCOPES:
+    scopes = [] if db.scalar(select(CurriculumSubject.id).limit(1)) else SCOPES
+    for key, title, ids, published, description in scopes:
         if not db.get(LearningScope, key):
             db.add(
                 LearningScope(

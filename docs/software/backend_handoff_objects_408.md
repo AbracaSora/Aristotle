@@ -574,3 +574,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 ### 9.3 完成事件
 
 `events` 为数组。每项：`event_id`（稳定字符串）、`type`（ai_test_submitted / knowledge_mastered）、`knowledge_id`、`occurred_at`（UTC ISO 8601）。整卷提交产生 ai_test_submitted；支撑当前集合掌握时额外产生 knowledge_mastered。无事件为空数组；幂等重试返回同一批 event_id，前端必须去重。预设题提交后仍按 8.9 刷新统一进度，不从动画推断解锁。
+
+### 个人加练和未交卷的处理
+
+知识点解锁后，学生随时可以发起个人 AI 加练。加练独立存卷、逐题反馈。最终小测按原有整卷规则评分，生成中或待交的卷也支持主动放弃。接口、状态转换和前端接入位置见[后端对接说明](backend_api.md#自主-ai-加练订正与测试恢复2026-12-08)。

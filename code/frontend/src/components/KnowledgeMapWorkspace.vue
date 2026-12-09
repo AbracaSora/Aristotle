@@ -17,7 +17,7 @@ const props = defineProps<{
   scopes: Scope[]; context: LearningContext | null; state: LearningState | null;
   loading: boolean; call: <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 }>();
-const emit = defineEmits<{ choose: [id: string]; start: [id: string]; materials: []; details: [] }>();
+const emit = defineEmits<{ choose: [id: string]; materials: []; details: [] }>();
 const data = ref<MapData | null>(null), selected = ref(""), search = ref("");
 const mapError = ref(""), picked = ref<string | null>(null), focusPath = ref(true);
 const detailTab = defineModel<"knowledge" | "task">("detailTab", { required: true });
@@ -120,7 +120,7 @@ onBeforeUnmount(() => { generation++;window.removeEventListener("message", handl
   <section class="learning-map" aria-label="知识地图与学习路径">
     <header class="map-heading">
       <div><h1>看见联系，找到下一步。</h1><p>沿着知识的联系学习，用每一次作答检验理解。</p></div>
-      <div class="map-scope"><label for="map-scope">学习范围</label><NSelect id="map-scope" aria-label="学习范围" :value="picked || context?.selected_scope?.id" :options="scopes.map(s => ({label:s.title, value:s.id, disabled:!s.published}))" @update:value="picked = $event"/><NButton :disabled="loading || !picked || picked === context?.selected_scope?.id" @click="picked && emit('choose', picked)">确认范围</NButton></div>
+      <div class="map-scope"><label for="map-scope">初诊章节</label><NSelect id="map-scope" aria-label="初诊章节" :value="picked || context?.selected_scope?.id" :options="scopes.map(s => ({label:s.title, value:s.id, disabled:!s.published}))" @update:value="picked = $event"/><NButton :disabled="loading || !picked || picked === context?.selected_scope?.id" @click="picked && emit('choose', picked)">确认章节</NButton></div>
     </header>
     <NAlert v-if="mapError" type="warning" role="alert">{{ mapError }} <NButton text @click="load">重新加载地图</NButton></NAlert>
     <div :class="['map-layout', 'separate-map-view', { 'details-only': detailsOnly }]">
@@ -160,7 +160,6 @@ onBeforeUnmount(() => { generation++;window.removeEventListener("message", handl
           <div class="inspector-intro"><span class="eyebrow">KNOWLEDGE / {{String(graph.nodes.findIndex(n => n.id===selected)+1).padStart(2,'0')}}</span><h2>{{current.name}}</h2><span :class="['evidence-badge',evidence?.status || 'insufficient']">诊断证据 · {{stateLabel(selected)}}</span><p>{{evidence?.evidence_count || 0}} 道不同题目的有效证据<span v-if="evidence?.correct_rate !== null && evidence?.correct_rate !== undefined"> · {{Math.round(evidence.correct_rate*100)}}% 答对</span></p></div>
           <div class="inspector-section"><h3>从认知活动看证据</h3><p class="inspector-note">标签描述任务要求；各维度分别收集证据。</p><div v-for="c in evidence?.cognitive || []" :key="c.level" class="cognitive-evidence"><div><strong>{{levelLabels[c.level]}}</strong><span>{{c.count}} 题 · {{c.evidence_status === 'insufficient' ? '证据不足' : Math.round((c.correct_rate || 0)*100)+'% 答对'}}</span></div><div class="evidence-track"><i :class="{uncertain:c.evidence_status==='insufficient'}" :style="{width: c.count ? `${Math.max(5,(c.correct_rate || 0)*100)}%` : '0%'}"/></div></div></div>
           <div class="inspector-section relationships"><h3>知识之间的联系</h3><p v-if="!current.prerequisites.length" class="inspector-note">这是当前图中的基础知识点。</p><button v-for="id in current.prerequisites" :key="id" @click="select(id)"><span>先修</span>{{label(id)}}<ArrowRight :size="14"/></button><button v-for="n in data?.nodes.filter(n => n.prerequisites.includes(selected)) || []" :key="n.id" @click="select(n.id)"><span>后续</span>{{n.name}}<ArrowRight :size="14"/></button><p v-if="evidence?.unmet_prerequisites.length" class="prerequisite-note">诊断建议优先补测：{{evidence.unmet_prerequisites.map(label).join('、')}}。课程解锁按预设题的最近作答单独计算。</p></div>
-          <div class="inspector-cta"><NButton type="primary" block :disabled="loading || !context?.selected_scope || !scopeNodes.has(selected)" @click="emit('start',selected); detailTab='task'">{{!context?.diagnostic ? '从诊断了解起点' : context.diagnostic.status === 'active' ? '继续当前诊断' : '安排此知识点的学习'}}<template #icon><ArrowRight :size="15"/></template></NButton><p v-if="!context?.selected_scope">先在上方选择学习范围。</p><p v-else-if="!scopeNodes.has(selected)">该知识点不在当前范围中，请先切换范围。</p></div>
           <KnowledgeAiTestEntry v-if="courseProgress[selected]" :key="selected" :knowledge-id="selected" :progress="courseProgress[selected]" @materials="emit('materials')" :call="call" @changed="load"/>
           <SourceExplorer :key="selected" :knowledge-id="selected" :knowledge-name="current.name" :revision="sourceRevision" :call="call" @materials="emit('materials')"/>
         </template>
