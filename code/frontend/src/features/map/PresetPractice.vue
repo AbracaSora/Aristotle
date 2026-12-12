@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { createRequestId } from "../../requestId";
-import { levelLabels, levelDescriptions } from "../../types";
 import QuestionAssistant from "../../components/QuestionAssistant.vue";
 import SourceExplorer from "../../components/SourceExplorer.vue";
 import { computed, onMounted, ref } from "vue";
@@ -23,6 +22,8 @@ const feedback = ref<CourseFeedback & {attempt_id:string}>();
 const answeredQuestion = computed(() => task.value?.questions.find(q => q.key === feedback.value?.question_key));
 const showSources=ref(false);
 const assistantQuestion = computed(() => question.value ?? answeredQuestion.value);
+
+const assistantFeedback = computed(() => assistantQuestion.value?.key === feedback.value?.question_key ? feedback.value : undefined);
 
 async function run(action: () => Promise<void>) {
   if (busy.value) return;
@@ -69,12 +70,11 @@ onMounted(() => open(false));
     <p v-if="!task && busy" role="status">正在读取题目…</p>
     <NButton v-else-if="!task" @click="open(false)">重新加载题目</NButton>
     <template v-else>
-      <QuestionAssistant v-if="assistantActive && assistantQuestion" :key="assistantQuestion.key + (feedback ? '-answered' : '')"
+      <QuestionAssistant v-if="assistantActive && assistantQuestion" :key="assistantQuestion.key + (assistantFeedback ? '-answered' : '')"
         :knowledge-id="knowledgeId" :stem="assistantQuestion.stem" :options="assistantQuestion.options.map(o=>o.text)"
-        :explanation="feedback?.explanation" :attempt-id="feedback?.attempt_id" :previous-stem="question && feedback ? answeredQuestion?.stem : undefined" :call="call" />
+        :correct="assistantFeedback?.correct" :explanation="assistantFeedback?.explanation" :attempt-id="assistantFeedback?.attempt_id" :call="call" />
       <p>本轮已答 {{task.attempts.length}} / {{task.questions.length}} 题</p>
       <p v-if="feedback" role="status">{{feedback.correct ? '答对了' : '答错了'}} · 正确选项 {{feedback.answer.option_id}}。{{feedback.explanation}}
-        <span v-if="answeredQuestion?.bloom_level">本题考查{{levelLabels[answeredQuestion.bloom_level]}}：{{levelDescriptions[answeredQuestion.bloom_level]}}。</span>
       </p>
       <NButton v-if="feedback" text @click="showSources=!showSources">查看本题资料与解释</NButton>
       <SourceExplorer v-if="feedback && showSources" :key="feedback.attempt_id" :knowledge-id="knowledgeId"
@@ -82,7 +82,6 @@ onMounted(() => open(false));
         :attempt-id="feedback.attempt_id" :call="call" @materials="$emit('materials')"/>
       <form v-if="question" @submit.prevent="submit">
         <fieldset :disabled="busy || !!pendingId"><legend>{{question.stem}}</legend>
-          <p v-if="question.bloom_level">认知目标 · {{levelLabels[question.bloom_level]}}：{{levelDescriptions[question.bloom_level]}}。</p>
           <label v-for="o in question.options" :key="o.id"><input v-model="selected" type="radio" name="preset-option" :value="o.id"/> {{o.text}}</label>
         </fieldset>
         <NButton attr-type="submit" :disabled="!selected" :loading="busy">{{pendingId ? '重试提交' : '提交本题'}}</NButton>

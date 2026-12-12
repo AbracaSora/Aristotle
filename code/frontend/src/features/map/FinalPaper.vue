@@ -96,7 +96,7 @@ onBeforeUnmount(()=>{alive=false;clearTimeout(timer);});
   <h4>最终小测</h4>
   <QuestionAssistant v-if="assistantActive && assistantQuestion" :key="assistantQuestion.key + paper?.status"
     :stem="assistantQuestion.stem" :knowledge-id="knowledgeId" :options="assistantQuestion.options.map(o=>o.text)"
-    :call="call" :explanation="paper?.result?.feedback.find(f=>f.question_key===assistantQuestion?.key)?.explanation" />
+    :call="call" :correct="paper?.result?.feedback.find(f=>f.question_key===assistantQuestion?.key)?.correct" :explanation="paper?.result?.feedback.find(f=>f.question_key===assistantQuestion?.key)?.explanation" />
   <NAlert v-if="error" type="warning">{{error}} <NButton text :disabled="busy" @click="run(load)">刷新试卷</NButton></NAlert>
   <p v-if="paper?.status==='generating'" role="status">正在生成小测…</p>
   <p v-if="paper?.error">{{paper.error.message}}</p>
@@ -108,7 +108,7 @@ onBeforeUnmount(()=>{alive=false;clearTimeout(timer);});
     <NButton attr-type="submit" :loading="busy" :disabled="paper.questions.some(q=>!choices[q.key])">{{submission?'重试提交':'提交整卷'}}</NButton>
   </form>
   <template v-if="paper?.result"><NButton @click="emit('back')">返回学习地图</NButton><p role="status">{{paper.result.passed?'小测通过':'小测未通过'}} · {{Math.round(paper.result.score*100)}}%</p>
-    <p>{{paper.result.learning_feedback.source==="ai"?"模型反馈":"规则反馈"}} · {{paper.result.learning_feedback.summary}}</p>
+    <p>{{paper.result.learning_feedback.summary}}</p>
     <ul v-if="events.length" aria-label="本次学习记录"><li v-for="event in events" :key="event.event_id">
       {{event.type==="knowledge_mastered"?"已记录知识点掌握":"已保存整卷作答"}} ·
       <time :datetime="event.occurred_at">{{new Date(event.occurred_at).toLocaleString("zh-CN")}}</time>

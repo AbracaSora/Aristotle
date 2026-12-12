@@ -160,6 +160,7 @@ export interface LearningContext {
   stage: string;
 }
 export interface Job {
+  created_at?: number;
   knowledge_id?: string | null;
   attempt_id?: string | null;
   can_run?: boolean;

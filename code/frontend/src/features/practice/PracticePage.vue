@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceLocation } from "../../sourceLocation";
 import { computed, ref, watch } from "vue";
 import { NButton, NAlert, NRadio, NRadioGroup } from "naive-ui";
 import { Check } from "lucide-vue-next";
@@ -8,6 +9,7 @@ import SourceExplorer from "../../components/SourceExplorer.vue";
 const props = defineProps<{
   show: boolean;
   review?: boolean;
+  pointPractice?: boolean;
   task: Task | null;
   submitting: boolean;
   loading: boolean;
@@ -47,12 +49,19 @@ function submitAnswer() {
 }
 const uncertain = computed(
   () =>
-    props.pending?.taskId === props.task?.id &&
+    (props.pointPractice || props.pending?.taskId === props.task?.id) &&
     props.pending?.questionKey === question.value?.key,
 );
 const score = computed(
   () => props.task?.attempts.filter((a) => a.correct).length || 0,
 );
+const firstMissing = computed(() => props.task?.questions.findIndex(q => props.review
+  ? !reviewAnswers.value[q.key]
+  : !props.task?.attempts.some(a => a.question_key === q.key)) ?? -1);
+function currentSelection() {
+  if (uncertain.value) return props.pending?.selected ?? null;
+  return feedback.value?.selected || (!props.review && drafts.get(question.value?.key || "")) || null;
+}
 function initialize() {
   if (props.review) {
     try { reviewAnswers.value = JSON.parse(localStorage.getItem(reviewKey()) || "{}") || {}; }
@@ -62,15 +71,12 @@ function initialize() {
       localStorage.removeItem(reviewKey());
     }
   }
-  const first =
-    props.task?.questions.findIndex(
-      (q) => props.review ? !reviewAnswers.value[q.key] : !props.task?.attempts.some((a) => a.question_key === q.key),
-    ) ?? -1;
-  finished.value = first < 0 && !!props.task?.questions.length;
-  index.value = first < 0 ? 0 : first;
-  selected.value =
-    feedback.value?.selected || (!props.review && drafts.get(question.value?.key || "")) ||
-    (uncertain.value ? props.pending?.selected || null : null);
+  const pendingIndex = !props.review && props.pending
+    ? props.task?.questions.findIndex(q => q.key === props.pending?.questionKey) ?? -1 : -1;
+  const first = pendingIndex >= 0 ? pendingIndex : firstMissing.value;
+  finished.value = false;
+  index.value = first >= 0 ? first : Math.max(0, (props.task?.questions.length ?? 1) - 1);
+  selected.value = currentSelection();
 }
 watch(
   () => props.show,
@@ -89,26 +95,33 @@ watch(
   (_, previous) => {
     if (previous && selected.value) drafts.set(previous, selected.value);
     explanationOpen.value = false;
-    selected.value =
-      feedback.value?.selected || (!props.review && drafts.get(question.value?.key || "")) ||
-      (uncertain.value ? props.pending?.selected || null : null);
+    selected.value = currentSelection();
   },
 );
 function next() {
-  if (index.value >= (props.task?.questions.length || 0) - 1)
+  if (firstMissing.value >= 0) {
+    index.value = index.value + 1 < (props.task?.questions.length ?? 0) ? index.value + 1 : firstMissing.value;
+  } else if (props.review) {
     finished.value = true;
-  else index.value++;
+  } else {
+    emit("complete");
+  }
 }
 </script>
 
 <template>
   <section v-if="show" class="practice-page" aria-label="独立答题页面">
-    <header class="section-heading"><div class="practice-heading"><h1>{{ task?.goal?.title || '答题练习' }}</h1></div><NButton size="small" quaternary :disabled="submitting" @click="emit('update:show', false)">返回学习空间</NButton></header>
+    <header class="section-heading"><div class="practice-heading"><h1>{{ task?.goal?.title || '答题练习' }}</h1></div><NButton size="small" quaternary :disabled="submitting || loading" @click="emit('update:show', false)">返回学习空间</NButton></header>
     <template v-if="task">
       <NAlert v-if="error" type="warning" class="notice" role="alert">{{
         error
       }}</NAlert>
-      <template v-if="!review && task.lifecycle === 'completed' && task.feedback">
+      <div v-if="pointPractice && !review && task.lifecycle === 'completed'" class="completion">
+        <h2>知识点练习已完成</h2>
+        <p>答对 {{ score }} / {{ task.questions.length }} 题。</p>
+        <NButton type="primary" @click="emit('backMap')">返回学习地图</NButton>
+      </div>
+      <template v-else-if="!review && task.lifecycle === 'completed' && task.feedback">
         <div class="completion">
           <Check :size="38" />
           <h2>
@@ -127,7 +140,7 @@ function next() {
           </p>
           <p v-if="task.feedback.state">
             {{ task.feedback.state.name }} ·
-            {{ task.feedback.state.evidence_count }} 道不同题目证据
+            {{ task.feedback.state.evidence_count }} 道题参与评估
           </p>
           <div class="actions completion-actions">
             <NButton @click="emit('backMap')">返回学习地图</NButton>
@@ -149,12 +162,9 @@ function next() {
           <template v-else>
             <h3>{{ r.title }}</h3>
             <p class="material-text">{{ r.text }}</p>
-            <p class="muted">
-              {{ r.location }} · {{ r.implementation }}
-            </p>
+            <p v-if="sourceLocation(r.location)" class="muted">{{ sourceLocation(r.location) }}</p>
           </template>
         </article>
-        <p class="muted">阅读不会增加掌握分数；完成后需要通过作答检验。</p>
         <NButton v-if="task.status === 'material_review'" type="primary" :loading="loading" @click="emit('complete')">
           已完成复习，查看反馈
         </NButton>
@@ -164,23 +174,12 @@ function next() {
         <p>答对 {{ task.attempts.filter(a => reviewAnswers[a.question_key] === a.answer).length }} / {{ task.questions.length }} 题。</p>
         <NButton type="primary" @click="emit('backMap')">返回学习地图</NButton>
       </div>
-      <template v-else-if="finished">
-        <div class="completion">
-          <Check :size="38" />
-          <h2>作答已保存</h2>
-          <p>
-            答对 {{ score }} /
-            {{ task.questions.length }} 题。完成本段后查看证据反馈与下一步安排。
-          </p>
-          <NButton type="primary" :loading="loading" @click="emit('complete')">完成本段并查看反馈</NButton>
-        </div>
-      </template>
       <template v-else-if="question">
         <QuestionAssistant v-if="call" :key="question.key + (feedback ? '-answered' : '')" :stem="question.prompt"
           :knowledge-id="question.knowledge_id" :options="question.options" :call="call"
-          :explanation="feedback?.explanation" :attempt-id="feedback?.id" />
+          :correct="feedback?.correct" :explanation="feedback?.explanation" :attempt-id="feedback?.id" />
         <p class="quiz-top" aria-label="答题进度">{{ index + 1 }} / {{ task.questions.length }}</p>
-        <div v-if="task.questions.length > 1" class="actions"><NButton v-for="(item, i) in task.questions" :key="item.key" :type="i === index ? 'primary' : 'default'" :disabled="submitting" @click="index = i">{{ i + 1 }}</NButton></div><h2 class="question">{{ question.prompt }}</h2>
+        <div v-if="task.questions.length > 1" class="actions"><NButton v-for="(item, i) in task.questions" :key="item.key" :type="i === index ? 'primary' : 'default'" :disabled="submitting || loading || !!pending" @click="index = i">{{ i + 1 }}</NButton></div><h2 class="question">{{ question.prompt }}</h2>
         <NAlert v-if="question.status !== 'published' && !feedback" type="warning" class="notice">
           此版本已停用，请重建诊断或更换任务，原作答保留。<NButton text @click="emit('rebuild')">重建 / 更换任务</NButton>
         </NAlert>
@@ -197,11 +196,11 @@ function next() {
           提交未确认，请点击「重试保存」。
         </p>
         <div class="dialog-actions">
-          <NButton v-if="!feedback" type="primary" :disabled="!selected || question.status !== 'published'"
+          <NButton v-if="!feedback" type="primary" :disabled="loading || !selected || question.status !== 'published'"
             :loading="submitting" @click="submitAnswer">{{ uncertain ? "重试保存" :
               "提交答案" }}</NButton>
-          <NButton v-else type="primary" @click="next">{{
-            index === task.questions.length - 1 ? "查看反馈" : "下一题"
+          <NButton v-else type="primary" :disabled="loading || submitting" :loading="loading" @click="next">{{
+            firstMissing < 0 ? "完成并查看结果" : "下一题"
           }}</NButton>
         </div>
         <details v-if="feedback && call" :open="explanationOpen" class="history-details"

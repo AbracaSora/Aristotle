@@ -74,7 +74,7 @@ watch(
           placeholder="选择知识点"
       /></label>
       <p class="muted">
-        讲义将保存在学习服务中。当前采用手动关联，保存后仍需确认；内容不会发送给外部模型。
+        保存后，请确认讲义关联的知识点。
       </p>
       <NButton
         attr-type="submit"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceLocation } from "../sourceLocation";
 import { ref, onMounted, watch, onBeforeUnmount } from "vue";
 import { NButton, NInput, NSelect, NAlert, NTag } from "naive-ui";
 import type { Job, KnowledgeNode, Material, SourceChunk } from "../types";
@@ -8,6 +9,7 @@ const props = defineProps<{
   materials: Material[];
   disabled: boolean;
 }>();
+const importStatus: Record<string, string> = { queued: "等待导入", running: "正在导入", succeeded: "已导入", failed: "导入失败" };
 const emit = defineEmits<{ refresh: [] }>();
 const title = ref("我的学习讲义"),
   text = ref(""),
@@ -89,11 +91,8 @@ async function chunk(
 </script>
 <template>
   <section class="panel import-panel">
-    <span class="eyebrow">FROM MATERIAL TO LEARNING</span>
-    <h2>导入 → 预览 → 确认知识关联</h2>
-    <NAlert type="info" class="notice"
-      >文字保留段落，文本型 PDF 保留页码（最多 20 MB、100 页）。请核对并确认知识点关联后再使用；扫描件和加密文件无法抽取正文。</NAlert
-    >
+    <h2>导入讲义</h2>
+    <p v-if="source === 'pdf'">请选择含可复制文字的未加密 PDF，最多 100 页、20 MB。</p>
     <NAlert v-if="error" type="warning" class="notice" role="alert">{{ error }}</NAlert>
     <div class="scope-bar">
       <NSelect
@@ -126,30 +125,23 @@ async function chunk(
           disabled || !title.trim() || (source === 'text' ? !text.trim() : !file)
         "
         @click="create"
-        >建立导入任务</NButton
+        >导入讲义</NButton
       >
     </div>
     <div v-if="job" class="flow-focus">
-      <NTag>{{ job.status }}</NTag>
-      <p>
-        {{
-          job.result.notice ||
-          job.result.error ||
-          "任务已入队，正在等待后台处理。"
-        }}
-      </p>
-      <p class="muted">{{ job.notice }}</p>
+      <NTag>{{ importStatus[job.status] || "待查看" }}</NTag>
+      <p v-if="job.result.error" role="alert">{{ job.result.error }}</p>
       <NButton v-if="['queued','running'].includes(job.status)" :loading="busy" @click="stopPolling(); poll(job.id,ticket)">刷新导入状态</NButton      ><NButton
         v-if="job.status === 'failed' && job.result.retryable"
         :loading="busy"
         @click="retry"
-        >重试（新任务）</NButton
+        >重新导入</NButton
       >
     </div>
     <details v-if="jobs.length" class="history-details">
       <summary>导入记录 · 最近 {{ jobs.length }} 项（刷新后可继续）</summary>
       <p v-for="j in jobs" :key="j.id">
-        {{ j.status }} · {{ j.id }}
+        {{ importStatus[j.status] || "待查看" }} <time v-if="j.created_at">{{ new Date(j.created_at * 1000).toLocaleString("zh-CN") }}</time>
         <NButton text size="small" @click="job = j">查看 / 继续</NButton>
       </p>
     </details>
@@ -160,7 +152,7 @@ async function chunk(
     class="panel chunk-panel"
   >
     <h3>{{ m.title }} · 片段确认</h3>
-    <article v-for="c in m.chunks" :key="c.id" class="source-chunk">
+    <article v-for="(c, index) in m.chunks" :key="c.id" class="source-chunk">
       <NTag :type="c.status === 'confirmed' ? 'success' : 'warning'">{{
         c.status === "confirmed"
           ? "已确认"
@@ -168,10 +160,10 @@ async function chunk(
             ? "已排除"
             : "待确认"
       }}</NTag
-      ><span class="muted"> {{ c.location }} · {{ c.implementation }}</span>
+      ><span v-if="sourceLocation(c.location)" class="muted"> {{ sourceLocation(c.location) }}</span>
       <p class="material-text">{{ c.text }}</p>
       <NSelect
-        :aria-label="'关联知识点 ' + c.location"
+        :aria-label="`片段 ${index + 1} 关联知识点`"
         :value="c.knowledge_id"
         :options="nodes.map((n) => ({ label: n.name, value: n.id }))"
         :disabled="busy"

@@ -54,6 +54,19 @@ export function useLearning() {
   const capture = () => ({ epoch, api, user: user.value });
   const current = (context: ReturnType<typeof capture>) =>
     context.epoch === epoch;
+  function pendingKey(id: string) { return `aristotle-pending:${user.value?.id}:${id}`; }
+  function pendingFor(id: string): PendingSubmission | null {
+    if (pendingSubmission.value?.taskId === id) return pendingSubmission.value;
+    try {
+      const saved = JSON.parse(readStorage(pendingKey(id)) || "null");
+      return saved?.taskId === id && typeof saved.questionKey === "string" &&
+        typeof saved.selected === "string" && typeof saved.submissionId === "string" ? saved : null;
+    } catch { return null; }
+  }
+  function setPending(id: string, value: PendingSubmission | null) {
+    pendingSubmission.value = value;
+    writeStorage(pendingKey(id), value ? JSON.stringify(value) : null);
+  }
   function clearData() {
     graph.value = null;
     state.value = null;
@@ -108,7 +121,7 @@ export function useLearning() {
           const restored = await context.api.request<Task>(
             `/tasks/${encodeURIComponent(id)}`,
           );
-          if (current(context)) task.value = restored;
+          if (current(context)) selectTask(restored);
         } catch (reason) {
           if (reason instanceof ApiError && reason.status === 404)
             writeStorage(taskKey(context.user.id), null);
@@ -199,9 +212,7 @@ export function useLearning() {
         ...(knowledgeId ? { knowledge_id: knowledgeId } : {}),
       });
       if (!current(context) || !context.user) return null;
-      task.value = next;
-      pendingSubmission.value = null;
-      writeStorage(taskKey(context.user.id), next.id);
+      selectTask(next);
       return next;
     } catch (reason) {
       report(reason, context);
@@ -229,7 +240,7 @@ export function useLearning() {
       selected,
       submissionId: createRequestId(),
     };
-    pendingSubmission.value = submission;
+    setPending(active.id, submission);
     submitting.value = true;
     error.value = "";
     const context = capture();
@@ -244,7 +255,7 @@ export function useLearning() {
         },
       );
       if (!current(context)) return;
-      pendingSubmission.value = null;
+      setPending(active.id, null);
       if (task.value?.id === active.id)
         task.value = {
           ...task.value,
@@ -267,15 +278,17 @@ export function useLearning() {
         reason instanceof ApiError &&
         reason.status >= 400 &&
         reason.status < 500 &&
+        reason.status !== 408 &&
+        reason.status !== 429 &&
         current(context)
       ) {
-        pendingSubmission.value = null;
+        setPending(active.id, null);
         if (reason.status === 409) {
           try {
             const restored = await context.api.request<Task>(
               `/tasks/${active.id}`,
             );
-            if (current(context)) task.value = restored;
+            if (current(context)) selectTask(restored);
           } catch {
             /* Preserve the original conflict message. */
           }
@@ -407,7 +420,12 @@ export function useLearning() {
   }
   function selectTask(next: Task | null) {
     task.value = next;
-    pendingSubmission.value = null;
+    const pending = next && pendingFor(next.id);
+    if (next && pending && next.attempts.some(a => a.question_key === pending.questionKey)) {
+      setPending(next.id, null);
+    } else {
+      pendingSubmission.value = pending;
+    }
     if (user.value) writeStorage(taskKey(user.value.id), next?.id || null);
   }
   const hasPendingTask = computed(
@@ -419,6 +437,7 @@ export function useLearning() {
   return {
     call,
     selectTask,
+    pendingFor,
     user,
     graph,
     state,

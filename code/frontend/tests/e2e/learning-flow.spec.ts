@@ -24,9 +24,9 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   // submit, feedback, and next-question transitions.
   await practice.getByRole("button", {name:"打开本题助手"}).click();
   const assistant = page.getByRole("dialog", {name:"本题助手"});
-  await expect(assistant.getByRole("button", {name:"给我提示"})).toBeVisible();
+  await expect(assistant.getByRole("button", {name:"帮我讲个题（提示）"})).toBeVisible();
   await expect(assistant.getByRole("button", {name:"解释本题"})).toHaveCount(0);
-  await expect(assistant.getByRole("button", {name:"AI 生成类似题"})).toBeEnabled();
+  await expect(assistant.getByRole("button", {name:"生成一道题目"})).toBeEnabled();
   const firstStem = await practice.locator(".question").innerText();
   await page.route("**/api/v1/retrieval/sources?*", route => route.fulfill({json:{items:[
     {id:"public-guide",source_type:"public",external_processing_allowed:true},
@@ -38,10 +38,14 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
     const answer = request.query.includes("新的选择题") ? "类似题：给定另一组元素，分析其关系。" : "先判断元素之间有几个直接前驱。";
     return route.fulfill({json:{id:"assistant-test",status:"succeeded",result:{answer,sources:[]}}});
   });
-  await assistant.getByRole("button", {name:"给我提示"}).click();
-  await expect(assistant.locator(".reply")).toContainText("先判断元素");
-  await assistant.getByRole("button", {name:"AI 生成类似题"}).click();
-  await expect(assistant.locator(".reply")).toContainText("类似题：");
+  await assistant.getByRole("button", {name:"帮我讲个题（提示）"}).click();
+  await expect(assistant.locator(".reply").last()).toContainText("先判断元素");
+  await assistant.getByRole("button", {name:"生成一道题目"}).click();
+  await expect(assistant.locator(".reply").last()).toContainText("类似题：");
+  await assistant.getByRole("textbox", {name:"自由提问"}).fill("能提示第一步吗？");
+  await assistant.getByRole("button", {name:"发送"}).click();
+  await expect(assistant.locator(".reply").last()).toContainText("能提示第一步吗？");
+  await expect(assistant.locator(".reply").last()).toContainText("先判断元素");
   await page.keyboard.press("Escape");
   for (let question = 0; question < 3; question += 1) {
     await page.locator(".answers .n-radio").first().click();
@@ -51,7 +55,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
       await practice.getByRole("button", {name:"打开本题助手"}).click();
       await assistant.getByRole("button", {name:"解释本题"}).click();
       await expect(assistant.locator(".reply p").last()).not.toBeEmpty();
-      await expect(assistant.getByRole("button", {name:"给我提示"})).toHaveCount(0);
+      await expect(assistant.getByRole("button", {name:"帮我讲个题（提示）"})).toHaveCount(0);
       await assistant.getByRole("button", {name:"关闭本题助手"}).click();
     }
     if (question < 2) {
@@ -59,8 +63,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
     }
   }
 
-  await page.getByRole("button", { name: "查看反馈", exact: true }).click();
-  await page.getByRole("button", { name: "完成本段并查看反馈" }).click();
+  await page.getByRole("button", { name: "完成并查看结果", exact: true }).click();
   await expect(page.getByText("本段诊断已完成", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "继续下一段诊断" }).click();
   await expect(practice.getByRole("heading", {name:"栈的概念",exact:true})).toBeVisible();
@@ -113,12 +116,37 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
   await point.getByRole("button", { name: "进入学习" }).click();
   const quiz = page.getByRole("region", { name: "独立答题页面" });
   await expect(quiz.getByRole("heading", { name: "线性结构基础", exact: true })).toBeVisible();
-  for (let i = 0; i < 3; i++) {
-    await quiz.locator(".answers .n-radio").first().click();
-    await quiz.getByRole("button", { name: "提交答案" }).click();
-    await quiz.getByRole("button", { name: i < 2 ? "下一题" : "查看反馈" }).click();
+  const submissions: string[] = [];
+  await page.route("**/tasks/*/attempts", async route => {
+    submissions.push(route.request().postDataJSON().submission_id);
+    if (submissions.length === 1) return route.abort("internetdisconnected");
+    return route.continue();
+  });
+  await quiz.getByRole("button", { name: "2", exact: true }).click();
+  await quiz.locator(".answers").getByText("0", {exact:true}).click();
+  await quiz.getByRole("button", {name:"提交答案"}).click();
+  await expect(quiz.getByRole("button", {name:"重试保存"})).toBeVisible();
+  await quiz.getByRole("button", {name:"返回学习空间"}).click();
+  await page.reload();
+  await page.getByRole("button", {name:"线性结构与栈", exact:true}).click();
+  await point.getByRole("button", {name:"进入学习"}).click();
+  await expect(quiz.locator(".quiz-top")).toHaveText("2 / 3");
+  await expect(quiz.getByRole("radio", {name:"0", exact:true})).toBeChecked();
+  await quiz.getByRole("button", {name:"重试保存"}).click();
+  await expect(quiz.locator(".feedback")).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[1]).toBe(submissions[0]);
+  for (const [number, answer] of [["1", "一对一"], ["3", "连续存储空间"]]) {
+    await quiz.getByRole("button", {name:number, exact:true}).click();
+    await quiz.locator(".answers").getByText(answer, {exact:true}).click();
+    await quiz.getByRole("button", {name:"提交答案"}).click();
+    await expect(quiz.locator(".feedback")).toBeVisible();
   }
-  await quiz.getByRole("button", { name: "完成本段并查看反馈" }).click();
+  const finish = quiz.getByRole("button", {name:"完成并查看结果"});
+  await page.route("**/tasks/*/actions", route => route.abort("internetdisconnected"), {times:1});
+  await finish.click();
+  await expect(finish).toBeEnabled();
+  await finish.click();
   await quiz.getByRole("button", { name: "返回学习地图" }).click();
   await expect(point).toBeVisible();
   await point.getByRole("button", { name: "进入学习" }).click();
@@ -129,6 +157,29 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
   await quiz.getByRole("button", { name: "返回学习空间" }).click();
   await point.getByRole("button", { name: "进入学习" }).click();
   await expect(quiz.locator(".quiz-top")).toContainText("2 / 3");
+  await quiz.getByRole("button", {name:"返回学习空间"}).click();
+
+  const stack = page.locator(".curriculum-node").filter({has:page.getByText("栈的概念",{exact:true})});
+  await stack.getByRole("button",{name:"进入学习"}).click();
+  const taskIds = new Set<string>();
+  page.on("request", r => {
+    const match = r.url().match(/tasks\/([^/]+)\/attempts$/);
+    if (match && r.method() === "POST") taskIds.add(match[1]);
+  });
+  for (let i = 0; i < 6; i++) {
+    await expect(quiz.locator(".quiz-top")).toHaveText(`${i + 1} / 6`);
+    await quiz.locator(".answers .n-radio").first().click();
+    await quiz.getByRole("button",{name:"提交答案"}).click();
+    if (i === 2) {
+      await expect(quiz.locator(".feedback")).toBeVisible();
+      await quiz.getByRole("button",{name:"返回学习空间"}).click();
+      await stack.getByRole("button",{name:"进入学习"}).click();
+    } else {
+      await quiz.getByRole("button",{name:i < 5 ? "下一题" : "完成并查看结果"}).click();
+    }
+  }
+  expect(taskIds.size).toBe(2);
+  await expect(quiz.getByRole("heading",{name:"知识点练习已完成"})).toBeVisible();
 });
 
 test("地图用雾蓝和松绿色区分做完有错和全部正确", async ({ page }) => {

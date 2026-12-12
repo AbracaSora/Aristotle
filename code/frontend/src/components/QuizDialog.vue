@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceLocation } from "../sourceLocation";
 import { computed, ref, watch } from "vue";
 import { NModal, NButton, NTag, NAlert, NRadio, NRadioGroup } from "naive-ui";
 import { Check } from "lucide-vue-next";
@@ -80,7 +81,7 @@ function next() {
 
 <template>
   <NModal :show="show" preset="card" :title="task?.activity === 'diagnostic'
-    ? '诊断 · 收集认知证据'
+    ? '诊断'
     : task?.activity === 'material_review'
       ? '资料复习 · 准备复测'
       : '学习任务 · 短关卡'
@@ -102,9 +103,7 @@ function next() {
           <template v-else>
             <h3>{{ r.title }}</h3>
             <p class="material-text">{{ r.text }}</p>
-            <p class="muted">
-              {{ r.location }} · {{ r.implementation }}
-            </p>
+            <p v-if="sourceLocation(r.location)" class="muted">{{ sourceLocation(r.location) }}</p>
           </template>
         </article>
       </details>
@@ -127,7 +126,7 @@ function next() {
           </p>
           <p v-if="task.feedback.state">
             {{ task.feedback.state.name }} ·
-            {{ task.feedback.state.evidence_count }} 道不同题目证据
+            {{ task.feedback.state.evidence_count }} 道题参与评估
           </p>
           <div class="actions completion-actions">
             <NButton type="primary" :loading="loading" @click="emit('nextTask')">{{
@@ -151,12 +150,9 @@ function next() {
           <template v-else>
             <h3>{{ r.title }}</h3>
             <p class="material-text">{{ r.text }}</p>
-            <p class="muted">
-              {{ r.location }} · {{ r.implementation }}
-            </p>
+            <p v-if="sourceLocation(r.location)" class="muted">{{ sourceLocation(r.location) }}</p>
           </template>
         </article>
-        <p class="muted">阅读不会增加掌握分数；完成后需要通过作答检验。</p>
         <NButton v-if="task.status === 'material_review'" type="primary" :loading="loading" @click="emit('complete')">
           已完成复习，查看反馈
         </NButton>
@@ -167,7 +163,7 @@ function next() {
           <h2>作答已保存</h2>
           <p>
             答对 {{ score }} /
-            {{ task.questions.length }} 题。完成本段后查看证据反馈与下一步安排。
+            {{ task.questions.length }} 题。
           </p>
           <NButton type="primary" :loading="loading" @click="emit('complete')">完成本段并查看反馈</NButton>
         </div>
@@ -189,17 +185,9 @@ function next() {
           <NRadio v-for="option in question.options" :key="option" :value="option">{{ option }}</NRadio>
         </NRadioGroup>
         <NAlert v-if="feedback" class="feedback" :type="feedback.correct ? 'success' : 'warning'" :title="feedback.correct ? '回答正确' : '正确答案：' + feedback.answer
-          ">{{ feedback.explanation }} 单题结果仅作为一条作答证据。</NAlert>
+          ">{{ feedback.explanation }}</NAlert>
         <p v-if="uncertain && !feedback" class="muted">
-          提交结果尚未确认，重试将使用同一个提交编号和原答案。
-        </p>
-        <p class="muted quiz-source">
-          题目 {{ question.key }} ·
-          {{
-            question.dataset === "demo-seed"
-              ? "演示样例，尚非正式审核题库"
-              : "内容维护者发布"
-          }}
+          提交未确认，请点击「重试保存」。
         </p>
         <div class="dialog-actions">
           <NButton v-if="!feedback" type="primary" :disabled="!selected || question.status !== 'published'"

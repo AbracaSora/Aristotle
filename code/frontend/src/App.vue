@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceLocation } from "./sourceLocation";
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import {
   NConfigProvider,
@@ -38,7 +39,7 @@ const ManagementConsole = defineAsyncComponent(
   () => import("./components/ManagementConsole.vue"),
 );
 import { levelLabels } from "./types";
-import type { Material } from "./types";
+import type { Material, Task } from "./types";
 const theme = {
   common: {
     primaryColor: "#208064",
@@ -132,7 +133,53 @@ async function refreshAll() {
 const mapKnowledgeTarget = ref("");
 const mapProgress = ref<CourseProgress>();
 const openingPoint = ref(false);
-const mapReviewTask = ref("");
+const mapSegments = ref<Task[]>([]);
+const mapReview = ref(false);
+const pointTasks = computed(() => page.value === "学习地图" ? mapSegments.value : []);
+const practiceTask = computed(() => {
+  const parts = pointTasks.value;
+  if (!parts.length) return task.value;
+  const attempts = parts.flatMap(part => part.attempts);
+  const complete = parts.every(part => part.lifecycle === "completed");
+  return {
+    ...parts[0],
+    questions: parts.flatMap(part => part.questions),
+    attempts,
+    lifecycle: complete ? "completed" : "active",
+    feedback: complete ? parts[parts.length - 1].feedback : null,
+  };
+});
+function rememberSegment(updated: Task) {
+  const i = mapSegments.value.findIndex(part => part.id === updated.id);
+  if (i >= 0) mapSegments.value[i] = updated;
+}
+async function submitPractice(key: string, answer: string) {
+  const owner = pointTasks.value.find(part => part.questions.some(q => q.key === key));
+  if (owner && (task.value?.id !== owner.id || owner.lifecycle === "recommended")) {
+    if (!await workflow.open(owner.id)) return;
+  }
+  await learning.submit(key, answer);
+  if (owner && task.value?.id === owner.id) rememberSegment(task.value);
+}
+async function finishPractice() {
+  const parts = pointTasks.value.length ? pointTasks.value : task.value ? [task.value] : [];
+  for (const part of parts) {
+    if (part.lifecycle === "completed") continue;
+    const completed = await workflow.act("complete", part.id);
+    if (completed) {
+      rememberSegment(completed);
+      continue;
+    }
+    // A lost response can leave a successfully finished task on the server.
+    try {
+      const saved = await learning.call<Task>(`/tasks/${part.id}`);
+      if (saved.lifecycle !== "completed") return;
+      learning.selectTask(saved);
+      rememberSegment(saved);
+      error.value = "";
+    } catch { return; }
+  }
+}
 const message = useMessage();
 async function refreshMapProgress() {
   const id = mapKnowledgeTarget.value;
@@ -159,11 +206,16 @@ async function openMapKnowledge(id: string, chapter: string, progress?: CoursePr
       if (!await workflow.begin(context.value?.initial_completed ? id : undefined)) return;
     }
     const segments = context.value?.diagnostic?.segments.filter(s => s.knowledge_id === id) || [];
-    const segment = segments.find(s => s.status !== "completed") ?? segments[0];
-    if (segment) {
-      mapReviewTask.value = segment.status === "completed" ? segment.task_id : "";
-      await openTask(segment.task_id);
-      if (quizOpen.value && (mapReviewTask.value || newReview)) message.info("本次为复习模式", { duration: 2500 });
+    if (segments.length) {
+      const parts = await workflow.run(() => Promise.all(segments.map(segment =>
+        learning.call<Task>(`/tasks/${segment.task_id}`))));
+      if (!parts) return;
+      const pendingPart = parts.find(part => learning.pendingFor(part.id));
+      learning.selectTask(pendingPart ?? parts.find(part => part.lifecycle !== "completed") ?? parts[0]);
+      mapSegments.value = parts;
+      mapReview.value = parts.every(part => part.lifecycle === "completed");
+      quizOpen.value = true;
+      if (mapReview.value || newReview) message.info("本次为复习模式", { duration: 2500 });
     } else error.value = "当前测试没有这个知识点的题目。请在「当前学习安排」完成本轮测试。";
   } finally {
     openingPoint.value = false;
@@ -204,7 +256,8 @@ watch(
     materialOpen.value = false;
     sidebarExpanded.value = false;
     mapKnowledgeTarget.value = "";
-    mapReviewTask.value = "";
+    mapSegments.value = [];
+    mapReview.value = false;
     page.value = homePage();
     if (user.value && location.hash === "#register") {
       window.history.replaceState(window.history.state, "", location.pathname + location.search);
@@ -212,11 +265,6 @@ watch(
   },
 );
 onMounted(learning.restore);
-const date = new Intl.DateTimeFormat("zh-CN", {
-  month: "long",
-  day: "numeric",
-  weekday: "long",
-}).format(new Date());
 </script>
 
 <template>
@@ -253,8 +301,7 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             </NDropdown>
           <span v-else class="avatar" :title="user.username">{{ user.username[0]?.toUpperCase() }}</span>
           <div>
-            <strong>{{ user.username }}</strong><small>{{
-              user.role === "student" ? "学习进度已连接" : user.role === "admin"
+            <strong>{{ user.username }}</strong><small v-if="user.role !== 'student'">{{ user.role === "admin"
                   ? "系统管理员"
                   : "内容维护者"
             }}</small>
@@ -285,13 +332,16 @@ const date = new Intl.DateTimeFormat("zh-CN", {
               <KeepAlive><CurriculumMap v-if="!quizOpen && page === '学习地图' && user.role === 'student'" :call="learning.call" @start="openMapKnowledge" :key="user.id">
                 <NButton @click="page = '学习安排'">当前学习安排</NButton>
               </CurriculumMap></KeepAlive>
-    <PracticePage :review="page === '学习地图' && !!task && task.id === mapReviewTask" v-model:show="quizOpen" :task="task" :submitting="submitting" :loading="busy || flowLoading"
-      :error="error" :pending="pendingSubmission" :call="learning.call" @submit="learning.submit"
-      @back-map="returnToMap" @next-task="nextStep" @complete="workflow.act('complete')"
+    <PracticePage :point-practice="!!pointTasks.length" :review="!!pointTasks.length && mapReview" v-model:show="quizOpen" :task="practiceTask" :submitting="submitting" :loading="busy || flowLoading"
+      :error="error" :pending="pendingSubmission" :call="learning.call" @submit="submitPractice"
+      @back-map="returnToMap" @next-task="nextStep" @complete="finishPractice"
       @rebuild="
         async () => {
           quizOpen = false;
-          if (await workflow.rebuild()) quizOpen = true;
+          if (await workflow.rebuild()) {
+            if (pointTasks.length && context?.selected_scope) await openMapKnowledge(mapKnowledgeTarget, context.selected_scope.id);
+            else quizOpen = true;
+          }
         }
       " />
           <template v-if="!quizOpen && user.role !== 'student'">
@@ -300,13 +350,9 @@ const date = new Intl.DateTimeFormat("zh-CN", {
           <template v-else-if="!quizOpen">
             <div v-if="!immersive && !['学习地图', '知识点学习'].includes(page)" class="heading">
               <div>
-                <p class="eyebrow">
-                  {{ date }}
-                </p>
                 <h1>
                   {{ page }}
                 </h1>
-                <p class="subtitle">诊断起点，安排学习，再通过复测检验。</p>
               </div>
               <NButton secondary :loading="busy" @click="refreshAll"><template #icon>
                   <RefreshCw :size="15" />
@@ -335,12 +381,8 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             </template>
             <template v-else-if="page === '我的资料'">
               <div class="section-heading">
-                <p class="subtitle">资料保存在学习服务中，仅当前账号可访问。</p>
                 <NButton type="primary" :disabled="!graph || mutating" @click="materialOpen = true">添加文字讲义</NButton>
               </div>
-              <NAlert type="info" class="notice">
-                资料只用于当前账号的学习任务。删除资料会停止后续引用，但不会删除已经产生的历史作答记录。
-              </NAlert>
               <MaterialImportPanel :call="learning.call" :nodes="graph?.nodes || []" :materials="materials"
                 :disabled="!context?.selected_scope" @refresh="refreshAll" />
               <NEmpty v-if="!materials.length" description="还没有资料，添加一段笔记开始整理" class="empty" />
@@ -353,16 +395,15 @@ const date = new Intl.DateTimeFormat("zh-CN", {
                   <p class="material-text">{{ m.text }}</p>
                   <NCheckbox :checked="!!m.external_processing_allowed"
                     :disabled="flowLoading || mutating || !m.confirmed"
-                    @update:checked="allowed => externalConsent(m, allowed)">允许将这份讲义的已确认片段发送给配置的模型，用于语义索引和解释</NCheckbox>
-                  <p class="muted">默认不外传。撤销授权会清理向量索引和引用它的旧解释，关键词检索仍可使用。</p>
+                    @update:checked="allowed => externalConsent(m, allowed)">允许 AI 检索和解释这份讲义的已确认片段</NCheckbox>
+                  <p class="muted">撤销授权后，引用这份讲义的 AI 解释将被清除。</p>
                   <template v-if="!m.chunks?.length"><label class="field">关联知识点
                       <NSelect :value="m.knowledge_id" :options="knowledgeOptions" :disabled="mutating" @update:value="
                         (id) => updateAssociation(m, String(id))
                       " />
                     </label>
                     <p class="muted">
-                      来源：{{ m.source_location
-                      }}<br />改变知识点后需要重新确认关联。
+                      <template v-if="sourceLocation(m.source_location)">来源：{{ sourceLocation(m.source_location) }}<br /></template>改变知识点后需要重新确认关联。
                     </p>
                   </template>
                   <div class="actions">
@@ -384,12 +425,10 @@ const date = new Intl.DateTimeFormat("zh-CN", {
             <template v-else>
               <NButton size="small" @click="page = homePage()">返回学习地图</NButton>
               <HistoryStats :key="user.id" :history="history" :call="learning.call" />
-              <NAlert type="info" class="notice">历史作答完整保留；当前诊断按最近 14
-                天及独立诊断边界取有效记录，同一稳定题目在窗口内只取首次作答。以下已显示
-                {{ history.items.length }} /
-                {{ history.total }} 条记录。</NAlert>
+              <h2>作答记录（{{ history.total }}）</h2>
               <section v-if="reportKey" class="panel">
-                <h3>报告题目问题 · {{ reportKey }}</h3>
+                <h3>报告题目问题</h3>
+                <p>{{ history.items.find(a => a.question_key === reportKey)?.prompt }}</p>
                 <NSelect v-model:value="reportCategory" :options="[
                   { label: '答案问题', value: 'answer' },
                   { label: '解析问题', value: 'explanation' },
@@ -405,17 +444,12 @@ const date = new Intl.DateTimeFormat("zh-CN", {
               <details v-if="reports.length" class="panel">
                 <summary>我的问题报告 · {{ reports.length }} 项</summary>
                 <p v-for="r in reports" :key="r.id">
-                  {{ r.question_key }} · {{ r.status }} · {{ r.message
+                  {{ r.message
                   }}<br />处理结论：{{ r.resolution || "等待维护者复核" }}
                 </p>
               </details>
               <HistoryList :history="history" :busy="busy" @report="reportKey = $event" @more="learning.loadMore" />
             </template>
-            <footer v-if="!immersive">
-              <span>ARISTOTLE 408
-                <span class="separator">/</span>
-                学习是一个逐渐清晰的过程。</span><span>联调原型 · 演示题尚非正式审核题库</span>
-            </footer>
           </template>
           <NButton v-if="!immersive" class="mobile-logout" secondary :disabled="busy || submitting || mutating" @click="learning.logout">
             退出 / 切换账号

@@ -45,7 +45,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   expect(scopeChanges).toHaveLength(0);
   const entry=page.getByRole("region",{name:"课程掌握进度"});
   const practice=entry.getByRole("region",{name:"课程预设练习"});
-  await expect(practice.getByText(/^认知目标/)).toBeVisible();
+  await expect(practice.locator("legend")).toBeVisible();
   const correctIds:string[]=[];
   for(let i=0;i<3;i++){
     // The published three baseline linear questions all have A as their correct option.
@@ -53,8 +53,19 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await practice.getByRole("radio").nth(1).check();
     await practice.getByRole("button",{name:"提交本题"}).click();
     await expect(practice.getByRole("status")).toContainText("答错了");
-    await expect(practice.getByRole("status")).toContainText("本题考查");
+    await expect(practice.getByRole("status")).not.toContainText("本题考查");
     await expect(practice.getByText(`本轮已答 ${i+1} / 3 题`)).toBeVisible();
+    await practice.getByRole("button", {name:"打开本题助手"}).click();
+    const assistant = page.getByRole("dialog", {name:"本题助手"});
+    await expect(assistant.getByRole("button", {name:"解释上一题"})).toHaveCount(0);
+    if (i < 2) {
+      await expect(assistant.getByRole("button", {name:"解释本题"})).toHaveCount(0);
+      await expect(assistant.getByRole("button", {name:"帮我讲个题（提示）"})).toBeVisible();
+    } else {
+      await assistant.getByRole("button", {name:"解释本题"}).click();
+      await expect(assistant.locator(".reply p")).not.toBeEmpty();
+    }
+    await assistant.getByRole("button", {name:"关闭本题助手"}).click();
     await readStep(practice.getByRole("status"), "feedback");
     const match=(await practice.getByRole("status").innerText()).match(/正确选项 ([A-H])/);
     expect(match).toBeTruthy();

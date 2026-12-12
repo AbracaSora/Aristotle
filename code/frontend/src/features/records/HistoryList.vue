@@ -22,8 +22,7 @@ const emit = defineEmits<{ report: [key: string]; more: [] }>();
                       {{
                         new Date(a.created_at * 1000).toLocaleString("zh-CN")
                       }}
-                      · 题目版本 v{{ a.question_version
-                      }}{{
+                      {{
                         a.content_status === "retired"
                           ? " · 已停用，不计入当前诊断"
                           : ""
@@ -36,7 +35,7 @@ const emit = defineEmits<{ report: [key: string]; more: [] }>();
                     <details class="history-details">
                       <summary>查看本次作答</summary>
                       <p>
-                        题目版本：{{ a.question_key }}<br />你的选项：{{ a.selected }}<br />正确答案：{{ a.answer
+                        你的选项：{{ a.selected }}<br />正确答案：{{ a.answer
                         }}<br />{{ a.explanation }}
                       </p>
                     </details>

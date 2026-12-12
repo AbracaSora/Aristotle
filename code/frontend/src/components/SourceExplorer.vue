@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sourceLocation } from "../sourceLocation";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { NAlert, NButton, NCheckbox, NInput, NSelect } from "naive-ui";
 import { Search, Sparkles, ChevronDown } from "lucide-vue-next";
@@ -34,8 +35,8 @@ async function operation(fn:(ticket:number)=>Promise<void>) {
 }
 async function search() {await operation(async ticket=>{
   const result=await props.call<{items:SourceHit[];notice?:string;mode:string;missing_index:number}>("/retrieval/search","POST",{query:query.value, knowledge_id:props.knowledgeId, mode:mode.value, allow_external_query:mode.value !== "keyword"});
-  if(ticket!==generation)return; hits.value=result.items; selectDefaults();notice.value=result.notice || (result.items.length?"":"没有找到相关的有效来源。");
-  if(result.missing_index)notice.value+=` 尚有 ${result.missing_index} 个片段没有当前模型的索引。`;
+  if(ticket!==generation)return; hits.value=result.items; selectDefaults();
+  if(result.missing_index) notice.value="部分资料仅支持关键词查找，可点击「更新资料搜索」。";
 });}
 let pollSequence = 0;
 async function poll(id:string, ticket=generation, count=0) {
@@ -52,7 +53,7 @@ async function poll(id:string, ticket=generation, count=0) {
     error.value = "";
     if (["queued", "running"].includes(result.status)) again();
     else if (result.status === "succeeded" && result.kind === "live_index")
-      notice.value = `已建立 ${result.result.indexed} 个片段索引，复用 ${result.result.reused} 个；未授权的私人资料跳过 ${result.result.skipped_private} 个。`;
+      notice.value = `资料搜索已更新。`;
   } catch (e) {
     if (!current()) return;
     error.value = e instanceof Error ? e.message : "暂时无法查询处理结果";
@@ -84,15 +85,15 @@ onBeforeUnmount(()=>{generation++;stop();});
     <p v-if="!hits.length && !error" class="source-empty">暂无相关资料</p>
     <details v-for="(hit,i) in hits" :key="hit.id" class="source-hit">
       <summary><NCheckbox v-if="canExplain" :checked="selected.includes(hit.id)" :aria-disabled="!hit.external_processing_allowed || (!selected.includes(hit.id) && selected.length>=6)" :disabled="!hit.external_processing_allowed || (!selected.includes(hit.id) && selected.length>=6)" :aria-label="`选择来源：${hit.title} ${i+1}`" @click.stop @update:checked="value=>toggle(hit.id,value)"/><span><strong>{{hit.title}}</strong><small>{{hit.source_type==='public'?'公共资料':'仅本人可见'}}</small></span><ChevronDown :size="13"/></summary>
-      <p class="source-quote">{{hit.text}}</p><small>{{hit.location}}</small>
+      <p class="source-quote">{{hit.text}}</p><small v-if="sourceLocation(hit.location)">{{sourceLocation(hit.location)}}</small>
     </details>
     <div v-if="canExplain || canIndex" class="source-model-controls">
-      <div class="source-buttons"><NButton v-if="canIndex" size="small" :disabled="busy" @click="index">建立语义索引</NButton><NButton v-if="canExplain" size="small" type="primary" :disabled="busy || !selected.length" @click="explain"><template #icon><Sparkles :size="13"/></template>解释所选资料</NButton></div>
+      <div class="source-buttons"><NButton v-if="canIndex" size="small" :disabled="busy" @click="index">更新资料搜索</NButton><NButton v-if="canExplain" size="small" type="primary" :disabled="busy || !selected.length" @click="explain"><template #icon><Sparkles :size="13"/></template>解释所选资料</NButton></div>
     </div>
     <div v-if="job" class="model-result" aria-live="polite">
-      <p v-if="job.status==='queued' || job.status==='running'">{{job.status==='queued'?'模型任务已排队':'正在处理'}}…<NButton v-if="job.status==='queued'" text size="tiny" @click="dispatch">启动处理</NButton><NButton text size="tiny" @click="poll(job.id)">刷新结果</NButton></p>
+      <p v-if="job.status==='queued' || job.status==='running'">{{job.status==='queued'?'正在排队':'正在处理'}}…<NButton v-if="job.status==='queued'" text size="tiny" @click="dispatch">启动处理</NButton><NButton text size="tiny" @click="poll(job.id)">刷新结果</NButton></p>
       <NAlert v-else-if="job.status==='failed'" type="warning">{{job.result.error || '处理失败，请稍后重试。'}}</NAlert>
-      <template v-else-if="job.status==='succeeded' && job.kind==='live_explanation'"><span class="ai-label"><Sparkles :size="12"/>AI 辅助解释</span><p v-if="job.result.insufficient_evidence" class="source-notice">现有资料不足以支持完整结论。</p><p class="grounded-answer">{{job.result.answer}}</p><details v-for="(source,i) in job.result.sources" :key="source.id" class="answer-citation"><summary>[{{i+1}}] {{source.title}} · {{source.location}}</summary><p class="source-quote">{{source.text}}</p></details></template>
+      <template v-else-if="job.status==='succeeded' && job.kind==='live_explanation'"><span class="ai-label"><Sparkles :size="12"/>AI 辅助解释</span><p v-if="job.result.insufficient_evidence" class="source-notice">现有资料不足以支持完整结论。</p><p class="grounded-answer">{{job.result.answer}}</p><details v-for="(source,i) in job.result.sources" :key="source.id" class="answer-citation"><summary>[{{i+1}}] {{ [source.title, sourceLocation(source.location)].filter(Boolean).join(" · ") }}</summary><p class="source-quote">{{source.text}}</p></details></template>
     </div>
   </section>
 </template>

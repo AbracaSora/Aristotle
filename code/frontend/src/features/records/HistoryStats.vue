@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { NButton } from "naive-ui";
+import LearningPortrait from "./LearningPortrait.vue";
+import AccuracyRadar from "./AccuracyRadar.vue";
 import { loadHistoryStats } from "./historyStats";
 import type { HistoryPage } from "../../types";
 import type { CourseCall } from "../map/course";
@@ -22,6 +24,7 @@ watch(() => [props.history.total, props.history.items[0]?.id, retry.value], asyn
     if (active) error.value = true;
   }
 }, { immediate: true });
+function rate(correct:number,total:number) { return total ? (100*correct/total).toLocaleString("zh-CN",{maximumFractionDigits:1})+"%" : "未作答"; }
 const ring = computed(() => {
   if (!stats.value?.total) return "#e7eeeb";
   let end = 0;
@@ -37,6 +40,7 @@ const max = computed(() => Math.max(1, ...(stats.value?.subjects.map(([, n]) => 
 <template>
   <section class="stats" aria-label="全部作答统计">
     <template v-if="stats">
+      <LearningPortrait :stats="stats" />
       <article><h2>认知标签分布</h2><div class="distribution">
         <div class="ring" :style="{background:ring}"><div><strong>{{stats.total}}</strong><small>作答次数</small></div></div>
         <ul><li v-for="([label,count],i) in stats.levels" :key="label"><i :style="{background:colors[i]}"/>{{label}}<b>{{count}}</b></li></ul>
@@ -44,6 +48,12 @@ const max = computed(() => Math.max(1, ...(stats.value?.subjects.map(([, n]) => 
       <article><h2>各科目作答次数</h2><ul class="bars">
         <li v-for="[label,count] in stats.subjects" :key="label"><span>{{label}}</span><div class="track"><i :style="{width:100*count/max+'%'}"/></div><b>{{count}}</b></li>
       </ul></article>
+      <article><h2>科目与章节正确率</h2>
+        <details v-for="s in stats.subjectAccuracy" :key="s.name"><summary>{{s.name}} · {{rate(s.correct,s.total)}}（{{s.correct}}/{{s.total}}）</summary>
+          <ul><li v-for="c in s.chapters" :key="c.label">{{c.label}} <b>{{rate(c.correct,c.total)}}（{{c.correct}}/{{c.total}}）</b></li></ul>
+        </details>
+      </article>
+      <article><h2>各认知维度正确率</h2><AccuracyRadar :values="stats.accuracy" /></article>
     </template>
     <p v-else-if="error" role="alert">作答统计加载失败。<NButton text @click="retry++">重试</NButton></p>
     <p v-else role="status">正在统计作答记录…</p>

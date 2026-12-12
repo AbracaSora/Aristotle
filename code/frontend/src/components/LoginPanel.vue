@@ -45,13 +45,6 @@ const username = ref(localDemo ? "student1" : ""),
         <span class="brand-icon"><Layers :size="23" /></span
         ><span>Aristotle 408</span>
       </div>
-      <h1>让每一步学习，<br />都有方向。</h1>
-      <p>
-        从已有的知识出发，先诊断起点，再安排资料学习与练习，最后通过复测检验。
-      </p>
-      <p class="muted">
-        当前为数据结构学习原型。演示题库尚未完成正式审核，诊断采用可解释规则基线。
-      </p>
     </section>
     <section class="panel login-card">
       <template v-if="registering">
@@ -67,9 +60,6 @@ const username = ref(localDemo ? "student1" : ""),
       </template>
       <template v-else>
         <h2>进入学习空间</h2>
-        <p class="muted">
-          登录后可继续上次的学习，查看自己的资料和作答记录。
-        </p>
         <form @submit.prevent="emit('login', username.trim(), password)">
           <label class="field"
             >账号<NInput

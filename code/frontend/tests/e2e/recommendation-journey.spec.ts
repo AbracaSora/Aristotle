@@ -8,9 +8,8 @@ async function finishSegment(page: Page, answers: string[]) {
     await quiz.locator(".answers").getByText(answer, { exact: true }).click();
     await quiz.getByRole("button", { name: "提交答案" }).click();
     await readStep(quiz.locator(".feedback"), "feedback");
-    await quiz.getByRole("button", { name: index === answers.length - 1 ? "查看反馈" : "下一题" }).click();
+    await quiz.getByRole("button", { name: index === answers.length - 1 ? "完成并查看结果" : "下一题" }).click();
   }
-  await quiz.getByRole("button", { name: "完成本段并查看反馈" }).click();
 }
 
 test("应用诊断结束后一步进入推荐，从复习返回不同题目的复测", async ({ page }) => {
@@ -47,14 +46,18 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await expect(sidebar.locator(".nav-link")).toHaveCount(0);
   await sidebar.getByRole("button", { name: /的用户菜单/ }).click();
   await page.getByRole("menuitem", { name: "学习记录" }).click();
+  const portrait = page.getByRole("region", { name: "学习画像" });
+  await portrait.getByRole("button", { name: "为我生成画像" }).click();
+  await expect(portrait).toContainText("下一步练习");
+  await expect(portrait.getByRole("button", { name: "重新生成画像" })).toBeEnabled();
   const row = page.locator(".history-row").filter({ has: page.getByRole("heading", { name: /空栈依次 push/ }) });
   await expect(row).toHaveCount(1);
   await row.getByText("查看本次作答").click();
-  await expect(row).toContainText("wf_stack_b1:v1");
+  await expect(row).not.toContainText("wf_stack_b1:v1");
   await expect(row).toContainText("你的选项：3");
   await explain(page, "学习记录保留了复测当时的题目版本和所选答案。");
   await row.getByRole("button", { name: /报告答案/ }).click();
-  await expect(page.getByRole("heading", { name: "报告题目问题 · wf_stack_b1:v1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "报告题目问题" })).toBeVisible();
 });
 
 test("学生从头像进入学习记录后可以返回学习地图", async ({ page }) => {
