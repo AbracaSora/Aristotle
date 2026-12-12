@@ -1,0 +1,755 @@
+{
+  "info": {
+    "name": "Aristotle 已发布课程练习与订正",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:18131/api/v1"
+    }
+  ],
+  "item": [
+    {
+      "name": "登录测试账号",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"student2\",\n  \"password\": \"demo-password\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"登录测试账号\", function () {",
+              "pm.response.to.have.status(200);",
+              "const token = pm.response.json().access_token;",
+              "pm.expect(token).to.be.a('string').and.not.empty;",
+              "pm.environment.set('token', token);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"student2\",\n  \"password\": \"demo-password\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"access_token\": \"example-test-token\",\n  \"token_type\": \"bearer\",\n  \"expires_at\": 1797101402.7105641,\n  \"user\": {\n    \"id\": \"student2\",\n    \"username\": \"student2\",\n    \"role\": \"student\"\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "读取线性结构基础知识点",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/subjects",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"读取线性结构基础知识点\", function () {",
+              "pm.response.to.have.status(200);",
+              "pm.expect(Array.isArray(pm.response.json()), '科目列表根节点应为数组').to.eql(true);",
+              "const points = pm.response.json().flatMap(s => s.chapters.flatMap(c => c.knowledge_points));",
+              "const root = points.find(p => p.name === '线性结构基础');",
+              "pm.expect(root).to.exist;",
+              "pm.environment.set('kid', root.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/subjects",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "[\n  {\n    \"id\": \"computer-networks\",\n    \"name\": \"computer-networks\",\n    \"description\": \"\",\n    \"order\": 0,\n    \"status\": \"published\",\n    \"chapters\": []\n  },\n  {\n    \"id\": \"computer-organization\",\n    \"name\": \"computer-organization\",\n    \"description\": \"\",\n    \"order\": 1,\n    \"status\": \"published\",\n    \"chapters\": []\n  },\n  {\n    \"id\": \"data-structures\",\n    \"name\": \"data-structures\",\n    \"description\": \"\",\n    \"order\": 2,\n    \"status\": \"published\",\n    \"chapters\": [\n      {\n        \"id\": \"ds\",\n        \"name\": \"线性结构与栈\",\n        \"description\": \"\",\n        \"order\": 0,\n        \"status\": \"published\",\n        \"subject_id\": \"data-structures\",\n        \"knowledge_points\": [\n          {\n            \"id\": \"linear\",\n            \"name\": \"线性结构基础\",\n            \"description\": \"\",\n            \"order\": 0,\n            \"status\": \"published\",\n            \"subject_id\": \"data-structures\",\n            \"chapter_id\": \"ds\",\n            \"prerequisite_ids\": [],\n            \"tag_ids\": [],\n            \"preset_set\": {\n              \"id\": \"preset-linear\",\n              \"version\": 1,\n              \"question_keys\": [\n                \"l1:v1\",\n                \"l2:v1\",\n                \"l3:v1\"\n              ],\n              \"question_count\": 3\n            },\n            \"updated_at\": \"2026-12-12T10:50:02.653218Z\"\n          },\n          {\n            \"id\": \"stack\",\n            \"name\": \"栈的概念\",\n            \"description\": \"\",\n            \"order\": 1,\n            \"status\": \"published\",\n            \"subject_id\": \"data-structures\",\n            \"chapter_id\": \"ds\",\n            \"prerequisite_ids\": [\n              \"linear\"\n            ],\n            \"tag_ids\": [],\n            \"preset_set\": {\n              \"id\": \"preset-stack\",\n              \"version\": 1,\n              \"question_keys\": [\n                \"c1:v1\",\n                \"c2:v1\",\n                \"c3:v1\"\n              ],\n              \"question_count\": 3\n            },\n            \"updated_at\": \"2026-12-12T10:50:02.653218Z\"\n          }\n        ]\n      },\n      {\n        \"id\": \"ds-ops\",\n        \"name\": \"栈操作\",\n        \"description\": \"\",\n        \"order\": 1,\n        \"status\": \"published\",\n        \"subject_id\": \"data-structures\",\n        \"knowledge_points\": [\n          {\n            \"id\": \"stack_ops\",\n            \"name\": \"栈操作与分析\",\n            \"description\": \"\",\n            \"order\": 2,\n            \"status\": \"published\",\n            \"subject_id\": \"data-structures\",\n            \"chapter_id\": \"ds-ops\",\n            \"prerequisite_ids\": [\n              \"stack\"\n            ],\n            \"tag_ids\": [],\n            \"preset_set\": {\n              \"id\": \"preset-stack_ops\",\n              \"version\": 1,\n              \"question_keys\": [\n                \"a1:v1\",\n                \"a2:v1\",\n                \"a3:v1\"\n              ],\n              \"question_count\": 3\n            },\n            \"updated_at\": \"2026-12-12T10:50:02.653218Z\"\n          }\n        ]\n      }\n    ]\n  },\n  {\n    \"id\": \"operating-systems\",\n    \"name\": \"operating-systems\",\n    \"description\": \"\",\n    \"order\": 3,\n    \"status\": \"published\",\n    \"chapters\": []\n  }\n]"
+        }
+      ]
+    },
+    {
+      "name": "创建三题预设练习",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mode\": \"practice\",\n  \"knowledge_id\": \"{{kid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"创建三题预设练习\", function () {",
+              "pm.expect(pm.response.code).to.be.oneOf([200,201]);",
+              "const t = pm.response.json();",
+              "pm.expect(t.questions).to.have.lengthOf(3);",
+              "pm.environment.set('taskId', t.id);",
+              "t.questions.forEach((q,i) => pm.environment.set('q'+i,q.key));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "201 Created · 新建任务",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"practice\",\n  \"knowledge_id\": \"{{kid}}\"\n}"
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"ea0c87dc-b2eb-4a9e-8528-e34611b10efa\",\n  \"mode\": \"practice\",\n  \"activity\": \"preset_practice\",\n  \"graph_version\": \"browser-course\",\n  \"knowledge_id\": \"linear\",\n  \"preset_set_id\": \"preset-linear\",\n  \"preset_set_version\": 1,\n  \"question_keys\": [\n    \"l1:v1\",\n    \"l2:v1\",\n    \"l3:v1\"\n  ],\n  \"questions\": [\n    {\n      \"question_id\": \"l1\",\n      \"version\": 1,\n      \"key\": \"l1:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"线性结构中，元素之间的基本关系是？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"一对一\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"一对多\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"多对多\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l2\",\n      \"version\": 1,\n      \"key\": \"l2:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"非空线性表的第一个元素有几个直接前驱？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"0\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"1\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"2\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l3\",\n      \"version\": 1,\n      \"key\": \"l3:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"顺序存储结构通常使用哪种空间存放相邻元素？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"连续存储空间\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"必须不连续\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"只使用磁盘\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    }\n  ],\n  \"attempts\": [],\n  \"next_question_key\": \"l1:v1\",\n  \"policy_version\": \"mastery-v2\",\n  \"created_at\": 1797072602.7161658\n}"
+        },
+        {
+          "name": "200 OK · 复用任务",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"practice\",\n  \"knowledge_id\": \"{{kid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"ea0c87dc-b2eb-4a9e-8528-e34611b10efa\",\n  \"mode\": \"practice\",\n  \"activity\": \"preset_practice\",\n  \"graph_version\": \"browser-course\",\n  \"knowledge_id\": \"linear\",\n  \"preset_set_id\": \"preset-linear\",\n  \"preset_set_version\": 1,\n  \"question_keys\": [\n    \"l1:v1\",\n    \"l2:v1\",\n    \"l3:v1\"\n  ],\n  \"questions\": [\n    {\n      \"question_id\": \"l1\",\n      \"version\": 1,\n      \"key\": \"l1:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"线性结构中，元素之间的基本关系是？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"一对一\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"一对多\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"多对多\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l2\",\n      \"version\": 1,\n      \"key\": \"l2:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"非空线性表的第一个元素有几个直接前驱？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"0\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"1\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"2\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l3\",\n      \"version\": 1,\n      \"key\": \"l3:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"顺序存储结构通常使用哪种空间存放相邻元素？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"连续存储空间\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"必须不连续\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"只使用磁盘\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    }\n  ],\n  \"attempts\": [],\n  \"next_question_key\": \"l1:v1\",\n  \"policy_version\": \"mastery-v2\",\n  \"created_at\": 1797072602.7161658\n}"
+        }
+      ]
+    },
+    {
+      "name": "错答第1题",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question_key\": \"{{q0}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"错答第1题\", function () {",
+              "pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_key\": \"{{q0}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"attempt_id\": \"432bacc7-4a92-4ca8-96e0-13e351ef7439\",\n  \"question_key\": \"l1:v1\",\n  \"selected_option_id\": \"B\",\n  \"correct\": false,\n  \"answer\": {\n    \"option_id\": \"A\"\n  },\n  \"explanation\": \"线性结构的元素按先后次序形成一对一关系。\",\n  \"replayed\": false,\n  \"created_at\": \"2026-12-12T10:50:02.731956Z\",\n  \"events\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "错答第2题",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question_key\": \"{{q1}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"错答第2题\", function () {",
+              "pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_key\": \"{{q1}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"attempt_id\": \"31666988-2601-4b48-817c-f3737a4f297b\",\n  \"question_key\": \"l2:v1\",\n  \"selected_option_id\": \"B\",\n  \"correct\": false,\n  \"answer\": {\n    \"option_id\": \"A\"\n  },\n  \"explanation\": \"第一个元素没有直接前驱。\",\n  \"replayed\": false,\n  \"created_at\": \"2026-12-12T10:50:02.735975Z\",\n  \"events\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "错答第3题",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question_key\": \"{{q2}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"错答第3题\", function () {",
+              "pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_key\": \"{{q2}}\",\n  \"selected_option_id\": \"B\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"attempt_id\": \"f866cb80-fbbb-4de0-997e-44a796ae2d08\",\n  \"question_key\": \"l3:v1\",\n  \"selected_option_id\": \"B\",\n  \"correct\": false,\n  \"answer\": {\n    \"option_id\": \"A\"\n  },\n  \"explanation\": \"顺序存储用连续空间表示逻辑上的相邻关系。\",\n  \"replayed\": false,\n  \"created_at\": \"2026-12-12T10:50:02.739726Z\",\n  \"events\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "核对最近答对 0 题",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/knowledge-points/{{kid}}/progress",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"核对最近答对 0 题\", function () {",
+              "pm.response.to.have.status(200);",
+              "const p = pm.response.json();",
+              "pm.expect(p.completed_count).to.eql(3);",
+              "pm.expect(p.latest_correct_count).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/knowledge-points/{{kid}}/progress",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"latest_correct_count\": 0,\n  \"required_correct_count\": 2,\n  \"prerequisite_qualified\": false,\n  \"knowledge_id\": \"linear\",\n  \"status\": \"completed\",\n  \"unlocked\": true,\n  \"completed_count\": 3,\n  \"total_count\": 3,\n  \"unmet_prerequisite_ids\": [],\n  \"ai_test_eligible\": true,\n  \"passed_test_id\": null\n}"
+        }
+      ]
+    },
+    {
+      "name": "创建订正任务",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/retry-preset",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"创建订正任务\", function () {",
+              "pm.expect(pm.response.code).to.be.oneOf([200,201]);",
+              "const t = pm.response.json();",
+              "pm.expect(t.questions).to.have.lengthOf(3);",
+              "pm.environment.set('taskId', t.id);",
+              "t.questions.forEach((q,i) => pm.environment.set('q'+i,q.key));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "201 Created · 新建任务",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/retry-preset",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"44f936b6-0c75-46fe-9bf8-c4f8bf3cd8d9\",\n  \"mode\": \"practice\",\n  \"activity\": \"preset_practice\",\n  \"graph_version\": \"browser-course\",\n  \"knowledge_id\": \"linear\",\n  \"preset_set_id\": \"preset-linear\",\n  \"preset_set_version\": 1,\n  \"question_keys\": [\n    \"l1:v1\",\n    \"l2:v1\",\n    \"l3:v1\"\n  ],\n  \"questions\": [\n    {\n      \"question_id\": \"l1\",\n      \"version\": 1,\n      \"key\": \"l1:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"线性结构中，元素之间的基本关系是？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"一对一\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"一对多\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"多对多\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l2\",\n      \"version\": 1,\n      \"key\": \"l2:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"非空线性表的第一个元素有几个直接前驱？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"0\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"1\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"2\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l3\",\n      \"version\": 1,\n      \"key\": \"l3:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"顺序存储结构通常使用哪种空间存放相邻元素？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"连续存储空间\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"必须不连续\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"只使用磁盘\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    }\n  ],\n  \"attempts\": [],\n  \"next_question_key\": \"l1:v1\",\n  \"policy_version\": \"mastery-v2\",\n  \"created_at\": 1797072602.744761\n}"
+        },
+        {
+          "name": "200 OK · 复用任务",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/retry-preset",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"id\": \"44f936b6-0c75-46fe-9bf8-c4f8bf3cd8d9\",\n  \"mode\": \"practice\",\n  \"activity\": \"preset_practice\",\n  \"graph_version\": \"browser-course\",\n  \"knowledge_id\": \"linear\",\n  \"preset_set_id\": \"preset-linear\",\n  \"preset_set_version\": 1,\n  \"question_keys\": [\n    \"l1:v1\",\n    \"l2:v1\",\n    \"l3:v1\"\n  ],\n  \"questions\": [\n    {\n      \"question_id\": \"l1\",\n      \"version\": 1,\n      \"key\": \"l1:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"线性结构中，元素之间的基本关系是？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"一对一\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"一对多\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"多对多\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l2\",\n      \"version\": 1,\n      \"key\": \"l2:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"非空线性表的第一个元素有几个直接前驱？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"0\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"1\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"2\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    },\n    {\n      \"question_id\": \"l3\",\n      \"version\": 1,\n      \"key\": \"l3:v1\",\n      \"knowledge_id\": \"linear\",\n      \"related_knowledge_ids\": [],\n      \"type\": \"single_choice\",\n      \"stem\": \"顺序存储结构通常使用哪种空间存放相邻元素？\",\n      \"content_format\": \"plain_text\",\n      \"options\": [\n        {\n          \"id\": \"A\",\n          \"text\": \"连续存储空间\"\n        },\n        {\n          \"id\": \"B\",\n          \"text\": \"必须不连续\"\n        },\n        {\n          \"id\": \"C\",\n          \"text\": \"只使用磁盘\"\n        }\n      ],\n      \"tag_ids\": [],\n      \"bloom_level\": \"remember\",\n      \"secondary_bloom_levels\": [],\n      \"difficulty\": null,\n      \"source\": {\n        \"type\": \"authored\",\n        \"title\": \"团队自编演示样例；非正式审核题库\",\n        \"year\": null,\n        \"question_number\": null,\n        \"url\": null\n      },\n      \"review_status\": \"published\",\n      \"dataset\": \"demo-seed\"\n    }\n  ],\n  \"attempts\": [],\n  \"next_question_key\": \"l1:v1\",\n  \"policy_version\": \"mastery-v2\",\n  \"created_at\": 1797072602.744761\n}"
+        }
+      ]
+    },
+    {
+      "name": "订正第1题",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question_key\": \"{{q0}}\",\n  \"selected_option_id\": \"A\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"订正第1题\", function () {",
+              "pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_key\": \"{{q0}}\",\n  \"selected_option_id\": \"A\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"attempt_id\": \"47389123-8187-4de7-80ee-0b6094f2f597\",\n  \"question_key\": \"l1:v1\",\n  \"selected_option_id\": \"A\",\n  \"correct\": true,\n  \"answer\": {\n    \"option_id\": \"A\"\n  },\n  \"explanation\": \"线性结构的元素按先后次序形成一对一关系。\",\n  \"replayed\": false,\n  \"created_at\": \"2026-12-12T10:50:02.753558Z\",\n  \"events\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "订正第2题",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question_key\": \"{{q1}}\",\n  \"selected_option_id\": \"A\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"订正第2题\", function () {",
+              "pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/attempts",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question_key\": \"{{q1}}\",\n  \"selected_option_id\": \"A\",\n  \"submission_id\": \"{{$guid}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"attempt_id\": \"d686b3bf-3b10-4996-971d-e0d883741e04\",\n  \"question_key\": \"l2:v1\",\n  \"selected_option_id\": \"A\",\n  \"correct\": true,\n  \"answer\": {\n    \"option_id\": \"A\"\n  },\n  \"explanation\": \"第一个元素没有直接前驱。\",\n  \"replayed\": false,\n  \"created_at\": \"2026-12-12T10:50:02.757447Z\",\n  \"events\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "核对最近答对 2 题",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/knowledge-points/{{kid}}/progress",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"核对最近答对 2 题\", function () {",
+              "pm.response.to.have.status(200);",
+              "const p = pm.response.json();",
+              "pm.expect(p.completed_count).to.eql(3);",
+              "pm.expect(p.latest_correct_count).to.eql(2);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "200 OK",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/knowledge-points/{{kid}}/progress",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"latest_correct_count\": 2,\n  \"required_correct_count\": 2,\n  \"prerequisite_qualified\": true,\n  \"knowledge_id\": \"linear\",\n  \"status\": \"completed\",\n  \"unlocked\": true,\n  \"completed_count\": 3,\n  \"total_count\": 3,\n  \"unmet_prerequisite_ids\": [],\n  \"ai_test_eligible\": true,\n  \"passed_test_id\": null\n}"
+        }
+      ]
+    }
+  ]
+}
