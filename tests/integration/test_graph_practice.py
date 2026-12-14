@@ -357,3 +357,21 @@ def test_mixed_graph_attempt_can_request_explanation_without_task_target(
         assert job.params["attempt_id"] == attempt["id"]
         assert "target_level" not in job.params
         assert db.get(Task, task["id"]).decision["target_level"] is None
+
+
+def test_option_order_is_balanced_stable_and_graded_as_displayed(graph_bank, client, login):
+    h = login()
+    task = enter(client, h).json()
+    questions = task["questions"]
+    assert "option_orders" not in task
+    assert sorted(q["options"].index("对") for q in questions) == [0, 0, 1, 1]
+    q = next(q for q in questions if q["options"][1] == "对")
+    path = f"/api/v1/tasks/{task['id']}"
+    body = {"question_key": q["key"], "selected_option_id": "B", "submission_id": str(uuid4())}
+    result = client.post(path + "/attempts", headers=h, json=body).json()
+    assert result["correct"] and result["answer"] == {"option_id": "B"}
+    assert client.post(path + "/attempts", headers=h, json=body).json()["replayed"]
+    assert client.get(path, headers=h).json()["questions"] == questions
+    assert enter(client, h).json()["questions"] == questions
+    with graph_bank.state.sessions() as db:
+        assert db.get(Question, q["key"]).options == ["对", "错"]

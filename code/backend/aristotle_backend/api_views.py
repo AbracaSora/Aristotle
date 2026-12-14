@@ -21,6 +21,7 @@ from .db import (
 )
 from .flow_support import chunks_view
 from .learning_context import LearningRun
+from .option_order import display_questions
 from .workflow import (
     flow_view,
     in_learning_scope,
@@ -155,7 +156,7 @@ def task_view(db, task):
         "graph_version": task.graph_version,
         "created_at": task.created_at,
         **task.decision,
-        "questions": [question_view(q) for q in questions],
+        "questions": display_questions(task, [question_view(q) for q in questions]),
         "materials": materials,
         "attempts": [attempt_view(a, by_key[a.question_key], db) for a in attempts],
         "evidence_snapshot": task.evidence_snapshot,

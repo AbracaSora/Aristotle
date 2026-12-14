@@ -99,6 +99,11 @@
 
 上例省略时间、资料 ID、证据快照、其他题目和说明字段，完整结构以 OpenAPI 为准。`status=material_review` 表示只有资料可复习；`content_unavailable` 表示该目标无题也无已确认资料，两者都不是“关卡已完成”。少于 3 题将返回明确 warnings。
 
+图谱练习与课程预设题的 `questions[].options` 已按本轮展示顺序排列，同一任务内固定。不要根据题库顺序推算学生看到的位置。
+
+- 图谱的选项是字符串，建议提交 `selected` 原文。若用 `selected_option_id`，A、B 等按本轮展示顺序解释，返回的正确选项编号也按本轮顺序计算。
+- 课程预设的选项带有稳定的 `id`。例如第一项可能是 `{"id":"C","text":"栈顶"}`，选中它应提交 `"C"`。用反馈的 `answer.option_id` 在同题选项中查找文本，不能用字母推算数组下标。
+
 提交至 `POST /tasks/{id}/attempts`：
 
 ```json

@@ -1,3 +1,4 @@
+import { correctLinear } from "./fixtures/linear-answers";
 import { expect, test, type Locator } from "@playwright/test";
 import { explain, readStep } from "./fixtures/student-demo";
 
@@ -33,9 +34,6 @@ test("学生点地图直接练习，本题助手按作答状态提供提示与�
   const practice = page.getByRole("region", {name:"独立答题页面"});
   await expect(practice.getByRole("heading", {name:"线性结构基础",exact:true})).toBeVisible();
 
-  // The root knowledge point has three questions. Select the first option so
-  // this test remains independent of the answer key while exercising the real
-  // submit, feedback, and next-question transitions.
   await practice.getByRole("button", {name:"打开本题助手"}).click();
   const assistant = page.getByRole("dialog", {name:"本题助手"});
   await expect(assistant.getByRole("button", {name:"帮我讲个题（提示）"})).toBeVisible();
@@ -62,7 +60,7 @@ test("学生点地图直接练习，本题助手按作答状态提供提示与�
   await expect(assistant.locator(".reply").last()).toContainText("先判断元素");
   await page.keyboard.press("Escape");
   for (let question = 0; question < 3; question += 1) {
-    await page.locator(".answers .n-radio").first().click();
+    await practice.locator(".answers").getByText(correctLinear).click();
     await page.getByRole("button", { name: "提交答案" }).click();
     await expect(practice.locator(".feedback")).toContainText(/回答正确|正确答案/);
     if (question === 0) {
@@ -194,7 +192,7 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
   await expect(page.getByText("本次为复习模式", {exact:true})).toBeVisible();
   await explain(page, "完成后重新进入本知识点，开始可保存的复习；离开后重进继续本轮。" );
   await expect(quiz.locator(".quiz-top")).toContainText("1 / 3");
-  await quiz.locator(".answers .n-radio").first().click();
+  await quiz.locator(".answers").getByText(correctLinear).click();
   await quiz.getByRole("button", { name: "提交答案" }).click();
   await quiz.getByRole("button", { name: "返回学习空间" }).click();
   await point.getByRole("button", { name: "进入学习" }).click();

@@ -2,11 +2,12 @@
 
 ## 12 月 14 日学生端交接验收
 
-本地 `master` 基线为 `daf2d3e`。相对该版本，后端生产源码共 612 行变更，按依赖整理为 [16 批可重放的评审补丁](../../quality/backend-review.zip)，最大一批 186 行。独立检出重放验证通过。[逐项评审 SM-44 至 SM-51](code_review.md) · [接口与业务验收](student_backend_handoff.md)
+本地 `master` 基线为 `daf2d3e`。相对该版本，后端生产源码共 698 行变更，按依赖整理为 [21 批可重放的评审补丁](../../quality/backend-review.zip)，最大一批 186 行。独立检出重放验证通过。[逐项评审 SM-44 至 SM-52](code_review.md) · [接口与业务验收](student_backend_handoff.md)
 
 | 检查 | 结果 |
 |---|---|
-| 完整后端护栏 | `uv run --locked python scripts/check_guardrails.py --full` 通过。变更可执行行覆盖 338/341（99.12%），最低核心分支覆盖 80.77%。结构违规、重复块、模块导入环、未复核密钥告警及 Bandit 中高风险项均为 0。 |
+| 练习选项分布（SM-52） | 在 `90ae7db` 上为图谱、课程预设新增的两项回归均复现偏位。修复后，在独立 PostgreSQL 容器运行 [演示题](../../tests/integration/test_practice_options.py)、[图谱](../../tests/integration/test_graph_practice.py) 与 [预设进度](../../tests/integration/curriculum/test_progress.py) 共 23 项通过。后端本批改动 86 行。 |
+| 交接版完整后端护栏（90ae7db） | `uv run --locked python scripts/check_guardrails.py --full` 通过。变更可执行行覆盖 338/341（99.12%），最低核心分支覆盖 80.77%。结构违规、重复块、模块导入环、未复核密钥告警及 Bandit 中高风险项均为 0。 |
 | 结构复核 | 画像强弱项计算的圈复杂度初测为 15，拆分了汇总、比较和排除重复归类。课程目录分组的圈复杂度初测为 11，消除重复的父级检查后为 10。沿用上限 10。 |
 | 后端与数据库 | 默认测试 321 项通过，1 项 PostgreSQL 专用测试跳过。本次独立 PostgreSQL 容器复验反馈窗口、小测与恢复共 30 项，全部通过。此前 275 项集成测试全部通过，包含上述专用测试、同账号并发恢复和应用重启后读取画像。两组有重叠。 |
 | 学生端 | 前端单测 43 项通过。此前 Chromium 双模式用例 17 项通过。本次用 Chromium 与临时 PostgreSQL 复验已发布课程和图谱入口各 1 项，均通过。类型检查和生产构建通过，Vite 仍提示主包超过 500 kB。 |

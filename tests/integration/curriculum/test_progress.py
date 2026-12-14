@@ -350,3 +350,21 @@ def test_repractice_shuffles_full_set_and_persists_resume_order(curriculum, app,
             )
         )
         assert positions == repeat["question_keys"]
+
+
+def test_preset_display_keeps_published_option_ids(curriculum, client, login):
+    h = login()
+    first = task(client, h)
+    options = [q["options"] for q in first["questions"]]
+    assert "option_orders" not in first
+    assert sorted([o["id"] for o in row].index("A") for row in options) in (
+        [0, 0, 0, 1, 1],
+        [0, 0, 1, 1, 1],
+    )
+    q = next(q for q in first["questions"] if q["options"][1]["id"] == "A")
+    assert q["options"][1]["text"] == "正确选项"
+    path = f"/api/v1/tasks/{first['id']}"
+    body = {"question_key": q["key"], "selected_option_id": "A", "submission_id": "stable-option"}
+    result = client.post(path + "/attempts", headers=h, json=body).json()
+    assert result["correct"] and result["answer"] == {"option_id": "A"}
+    assert client.get(path, headers=h).json()["questions"] == first["questions"]

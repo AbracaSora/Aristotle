@@ -21,6 +21,7 @@
 | SM-49 | 查看手机截图发现，章节已选中时旧范围提示仍在，缩放后旗帜还会超出画布。旧范围只在学习安排显示，地图按当前章节适配画布。窄屏绘制与点击共用同一组位置，稀疏节点的标签最小 12px，点击范围至少 44px。验收检查桌面、竖屏、横屏和拖动后的实际旗帜颜色，并在手机宽度点击旗面进入复习。 | [地图与练习交互](../../code/frontend/tests/e2e/graph-student-practice.spec.ts) |
 | SM-50 | 原窗口只取 5 条，三道错题全部订正后会遗漏最早的错误。默认窗口扩大到已有上限 20 条，按本人交卷前的记录合并排序。保留字段白名单、交卷响应与判分规则。 | [历史窗口与隔离](../../tests/integration/curriculum/test_feedback_window.py) |
 | SM-51 | 已发布课程作答后，记录页仍读登录时的旧列表。进入页面时重新读取，失败允许重试，忽略旧分页、旧请求和上一账号的迟到结果。 | [状态回归](../../code/frontend/src/__tests__/integration-state.test.ts) · [浏览器回归](../../code/frontend/tests/e2e/course-history.spec.ts) |
+| SM-52 | 线性结构和栈的 12 道演示题中有 10 道首项正确。按任务保存展示排列，分开处理图谱位置和课程稳定 ID。首练、复习均验证三个位置各 4 题，覆盖重试、历史顺序与位置引用。 | [演示题回归](../../tests/integration/test_practice_options.py) · [图谱判分](../../tests/integration/test_graph_practice.py) · [预设判分](../../tests/integration/curriculum/test_progress.py) |
 
 ## 12 月 3 日推荐选题复审
 

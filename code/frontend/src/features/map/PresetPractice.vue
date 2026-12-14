@@ -20,6 +20,9 @@ const error = ref("");
 const question = computed(() => task.value?.questions.find(q => q.key === task.value?.next_question_key));
 const feedback = ref<CourseFeedback & {attempt_id:string}>();
 const answeredQuestion = computed(() => task.value?.questions.find(q => q.key === feedback.value?.question_key));
+const correctText = computed(() =>
+  answeredQuestion.value?.options.find(o => o.id === feedback.value?.answer.option_id)?.text
+);
 const showSources=ref(false);
 const assistantQuestion = computed(() => question.value ?? answeredQuestion.value);
 
@@ -74,7 +77,7 @@ onMounted(() => open(false));
         :knowledge-id="knowledgeId" :stem="assistantQuestion.stem" :options="assistantQuestion.options.map(o=>o.text)"
         :correct="assistantFeedback?.correct" :explanation="assistantFeedback?.explanation" :attempt-id="assistantFeedback?.attempt_id" :call="call" />
       <p>本轮已答 {{task.attempts.length}} / {{task.questions.length}} 题</p>
-      <p v-if="feedback" role="status">{{feedback.correct ? '答对了' : '答错了'}} · 正确选项 {{feedback.answer.option_id}}。{{feedback.explanation}}
+      <p v-if="feedback" role="status">{{feedback.correct ? '答对了' : '答错了'}} · 正确答案 {{correctText}}。{{feedback.explanation}}
       </p>
       <NButton v-if="feedback" text @click="showSources=!showSources">查看本题资料与解释</NButton>
       <SourceExplorer v-if="feedback && showSources" :key="feedback.attempt_id" :knowledge-id="knowledgeId"

@@ -3,9 +3,11 @@
 from random import SystemRandom
 
 from .db import TaskQuestion
+from .option_order import freeze_option_orders
 
 
 def store_task(db, task):
+    freeze_option_orders(db, task)
     db.add(task)
     db.flush()
     for position, key in enumerate(task.decision["question_keys"]):

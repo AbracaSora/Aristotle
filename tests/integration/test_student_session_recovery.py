@@ -29,10 +29,11 @@ def post_twice(clients, path, concurrent, body=None):
 
 
 def submit(client, task, question, correct):
+    answer = {"l1": "一对一", "l2": "0", "l3": "连续存储空间"}[question["question_id"]]
     body = {
         "question_key": question["key"],
         "submission_id": str(uuid4()),
-        "selected": question["options"][0 if correct else 1],
+        "selected": next(text for text in question["options"] if (text == answer) == correct),
     }
     path = f"{API}/tasks/{task['id']}/attempts"
     result = client.post(path, json=body)
@@ -95,6 +96,7 @@ def test_concurrent_sessions_and_restart_preserve_round_portrait_and_owner(app, 
         assert response.status_code == 200, response.text
         restored = response.json()
         assert restored["id"] == review["id"] and restored["question_keys"] == review["question_keys"]
+        assert restored["questions"] == review["questions"]
         assert len(restored["attempts"]) == 2 and unlocked(restarted)
     with app.state.sessions() as db:
         assert db.scalar(select(func.count()).select_from(Task).where(Task.user_id == "student1")) == 2

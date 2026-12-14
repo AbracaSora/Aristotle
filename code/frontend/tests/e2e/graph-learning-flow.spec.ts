@@ -1,3 +1,4 @@
+import { incorrectLinear } from "./fixtures/linear-answers";
 import { expect, test } from "@playwright/test";
 import { explain, readStep } from "./fixtures/student-demo";
 
@@ -25,7 +26,7 @@ test("真实无已发布课程的图谱：首次全错、复习2/3解锁、画�
   const answers = new Map<string,string>();
   for (let i = 0; i < 3; i++) {
     await readStep(quiz.locator(".question"), "question");
-    await quiz.locator(".answers .n-radio").nth(1).click();
+    await quiz.locator(".answers").getByText(incorrectLinear).click();
     const saved = page.waitForResponse(r => r.url().endsWith(`/tasks/${first.id}/attempts`));
     await quiz.getByRole("button", {name:"提交答案"}).click();
     const attempt = await (await saved).json();

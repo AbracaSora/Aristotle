@@ -32,6 +32,7 @@ from .db import (
     TaskQuestion,
 )
 from .graph_practice import assert_graph_actionable, create_graph_round, graph_progress
+from .option_order import submission_options
 from .schemas import (
     AttemptInput,
     AttemptView,
@@ -134,18 +135,19 @@ def install_task_routes(app):
         if not q or not ctx.db.get(TaskQuestion, (task_id, body.question_key)):
             fail(404, "题目不属于该任务")
 
-        normalize_selection(body, q)
+        options = submission_options(task, q)
+        normalize_selection(body, options)
 
         def result_view(row, replayed):
             if body.selected_option_id is not None:
-                if ctx.db.get(StandardQuestion, q.key):
+                if not task.decision.get("graph_practice") and ctx.db.get(StandardQuestion, q.key):
                     return preset_feedback(ctx.db, row, replayed)
                 return {
                     "attempt_id": row.id,
                     "question_key": q.key,
                     "selected_option_id": body.selected_option_id,
                     "correct": row.correct,
-                    "answer": {"option_id": chr(65 + q.options.index(q.answer))},
+                    "answer": {"option_id": chr(65 + options.index(q.answer))},
                     "explanation": q.explanation,
                     "replayed": replayed,
                     "created_at": iso(row.created_at),
@@ -273,10 +275,10 @@ def legacy_task(ctx, body, run):
     return task_view(ctx.db, task)
 
 
-def normalize_selection(body, q):
+def normalize_selection(body, options):
     # Normalize IDs against the frozen option order, preserving old text clients.
     if body.selected_option_id is not None:
-        mapping = {chr(65 + i): value for i, value in enumerate(q.options)}
+        mapping = {chr(65 + i): value for i, value in enumerate(options)}
         selected = mapping.get(body.selected_option_id)
         if selected is None or (body.selected is not None and selected != body.selected):
             fail(422, "选项 ID 无效或与答案文本冲突")

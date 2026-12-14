@@ -26,6 +26,7 @@ from .db import (
     Task,
     User,
 )
+from .option_order import display_questions
 from .task_storage import shuffle_task, store_task
 
 POLICY = "mastery-v2"
@@ -326,7 +327,9 @@ def preset_task_view(db, task):
         "activity": "preset_practice",
         "graph_version": task.graph_version,
         **task.decision,
-        "questions": [public_question(db.get(StandardQuestion, key).data) for key in keys],
+        "questions": display_questions(
+            task, [public_question(db.get(StandardQuestion, key).data) for key in keys]
+        ),
         "attempts": [feedback(db, a) for a in attempts],
         "next_question_key": next((key for key in keys if key not in answered), None),
         "created_at": task.created_at,

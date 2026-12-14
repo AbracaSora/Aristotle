@@ -1,3 +1,4 @@
+import { correctLinear, incorrectLinear } from "./fixtures/linear-answers";
 import { expect, test } from "@playwright/test";
 import { explain, readStep } from "./fixtures/student-demo";
 
@@ -46,11 +47,9 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   const entry=page.getByRole("region",{name:"课程掌握进度"});
   const practice=entry.getByRole("region",{name:"课程预设练习"});
   await expect(practice.locator("legend")).toBeVisible();
-  const correctIds:string[]=[];
   for(let i=0;i<3;i++){
-    // The published three baseline linear questions all have A as their correct option.
     await readStep(practice.locator("legend"), "question");
-    await practice.getByRole("radio").nth(1).check();
+    await practice.getByRole("radio", { name: incorrectLinear }).check();
     await practice.getByRole("button",{name:"提交本题"}).click();
     await expect(practice.getByRole("status")).toContainText("答错了");
     await expect(practice.getByRole("status")).not.toContainText("本题考查");
@@ -67,9 +66,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     }
     await assistant.getByRole("button", {name:"关闭本题助手"}).click();
     await readStep(practice.getByRole("status"), "feedback");
-    const match=(await practice.getByRole("status").innerText()).match(/正确选项 ([A-H])/);
-    expect(match).toBeTruthy();
-    correctIds.push(match![1]);
+    await expect(practice.getByRole("status")).toContainText(/正确答案 (一对一|0|连续存储空间)。/);
   }
   await expect(entry.getByText(/各题最近一次答对 0 道/)).toBeVisible();
   await explain(page, "三道预设题全部完成，最近答对数仍是零。");
@@ -79,9 +76,9 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await root.getByRole("button",{name:"进入学习"}).click();
   await expect(page.getByText("本次为复习模式", {exact:true})).toBeVisible();
   await expect(practice.getByText("本轮已答 0 / 3 题")).toBeVisible();
-  for(const [i,id] of correctIds.slice(0,2).entries()){
+  for(let i=0;i<2;i++){
     await readStep(practice.locator("legend"), "question");
-    await practice.getByRole("radio").nth(id.charCodeAt(0)-65).check();
+    await practice.getByRole("radio", { name: correctLinear }).check();
     await practice.getByRole("button",{name:"提交本题"}).click();
     await expect(practice.getByText(`本轮已答 ${i+1} / 3 题`)).toBeVisible();
     await readStep(practice.getByRole("status"), "feedback");

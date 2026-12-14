@@ -1,3 +1,4 @@
+import { correctLinear, incorrectLinear } from "./fixtures/linear-answers";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openRecords(page: Page) {
@@ -23,7 +24,7 @@ test("课程预设提交后直接打开记录即可生成画像，读取失败�
   for (const round of [0, 1]) {
     if (round) await exercise.getByRole("button", { name: "重新练习并更新各题结果" }).click();
     for (let i = 1; i <= 3; i++) {
-      await exercise.getByRole("radio").nth(1 - round).check();
+      await exercise.getByRole("radio", { name: round ? correctLinear : incorrectLinear }).check();
       await exercise.getByRole("button", { name: "提交本题" }).click();
       await expect(exercise.getByText(`本轮已答 ${i} / 3 题`)).toBeVisible();
     }
