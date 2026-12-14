@@ -155,6 +155,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("学习 API 对接状态", () => {
+  it("登录被拒时显示凭据错误，允许重新输入", async () => {
+    setupService();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ error: { message: "用户名或密码错误" } }, { status: 401 }),
+    );
+    const store = useLearning();
+    expect(await store.login("student1", "wrong")).toBe(false);
+    expect(store.error.value).toBe("用户名或密码错误");
+    expect(store.user.value).toBeNull();
+    expect(sessionStorage.getItem("aristotle-api-token")).toBeNull();
+    expect(await store.login("student1", "password")).toBe(true);
+    expect(store.error.value).toBe("");
+  });
+  it("登录成功后加载学习数据遇到 401 仍清除会话", async () => {
+    setupService().expire = true;
+    const store = useLearning();
+    expect(await store.login("student1", "password")).toBe(false);
+    expect(store.error.value).toBe("会话已失效，请重新登录。");
+    expect(store.user.value).toBeNull();
+    expect(sessionStorage.getItem("aristotle-api-token")).toBeNull();
+  });
   it("网络中断后保留原提交编号和答案，成功前不本地判分", async () => {
     const service = setupService(),
       store = useLearning();

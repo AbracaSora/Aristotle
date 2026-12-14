@@ -64,3 +64,5 @@ npm run build
 ## 设计对齐原型（2026-10-28）
 
 新增范围与分段诊断、任务生命周期、资料复习与独立复测、导入片段确认、mock 标注任务与人工审核、纠错和系统管理。使用 `--design-flow` 显式增量初始化。管理员 admin 使用演示初始化密码。实现及 mock/501 边界、端到端运行步骤见 [原设计对齐流程](../../docs/software/design_aligned_workflow.md)。
+
+登录时若 POST /api/v1/auth/login 返回 401，页面显示“用户名或密码错误”。请核实目标数据库中是否已创建该账号。修改 .env 中的 ARISTOTLE_DEMO_PASSWORD 不会更新已初始化的账号。登录成功后，受保护接口返回 401 才提示会话失效并清除令牌。

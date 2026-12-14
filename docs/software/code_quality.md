@@ -334,3 +334,7 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 ### 2026-12-14 服务器启动验证
 
 `bash tests/start_server.sh` 覆盖语法、帮助、非法端口、未知参数及缺少 Compose 的提示。在独立目录用 PostgreSQL 17 和 pgvector 启动，验证迁移至 0005、首页与健康接口 200、匿名知识接口 401、三个 Worker 和退出清理。测试端口为 15173，数据库仅监听 127.0.0.1:15497。实际公网复验见 SM-SERVER-01。
+
+### 2026-12-14 登录错误提示回归
+
+先以登录 401 复现错误提示，再验证错误密码后重试以及登录后学习接口 401 的清理行为。服务器分支前端 24 项单测和构建通过，后端认证与注册 6 项测试通过。无头 Chrome 在本地隔离 SQLite 库上使用发布入口，观察到登录 401、重试 200、刷新后 auth/me 200，课程地图恢复。未连接服务器数据库。

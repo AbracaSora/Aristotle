@@ -166,7 +166,12 @@ export function useLearning() {
       await hydrate(true, capture());
       return true;
     } catch (reason) {
-      report(reason, context);
+      if (!current(context)) return false;
+      if (!user.value && reason instanceof ApiError && reason.status === 401) {
+        error.value = reason.message;
+      } else {
+        report(reason, context);
+      }
       return false;
     } finally {
       busy.value = false;
