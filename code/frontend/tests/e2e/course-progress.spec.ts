@@ -103,6 +103,5 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await paper.getByRole("button",{name:"提交整卷"}).click();
   await expect(entry.getByRole("heading",{name:"课程进度 · 已掌握"})).toBeVisible();
   await explain(page, "最终小测通过，当前知识点才显示「已掌握」。");
-  await page.setViewportSize({width:375,height:844});
   await expect(paper.getByRole("status")).toContainText("小测通过");
 });

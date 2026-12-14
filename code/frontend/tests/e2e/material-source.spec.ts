@@ -31,46 +31,28 @@ test("PDF 经确认和授权后解释可追溯至原页，删除后停止检索"
   expect((await page.request.patch(materialPath+"/chunks/"+chunk.id,{headers,data:{
     knowledge_id:chunk.knowledge_id,status:"confirmed",
   }})).ok()).toBeTruthy();
-  async function sources() {
-    await page.getByRole("link",{name:"Aristotle 首页"}).click();
-    await page.getByRole("button",{name:"data-structures",exact:true}).click();
-    await page.getByRole("button",{name:"线性结构与栈",exact:true}).click();
-    await page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础",{exact:true})}).getByRole("button").click();
-    const sources=page.getByRole("region",{name:"相关资料与模型解释"});
-    await sources.getByRole("textbox",{name:"资料检索问题"}).fill("predecessor");
-    const response=page.waitForResponse(r=>r.url().includes("/retrieval/search")&&r.request().method()==="POST");
-    await sources.getByRole("button",{name:"查找",exact:true}).click();
-    expect((await response).ok()).toBeTruthy();
-    return sources;
+  async function findSource() {
+    const response = await page.request.post("/api/v1/retrieval/search", {headers, data:{
+      query:"predecessor", knowledge_id:chunk.knowledge_id, mode:"keyword", allow_external_query:false,
+    }});
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).items.find((hit:{title:string}) => hit.title === title);
   }
-  const explorer=await sources();
-  const hit=explorer.locator(".source-hit").filter({hasText:title});
-  await hit.locator("summary").click();
-  await expect(hit).toContainText("第 1 页");
-  await expect(hit.locator(".source-quote")).toContainText("one immediate predecessor");
-  await expect(hit.getByRole("checkbox")).toBeDisabled();
+  const hit = await findSource();
+  expect(hit.external_processing_allowed).toBe(false);
+  expect(hit.text).toContain("one immediate predecessor");
   expect((await page.request.patch(materialPath+"/external-consent",{headers,data:{allowed:true}})).ok()).toBeTruthy();
-  const allowed=await sources();
-  const explain=allowed.getByRole("button",{name:"解释所选资料"});
-  await expect(explain).toBeEnabled();
-  // A transient status read must resume polling the same job without sending the PDF twice.
-  let statusReads = 0;
-  let explanations = 0;
-  page.on("request", request => {
-    if (request.method() === "POST" && request.url().endsWith("/explanations")) explanations++;
-  });
-  await page.route(/\/api\/v1\/jobs\/[^/]+$/, async route => {
-    if (++statusReads === 1) await route.fulfill({ status: 503, json: { error: { message: "暂时无法查询" } } });
-    else await route.continue();
-  });
-  await explain.click();
-  const citation=allowed.locator(".answer-citation").filter({hasText:title});
-  await citation.locator("summary").click();
-  expect(statusReads).toBeGreaterThan(1);
-  expect(explanations).toBe(1);
-  await expect(citation).toContainText("第 1 页");
-  await expect(citation.locator(".source-quote")).toContainText("one immediate predecessor");
+  expect((await findSource()).external_processing_allowed).toBe(true);
+  const explanation = await page.request.post("/api/v1/explanations",{headers,data:{
+    knowledge_id:chunk.knowledge_id,query:"predecessor",source_keys:[hit.id],allow_external:true,
+  }});
+  expect(explanation.ok()).toBeTruthy();
+  const jobId = (await explanation.json()).id;
+  const result = async () => (await page.request.get("/api/v1/jobs/"+jobId,{headers})).json();
+  await expect.poll(async () => (await result()).status).toBe("succeeded");
+  expect((await result()).result.sources).toContainEqual(expect.objectContaining({
+    id:hit.id, location:hit.location, text:expect.stringContaining("one immediate predecessor"),
+  }));
   expect((await page.request.delete(materialPath,{headers})).ok()).toBeTruthy();
-  const after=await sources();
-  await expect(after.locator(".source-hit").filter({hasText:title})).toHaveCount(0);
+  expect(await findSource()).toBeUndefined();
 });

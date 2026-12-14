@@ -33,7 +33,6 @@ import WorkflowWorkspace from "./components/WorkflowWorkspace.vue";
 import MaterialImportPanel from "./components/MaterialImportPanel.vue";
 import { useMessage } from "naive-ui";
 import KnowledgeAiTestEntry from "./components/KnowledgeAiTestEntry.vue";
-import SourceExplorer from "./components/SourceExplorer.vue";
 import type { CourseProgress } from "./features/map/course";
 const ManagementConsole = defineAsyncComponent(
   () => import("./components/ManagementConsole.vue"),
@@ -372,7 +371,6 @@ onMounted(learning.restore);
                 </header>
                 <KnowledgeAiTestEntry :knowledge-id="mapKnowledgeTarget" :progress="mapProgress" :call="learning.call"
                   @changed="workflow.run(refreshMapProgress)" @back="returnToMap" />
-                <SourceExplorer :knowledge-id="mapKnowledgeTarget" :knowledge-name="knowledgeName(mapKnowledgeTarget)" :call="learning.call" />
               </section>
               <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
                     :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { createRequestId } from "../../requestId";
 import QuestionAssistant from "../../components/QuestionAssistant.vue";
-import SourceExplorer from "../../components/SourceExplorer.vue";
 import { computed, onMounted, ref } from "vue";
 import { NButton, NAlert, useMessage } from "naive-ui";
 import type { CourseCall, CourseQuestion, CourseFeedback } from "./course";
@@ -20,7 +19,6 @@ const error = ref("");
 const question = computed(() => task.value?.questions.find(q => q.key === task.value?.next_question_key));
 const feedback = ref<CourseFeedback & {attempt_id:string}>();
 const answeredQuestion = computed(() => task.value?.questions.find(q => q.key === feedback.value?.question_key));
-const showSources=ref(false);
 const assistantQuestion = computed(() => question.value ?? answeredQuestion.value);
 
 const assistantFeedback = computed(() => assistantQuestion.value?.key === feedback.value?.question_key ? feedback.value : undefined);
@@ -58,7 +56,7 @@ async function submit() {
     active.attempts.push(result);
     const done = new Set(active.attempts.map(a => a.question_key));
     active.next_question_key = active.questions.find(q => !done.has(q.key))?.key ?? null;
-    feedback.value = result; showSources.value=false;
+    feedback.value = result;
     selected.value = ""; pendingId.value = ""; emit("changed");
   });
 }
@@ -76,10 +74,6 @@ onMounted(() => open(false));
       <p>本轮已答 {{task.attempts.length}} / {{task.questions.length}} 题</p>
       <p v-if="feedback" role="status">{{feedback.correct ? '答对了' : '答错了'}} · 正确选项 {{feedback.answer.option_id}}。{{feedback.explanation}}
       </p>
-      <NButton v-if="feedback" text @click="showSources=!showSources">查看本题资料与解释</NButton>
-      <SourceExplorer v-if="feedback && showSources" :key="feedback.attempt_id" :knowledge-id="knowledgeId"
-        :knowledge-name="answeredQuestion?.stem || knowledgeId"
-        :attempt-id="feedback.attempt_id" :call="call" @materials="$emit('materials')"/>
       <form v-if="question" @submit.prevent="submit">
         <fieldset :disabled="busy || !!pendingId"><legend>{{question.stem}}</legend>
           <label v-for="o in question.options" :key="o.id"><input v-model="selected" type="radio" name="preset-option" :value="o.id"/> {{o.text}}</label>
