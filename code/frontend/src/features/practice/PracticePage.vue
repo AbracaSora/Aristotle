@@ -8,7 +8,7 @@ import QuestionAssistant from "../../components/QuestionAssistant.vue";
 import SourceExplorer from "../../components/SourceExplorer.vue";
 const props = defineProps<{
   show: boolean;
-  review?: boolean;
+  title?: string;
   pointPractice?: boolean;
   task: Task | null;
   submitting: boolean;
@@ -27,25 +27,13 @@ const emit = defineEmits<{
   materials: [];
 }>();
 const index = ref(0),
-  selected = ref<string | null>(null),
-  finished = ref(false);
+  selected = ref<string | null>(null);
 const explanationOpen = ref(false);
 const drafts = new Map<string, string>();
 const question = computed(() => props.task?.questions[index.value]);
-const reviewAnswers = ref<Record<string, string>>({});
-const savedAnswer = computed(() => props.task?.attempts.find(a => a.question_key === question.value?.key));
-const feedback = computed(() => {
-  const saved = savedAnswer.value;
-  if (!props.review || !saved) return saved;
-  const answer = reviewAnswers.value[saved.question_key];
-  return answer ? { ...saved, selected: answer, correct: answer === saved.answer } : undefined;
-});
-function reviewKey() { return "aristotle-review:" + props.task?.id; }
+const feedback = computed(() => props.task?.attempts.find(a => a.question_key === question.value?.key));
 function submitAnswer() {
-  if (!selected.value || !question.value) return;
-  if (!props.review) return emit("submit", question.value.key, selected.value);
-  reviewAnswers.value[question.value.key] = selected.value;
-  localStorage.setItem(reviewKey(), JSON.stringify(reviewAnswers.value));
+  if (selected.value && question.value) emit("submit", question.value.key, selected.value);
 }
 const uncertain = computed(
   () =>
@@ -55,26 +43,16 @@ const uncertain = computed(
 const score = computed(
   () => props.task?.attempts.filter((a) => a.correct).length || 0,
 );
-const firstMissing = computed(() => props.task?.questions.findIndex(q => props.review
-  ? !reviewAnswers.value[q.key]
-  : !props.task?.attempts.some(a => a.question_key === q.key)) ?? -1);
+const firstMissing = computed(() => props.task?.questions.findIndex(q =>
+  !props.task?.attempts.some(a => a.question_key === q.key)) ?? -1);
 function currentSelection() {
   if (uncertain.value) return props.pending?.selected ?? null;
-  return feedback.value?.selected || (!props.review && drafts.get(question.value?.key || "")) || null;
+  return feedback.value?.selected || drafts.get(question.value?.key || "") || null;
 }
 function initialize() {
-  if (props.review) {
-    try { reviewAnswers.value = JSON.parse(localStorage.getItem(reviewKey()) || "{}") || {}; }
-    catch { reviewAnswers.value = {}; }
-    if (props.task?.questions.every(q => reviewAnswers.value[q.key])) {
-      reviewAnswers.value = {};
-      localStorage.removeItem(reviewKey());
-    }
-  }
-  const pendingIndex = !props.review && props.pending
+  const pendingIndex = props.pending
     ? props.task?.questions.findIndex(q => q.key === props.pending?.questionKey) ?? -1 : -1;
   const first = pendingIndex >= 0 ? pendingIndex : firstMissing.value;
-  finished.value = false;
   index.value = first >= 0 ? first : Math.max(0, (props.task?.questions.length ?? 1) - 1);
   selected.value = currentSelection();
 }
@@ -87,6 +65,7 @@ watch(
 watch(
   () => props.task?.id,
   () => {
+    drafts.clear();
     if (props.show) initialize();
   },
 );
@@ -101,8 +80,6 @@ watch(
 function next() {
   if (firstMissing.value >= 0) {
     index.value = index.value + 1 < (props.task?.questions.length ?? 0) ? index.value + 1 : firstMissing.value;
-  } else if (props.review) {
-    finished.value = true;
   } else {
     emit("complete");
   }
@@ -111,17 +88,17 @@ function next() {
 
 <template>
   <section v-if="show" class="practice-page" aria-label="独立答题页面">
-    <header class="section-heading"><div class="practice-heading"><h1>{{ task?.goal?.title || '答题练习' }}</h1></div><NButton size="small" quaternary :disabled="submitting || loading" @click="emit('update:show', false)">返回学习空间</NButton></header>
+    <header class="section-heading"><div class="practice-heading"><h1>{{ title || task?.goal?.title || '答题练习' }}</h1></div><NButton size="small" quaternary :disabled="submitting || loading" @click="emit('update:show', false)">返回学习空间</NButton></header>
     <template v-if="task">
       <NAlert v-if="error" type="warning" class="notice" role="alert">{{
         error
       }}</NAlert>
-      <div v-if="pointPractice && !review && task.lifecycle === 'completed'" class="completion">
-        <h2>知识点练习已完成</h2>
+      <div v-if="pointPractice && task.lifecycle === 'completed'" class="completion">
+        <h2>{{ task.is_review ? "本次复习已完成" : "知识点练习已完成" }}</h2>
         <p>答对 {{ score }} / {{ task.questions.length }} 题。</p>
         <NButton type="primary" @click="emit('backMap')">返回学习地图</NButton>
       </div>
-      <template v-else-if="!review && task.lifecycle === 'completed' && task.feedback">
+      <template v-else-if="task.lifecycle === 'completed' && task.feedback">
         <div class="completion">
           <Check :size="38" />
           <h2>
@@ -169,11 +146,6 @@ function next() {
           已完成复习，查看反馈
         </NButton>
       </template>
-      <div v-else-if="review && finished" class="completion">
-        <h2>本次复习已完成</h2>
-        <p>答对 {{ task.attempts.filter(a => reviewAnswers[a.question_key] === a.answer).length }} / {{ task.questions.length }} 题。</p>
-        <NButton type="primary" @click="emit('backMap')">返回学习地图</NButton>
-      </div>
       <template v-else-if="question">
         <QuestionAssistant v-if="call" :key="question.key + (feedback ? '-answered' : '')" :stem="question.prompt"
           :knowledge-id="question.knowledge_id" :options="question.options" :call="call"

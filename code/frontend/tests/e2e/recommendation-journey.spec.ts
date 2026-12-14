@@ -12,7 +12,7 @@ async function finishSegment(page: Page, answers: string[]) {
   }
 }
 
-test("应用诊断结束后一步进入推荐，从复习返回不同题目的复测", async ({ page }) => {
+test("兼容旧诊断API记录，推荐资料复习后使用不同题目的复测", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("textbox", { name: "账号" }).fill("review-learner");
   await page.getByRole("button", { name: /进入学习空间/ }).click();
@@ -20,14 +20,36 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await page.locator("#map-scope").click();
   await page.getByText("data-structures · 线性结构与栈", { exact: true }).click();
   await page.getByRole("button", { name: "确认范围" }).click();
-  await explain(page, "选择整章进行初诊，系统按知识点和认知维度收集证据。");
-  await page.getByRole("button", { name: "开始初始诊断" }).click();
-  await finishSegment(page, ["一对一", "0", "连续存储空间"]);
-  await page.getByRole("button", { name: "继续下一段诊断" }).click();
-  await finishSegment(page, ["最近放上的盘子先取走", "后调用的函数先返回", "只在一端执行入栈和出栈"]);
-  await page.getByRole("button", { name: "继续下一段诊断" }).click();
-  await finishSegment(page, ["2", "B", "1"]);
-  await page.getByRole("button", { name: "查看下一步安排" }).click();
+  // Legacy diagnosis remains available through the API for existing learners.
+  const token = await page.evaluate(() => sessionStorage.getItem("aristotle-api-token"));
+  const headers = {Authorization: "Bearer " + token};
+  const initial = await page.request.post("/api/v1/diagnostics", {headers, data:{}});
+  expect(initial.ok()).toBeTruthy();
+  const round = await initial.json();
+  expect(round.kind).toBe("initial");
+  expect(round.segments).toHaveLength(3);
+  const answers = [["一对一", "0", "连续存储空间"],
+    ["最近放上的盘子先取走", "后调用的函数先返回", "只在一端执行入栈和出栈"], ["2", "B", "1"]];
+  for (const [i, segment] of round.segments.entries()) {
+    const id = segment.task_id;
+    expect((await page.request.post(`/api/v1/tasks/${id}/actions`, {headers,data:{action:"accept"}})).ok()).toBeTruthy();
+    const task = await (await page.request.get(`/api/v1/tasks/${id}`, {headers})).json();
+    expect(task.questions).toHaveLength(3);
+    for (const [j, question] of task.questions.entries()) {
+      const saved = await page.request.post(`/api/v1/tasks/${id}/attempts`, {headers,data:{
+        question_key:question.key, selected:answers[i][j], submission_id:crypto.randomUUID(),
+      }});
+      expect(saved.ok()).toBeTruthy();
+    }
+    const completed = await page.request.post(`/api/v1/tasks/${id}/actions`, {headers,data:{action:"complete"}});
+    expect((await completed.json()).task.lifecycle).toBe("completed");
+  }
+  const context = await (await page.request.get("/api/v1/learning-context", {headers})).json();
+  expect(context.initial_completed).toBe(true);
+  expect(context.diagnostic.status).toBe("completed");
+  await page.reload();
+  await page.getByRole("button",{name:"当前学习安排"}).click();
+  await page.getByRole("button",{name:"生成学习安排"}).click();
   const accept = page.getByRole("button", { name: "接受安排并开始" });
   await expect(accept).toBeVisible();
   await expect(page.getByText("应用：3 题，正确率 0%", { exact: true })).toBeVisible();
@@ -48,7 +70,7 @@ test("应用诊断结束后一步进入推荐，从复习返回不同题目的�
   await page.getByRole("menuitem", { name: "学习记录" }).click();
   const portrait = page.getByRole("region", { name: "学习画像" });
   await portrait.getByRole("button", { name: "为我生成画像" }).click();
-  await expect(portrait).toContainText("下一步练习");
+  await expect(portrait).toContainText("累计有效作答 12 次");
   await expect(portrait.getByRole("button", { name: "重新生成画像" })).toBeEnabled();
   const row = page.locator(".history-row").filter({ has: page.getByRole("heading", { name: /空栈依次 push/ }) });
   await expect(row).toHaveCount(1);

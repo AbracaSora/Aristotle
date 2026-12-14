@@ -459,7 +459,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 
 同 submission_id、同答案重试返回原结果且 replayed=true；同 ID 不同内容返回 409。已提交试卷禁止修改或换 ID 再评分。生成未完成返回 409；试卷不可访问返回 404；无效或不完整答案返回 422。标准答案、解析及可展示 Prompt 仅在整卷提交后返回。
 
-提交时可附带 `client_context`：`elapsed_seconds`、`used_hint`、`learning_goal`，全部可选，仅用于反馈。后端同时读取当前用户最近默认 5 条、硬上限 20 条有效提交，按时间倒序，仅取题目键、知识点、正确性、提示使用、耗时和时间等白名单字段；不允许跨用户访问。历史读取失败不得回滚本次判分。响应增加 `learning_feedback` 和 `events`；反馈先判分后生成，AI 失败时降级为规则文案；无新事件返回 `[]`，前端按 event_id 去重。
+提交时可附带 `client_context`：`elapsed_seconds`、`used_hint`、`learning_goal`，全部可选，仅用于反馈。后端同时读取当前用户在本次交卷前最近 20 条有效作答（不足 20 条时全部读取），按时间倒序，仅取题目键、知识点、正确性、提示使用、耗时和时间等白名单字段；不允许跨用户访问。历史读取失败不得回滚本次判分。响应增加 `learning_feedback` 和 `events`；反馈先判分后生成，AI 失败时降级为规则文案；无新事件返回 `[]`，前端按 event_id 去重。
 
 ### 8.7 查询单个知识点状态
 
@@ -557,7 +557,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 
 `client_context` 允许 `elapsed_seconds`（0–86400）、`used_hint`（布尔）、`learning_goal`（最多 500 字符），均可省略或为 null。未记录的历史提示/耗时返回 null，不推断为 0 或 false。上下文只用于建议，不能影响分数、完成度、掌握度或解锁。
 
-后端读取本人最近默认 5 条、硬上限 20 条已提交题目记录（预设/诊断作答及此前已提交小测，不含本卷），仅提取 question_key、knowledge_id、correct、used_hint、elapsed_seconds、created_at；不包含答案、私人资料或其他用户记录。历史查询失败时使用空上下文；已保存判分不回滚。
+后端按交卷时间截取本人此前最近 20 条已提交题目记录（不足 20 条取全部）。预设练习、订正、诊断和此前的小测按题合并，排除个人加练、本卷与交卷后新增的作答。历史明细仅提取 question_key、knowledge_id、correct、used_hint、elapsed_seconds、created_at；不包含答案、私人资料或其他用户记录。历史查询失败时使用空上下文；已保存判分不回滚。
 
 `learning_feedback` 字段：
 

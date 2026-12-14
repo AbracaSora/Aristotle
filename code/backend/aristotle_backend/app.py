@@ -27,6 +27,7 @@ from .db import (
 from .deletion_journal import replay_deletions
 from .flow_routes import install_flow_routes
 from .legacy_content_routes import install_legacy_content_routes
+from .portrait_routes import install_portrait_routes
 from .schemas import (
     ErrorView,
 )
@@ -57,6 +58,7 @@ def create_app(database_url: str | None = None, *, demo_home: bool = True):
     install_curriculum_routes(app, get_db, student, maintainer)
     install_flow_routes(app, services)
     install_assistance_routes(app, services)
+    install_portrait_routes(app)
     app.state.dummy_hash = hash_password("unused-" + secrets.token_urlsafe(16))
     return app
 

@@ -22,6 +22,7 @@ from .providers import GenerationPrompt, ModelContext, ProviderFailure, generate
 from .schemas import Input, Text
 
 logger = logging.getLogger(__name__)
+FEEDBACK_HISTORY_LIMIT = 20
 
 
 class LearningFeedback(Input):
@@ -52,9 +53,9 @@ def prior_paper_answers(db, paper, limit):
             }
 
 
-def recent_history(db, paper, limit=5):
+def recent_history(db, paper, limit=FEEDBACK_HISTORY_LIMIT):
     user_id = paper.user_id
-    limit = min(20, max(1, limit))
+    limit = min(FEEDBACK_HISTORY_LIMIT, max(1, limit))
     rows = db.execute(
         select(Attempt, Question.knowledge_id)
         .join(Question, Question.key == Attempt.question_key)

@@ -3,8 +3,9 @@ import { ref } from 'vue';
 import {courseLabel,type CourseCall,type CourseProgress} from '../features/map/course';
 import PresetPractice from '../features/map/PresetPractice.vue';
 import FinalPaper from '../features/map/FinalPaper.vue';
+import PersonalAiPractice from '../features/map/PersonalAiPractice.vue';
 
-const assistantArea = ref<"preset" | "paper">("preset");
+const assistantArea = ref<"preset" | "paper" | "personal">("preset");
 defineProps<{knowledgeId:string;progress:CourseProgress;call:CourseCall}>();
 defineEmits<{changed:[]; materials:[]; back:[]}>();
 </script>
@@ -16,5 +17,7 @@ defineEmits<{changed:[]; materials:[]; back:[]}>();
     <PresetPractice :assistant-active="assistantArea === 'preset'" @focusin="assistantArea='preset'" @pointerdown="assistantArea='preset'" @back="$emit('back')" @materials="$emit('materials')" :knowledge-id="knowledgeId" :call="call" @changed="$emit('changed')" />
     <FinalPaper :assistant-active="assistantArea === 'paper'" @focusin="assistantArea='paper'" @pointerdown="assistantArea='paper'" @back="$emit('back')" :knowledge-id="knowledgeId" :eligible="progress.ai_test_eligible" :call="call" @changed="$emit('changed')" />
   </template>
+  <PersonalAiPractice v-if="progress.unlocked" :key="knowledgeId" :knowledge-id="knowledgeId" :unlocked="progress.unlocked"
+    :call="call" :assistant-active="assistantArea === 'personal'" @focusin="assistantArea='personal'" @pointerdown="assistantArea='personal'" />
 </section></template>
 <style scoped>.course-entry{padding:20px 27px;border-top:1px solid #edf0e9}.course-entry p{line-height:1.7}</style>

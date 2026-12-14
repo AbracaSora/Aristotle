@@ -15,7 +15,7 @@ docker pull pgvector/pgvector:pg17
 | `uv run --locked python scripts/run_checks.py --open` | 代表性学习规则与进度测试、应用安全回归、Bandit 中高风险扫描、Vitest 单测与 TypeScript 检查、Vue 生产构建、独立 PostgreSQL 发布冒烟。 |
 | `uv run --locked python scripts/run_checks.py --full --open` | 用全部后端 pytest 替换代表用例，生成后端分支覆盖 HTML，在新建的 PostgreSQL 容器中再执行全部集成用例，另以本次构建的发布产物启动预览，跑现有 Playwright 浏览器流程。安全专项中的部分用例也属于全量后端；分组数量应分别阅读。 |
 
-完整模式首次使用前，在 `code/frontend` 运行 `npx playwright install chromium`；已安装 Chrome 的机器也可按已有 Playwright 配置设置 `PLAYWRIGHT_CHANNEL=chrome`。浏览器回归启动独立测试服务，需要本机 18021、15180 端口空闲。课堂模式使用随机回环端口和独立临时 PostgreSQL 容器，可以单独运行。两种模式都关闭项目 dotenv 加载，个人资料、业务库和真实模型凭据不作为测试输入。
+完整模式首次使用前，在 `code/frontend` 运行 `npx playwright install chromium`；已安装 Chrome 的机器也可按已有 Playwright 配置设置 `PLAYWRIGHT_CHANNEL=chrome`。浏览器回归分别启动已发布课程（18021、15180）和仅有图谱（18022、15181）两套服务，需要四个端口空闲。课堂模式使用随机回环端口和独立临时 PostgreSQL 容器，可以单独运行。两种模式都关闭项目 dotenv 加载，个人资料、业务库和真实模型凭据不作为测试输入。
 
 ## 报告怎么读
 

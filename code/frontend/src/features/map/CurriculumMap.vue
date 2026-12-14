@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, ref } from 'vue';
 import { NButton, NAlert } from 'naive-ui';
-import type { KnowledgeGraph, KnowledgeState, Scope } from '../../types';
+import type { KnowledgeGraph, Scope } from '../../types';
 import TerrainMap from './TerrainMap.vue';
-import { flagColor, graphCorrectCounts, courseStates, courseState, type CourseCall, type Subject, type CourseProgress } from './course';
+import { flagColor, graphPointState, courseStates, courseState, type CourseCall, type Subject, type CourseProgress, type GraphProgress } from './course';
 
 const props = defineProps<{call: CourseCall}>();
 const emit = defineEmits<{start: [id: string, chapter: string, progress?: CourseProgress]}>();
@@ -18,25 +18,16 @@ const chapter = computed(() => subject.value?.chapters.find(item => item.id === 
 const points = computed(() => chapter.value?.knowledge_points ?? []);
 const locations = computed(() => new Map(subjects.value.flatMap(s => s.chapters.flatMap(c =>
   c.knowledge_points.map(p => [p.id, { subject: s, chapter: c, point: p }] as const)))));
-const graphLocks = ref(new Map<string, string[]>());
-
-const graphCorrect = ref<Record<string, number>>({});
-const graphCompletion = ref<Record<string, { completed: number; total: number }>>({});
+const graphProgress = ref<Record<string, GraphProgress>>({});
 
 async function loadGraphCatalog() {
   const [graph, scopes, completion] = await Promise.all([
-    props.call<KnowledgeGraph & { states: KnowledgeState[] }>('/knowledge-map'),
+    props.call<KnowledgeGraph>('/knowledge-map'),
     props.call<{ items: Scope[] }>('/scopes'),
-    props.call<typeof graphCompletion.value>('/curriculum-progress'),
+    props.call<Record<string, GraphProgress>>('/curriculum-progress'),
   ]);
-  graphCompletion.value = completion;
-  graphCorrect.value = Object.values(completion).some(p => p.total > 0 && p.completed === p.total)
-    ? await graphCorrectCounts(props.call) : {};
+  graphProgress.value = completion;
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
-  const states = new Map(graph.states.map(state => [state.knowledge_id, state.status]));
-  graphLocks.value = new Map(graph.nodes.map(node => [
-    node.id, node.prerequisites.filter(id => states.get(id) !== 'provisional'),
-  ]));
   const catalog = new Map<string, Subject>();
   for (const scope of scopes.items.filter(scope => scope.published)) {
     const points = scope.knowledge_ids.flatMap(id => {
@@ -54,7 +45,7 @@ async function loadGraphCatalog() {
 }
 function pointState(id: string) {
   if (progress.value[id]) return courseState(progress.value[id]);
-  return graphLocks.value.get(id)?.length === 0 ? courseStates.available : courseStates.locked;
+  return graphPointState(graphProgress.value[id]);
 }
 async function locatePoint(id: string) {
   const location = locations.value.get(id);
@@ -69,9 +60,9 @@ const regions = computed(() => (subject.value?.chapters ?? []).map(c => ({
 })));
 const visibleNodes = computed(() => chapter.value ? points.value.map(p => ({
   id: p.id, title: p.name, description: pointState(p.id).label, locked: pointState(p.id) === courseStates.locked,
-  color: flagColor(progress.value[p.id]?.completed_count ?? graphCompletion.value[p.id]?.completed ?? 0,
-    progress.value[p.id]?.total_count ?? graphCompletion.value[p.id]?.total ?? 0,
-    progress.value[p.id]?.latest_correct_count ?? graphCorrect.value[p.id] ?? 0),
+  color: flagColor(progress.value[p.id]?.completed_count ?? graphProgress.value[p.id]?.completed ?? 0,
+    progress.value[p.id]?.total_count ?? graphProgress.value[p.id]?.total ?? 0,
+    progress.value[p.id]?.latest_correct_count ?? graphProgress.value[p.id]?.latest_correct_count ?? 0),
 })) : regions.value);
 const edges = computed(() => {
   const visible = new Set(points.value.map(p => p.id));
@@ -84,7 +75,7 @@ async function load() {
     const [catalog, rows] = await Promise.all([
       props.call<Subject[]>('/subjects'), props.call<CourseProgress[]>('/progress'),
     ]);
-    graphLocks.value.clear();
+    graphProgress.value = {};
     subjects.value = catalog.length ? catalog : await loadGraphCatalog();
     progress.value = Object.fromEntries(rows.map(p => [p.knowledge_id, p]));
     if (!subjects.value.some(s => s.id === subjectId.value)) subjectId.value = (subjects.value.find(s => s.chapters.length) ?? subjects.value[0])?.id ?? '';
@@ -124,12 +115,12 @@ onActivated(load);
       </nav>
       <article v-else class="panel">
         <div v-for="p in points" :key="p.id" class="curriculum-node">
-          <div><strong :id="'map-point-' + p.id" tabindex="-1">{{ p.name }}</strong><p>{{ pointState(p.id).label }} <template v-if="progress[p.id]">·
-            已完成 {{ progress[p.id]?.completed_count ?? 0 }} / {{ progress[p.id]?.total_count ?? 0 }} 题</template></p>
+          <div><strong :id="'map-point-' + p.id" tabindex="-1">{{ p.name }}</strong><p>{{ pointState(p.id).label }} <template v-if="progress[p.id] || graphProgress[p.id]">·
+            已完成 {{ progress[p.id]?.completed_count ?? graphProgress[p.id]?.completed ?? 0 }} / {{ progress[p.id]?.total_count ?? graphProgress[p.id]?.total ?? 0 }} 题</template></p>
             <div v-if="p.prerequisite_ids.length" class="prerequisites">
               <template v-for="id in p.prerequisite_ids" :key="id">
                 <button type="button" @click="locatePoint(id)">
-                  {{ (progress[p.id]?.unmet_prerequisite_ids ?? graphLocks.get(p.id))?.includes(id) ? '待达标先修' : '先修' }} ·
+                  {{ (progress[p.id]?.unmet_prerequisite_ids ?? graphProgress[p.id]?.unmet_prerequisite_ids)?.includes(id) ? '待达标先修' : '先修' }} ·
                   {{ locations.get(id)?.point.name ?? id }}
                   <span v-if="locations.get(id)?.chapter.id !== chapterId">（{{ locations.get(id)?.chapter.name }}）</span>
                 </button>

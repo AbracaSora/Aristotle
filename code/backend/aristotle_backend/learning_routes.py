@@ -17,6 +17,7 @@ from .flow_schemas import (
     ScopeChoice,
     TaskAction,
 )
+from .graph_practice import complete_graph_round
 from .round_selection import chapter_rounds, require_completed_diagnostic, selection_for
 from .schemas import TaskInput
 from .workflow import (
@@ -217,6 +218,10 @@ def install(app, dependencies, services):
     def task_action(task_id: str, body: TaskAction, ctx=Depends(student_session)):
         lock_user(ctx.db, ctx.user.id)
         task = owned(ctx.db, Task, task_id, ctx.user)
+        if task.decision.get("graph_practice"):
+            complete_graph_round(ctx.db, task, body.action, ctx.request.app.state.clock())
+            ctx.db.commit()
+            return {"task": task_view(ctx.db, task), "replacement": None}
         progress = ctx.db.get(TaskProgress, task.id)
         if not progress:
             reject(409, "这是旧版练习记录，请从学习计划请求新任务")

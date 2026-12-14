@@ -26,7 +26,7 @@ from .db import (
     Task,
     User,
 )
-from .task_storage import store_task
+from .task_storage import shuffle_task, store_task
 
 POLICY = "mastery-v2"
 
@@ -392,5 +392,6 @@ def retry_preset(db, user_id, task_id, now):
         fail(409, "请先完成本轮预设练习")
     preset_questions(db, point)
     task = allocate_preset_task(db, user_id, point, now)
+    shuffle_task(db, task)
     previous.decision = {**previous.decision, "retry_task_id": task.id}
     return task, True

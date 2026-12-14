@@ -189,6 +189,7 @@ export interface TimelineItem {
   feedback: TaskFeedback | null;
 }
 export interface Task {
+  is_review?: boolean;
   id: string;
   lifecycle?: string;
   activity?: string;
@@ -205,7 +206,7 @@ export interface Task {
   graph_version: string;
   created_at: number;
   knowledge_id: string;
-  target_level: Level;
+  target_level: Level | null;
   question_keys: string[];
   reason: string;
   warnings: string[];

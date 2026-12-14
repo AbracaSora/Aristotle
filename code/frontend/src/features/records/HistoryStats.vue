@@ -40,7 +40,7 @@ const max = computed(() => Math.max(1, ...(stats.value?.subjects.map(([, n]) => 
 <template>
   <section class="stats" aria-label="全部作答统计">
     <template v-if="stats">
-      <LearningPortrait :stats="stats" />
+      <LearningPortrait :stats="stats" :call="call" />
       <article><h2>认知标签分布</h2><div class="distribution">
         <div class="ring" :style="{background:ring}"><div><strong>{{stats.total}}</strong><small>作答次数</small></div></div>
         <ul><li v-for="([label,count],i) in stats.levels" :key="label"><i :style="{background:colors[i]}"/>{{label}}<b>{{count}}</b></li></ul>

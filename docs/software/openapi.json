@@ -614,7 +614,20 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/GraphProgressView"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CurriculumProgressView"
+                      }
+                    ]
+                  },
+                  "type": "object",
+                  "title": "Response Curriculum Progress Api V1 Curriculum Progress Get"
+                }
               }
             }
           },
@@ -684,6 +697,113 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/knowledge-points/{knowledge_id}/reviews": {
+      "post": {
+        "tags": [
+          "学习"
+        ],
+        "summary": "Graph Review",
+        "operationId": "graph_review_api_v1_knowledge_points__knowledge_id__reviews_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knowledge Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "恢复未完成轮次",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tasks": {
@@ -8403,6 +8523,186 @@
           }
         }
       }
+    },
+    "/api/v1/me/learning-portrait": {
+      "get": {
+        "tags": [
+          "学习记录"
+        ],
+        "summary": "Latest",
+        "operationId": "latest_api_v1_me_learning_portrait_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortraitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "学习记录"
+        ],
+        "summary": "Generate",
+        "operationId": "generate_api_v1_me_learning_portrait_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortraitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortraitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -8967,6 +9267,24 @@
         ],
         "title": "CreateTest"
       },
+      "CurriculumProgressView": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "completed"
+        ],
+        "title": "CurriculumProgressView"
+      },
       "CurriculumPublication": {
         "properties": {
           "graph_version": {
@@ -9207,6 +9525,52 @@
           "nodes"
         ],
         "title": "GraphInput"
+      },
+      "GraphProgressView": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "latest_correct_count": {
+            "type": "integer",
+            "title": "Latest Correct Count"
+          },
+          "required_correct_count": {
+            "type": "integer",
+            "title": "Required Correct Count"
+          },
+          "prerequisite_qualified": {
+            "type": "boolean",
+            "title": "Prerequisite Qualified"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          },
+          "unmet_prerequisite_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmet Prerequisite Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "completed",
+          "latest_correct_count",
+          "required_correct_count",
+          "prerequisite_qualified",
+          "unlocked",
+          "unmet_prerequisite_ids"
+        ],
+        "title": "GraphProgressView"
       },
       "HistoryAttemptView": {
         "properties": {
@@ -9916,6 +10280,297 @@
           "text"
         ],
         "title": "Option"
+      },
+      "PortraitFinding": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "correct": {
+            "type": "integer",
+            "title": "Correct"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "dimensions",
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "total",
+          "correct",
+          "accuracy",
+          "kind"
+        ],
+        "title": "PortraitFinding"
+      },
+      "PortraitMetric": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "correct": {
+            "type": "integer",
+            "title": "Correct"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "total",
+          "correct",
+          "accuracy"
+        ],
+        "title": "PortraitMetric"
+      },
+      "PortraitRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id"
+        ],
+        "title": "PortraitRequest"
+      },
+      "PortraitResponse": {
+        "properties": {
+          "portrait": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortraitView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "portrait"
+        ],
+        "title": "PortraitResponse"
+      },
+      "PortraitStatistics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "correct": {
+            "type": "integer",
+            "title": "Correct"
+          },
+          "accuracy": {
+            "type": "number",
+            "title": "Accuracy"
+          },
+          "question_count": {
+            "type": "integer",
+            "title": "Question Count"
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/PortraitMetric"
+            },
+            "type": "array",
+            "title": "Dimensions"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/PortraitMetric"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/PortraitMetric"
+            },
+            "type": "array",
+            "title": "Chapters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "correct",
+          "accuracy",
+          "question_count",
+          "dimensions",
+          "subjects",
+          "chapters"
+        ],
+        "title": "PortraitStatistics"
+      },
+      "PortraitView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "window": {
+            "$ref": "#/components/schemas/PortraitWindow"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/PortraitStatistics"
+          },
+          "preferences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preferences"
+          },
+          "strengths": {
+            "items": {
+              "$ref": "#/components/schemas/PortraitFinding"
+            },
+            "type": "array",
+            "title": "Strengths"
+          },
+          "needs_practice": {
+            "items": {
+              "$ref": "#/components/schemas/PortraitFinding"
+            },
+            "type": "array",
+            "title": "Needs Practice"
+          },
+          "next_step": {
+            "type": "string",
+            "title": "Next Step"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "generated_at",
+          "window",
+          "statistics",
+          "preferences",
+          "strengths",
+          "needs_practice",
+          "next_step",
+          "limitations"
+        ],
+        "title": "PortraitView"
+      },
+      "PortraitWindow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "all_history",
+            "title": "Kind"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "title": "Ended At"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count"
+          },
+          "question_count": {
+            "type": "integer",
+            "title": "Question Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "started_at",
+          "ended_at",
+          "attempt_count",
+          "question_count"
+        ],
+        "title": "PortraitWindow"
       },
       "PracticeAnswer": {
         "properties": {
@@ -11508,6 +12163,11 @@
       },
       "TaskView": {
         "properties": {
+          "is_review": {
+            "type": "boolean",
+            "title": "Is Review",
+            "default": false
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -11533,7 +12193,14 @@
             "title": "Knowledge Id"
           },
           "target_level": {
-            "$ref": "#/components/schemas/Level"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question_keys": {
             "items": {

@@ -378,3 +378,13 @@ class PracticeSheet(Base):
     error: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[float] = mapped_column(Float)
     started_at: Mapped[float | None] = mapped_column(Float)
+
+
+class LearningPortrait(Base):
+    __tablename__ = "learning_portraits"
+    __table_args__ = (UniqueConstraint("user_id", "request_id"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    request_id: Mapped[str] = mapped_column(String)
+    generated_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON)

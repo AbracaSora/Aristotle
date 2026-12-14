@@ -93,7 +93,7 @@ function next() {
       }}</NAlert>
       <NAlert v-for="warning in task.warnings" :key="warning" type="info" class="notice">{{ warning }}</NAlert>
       <p v-if="task.goal">
-        <strong>{{ task.goal.title }} · {{ levelLabels[task.target_level] }}</strong>
+        <strong>{{ task.goal.title }} · {{ task.target_level ? levelLabels[task.target_level] : "按每题认知维度" }}</strong>
         — {{ task.goal.description }}
       </p>
       <details v-if="task.resources?.length && task.questions.length" class="history-details">

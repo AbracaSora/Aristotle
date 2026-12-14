@@ -38,7 +38,6 @@ import type { CourseProgress } from "./features/map/course";
 const ManagementConsole = defineAsyncComponent(
   () => import("./components/ManagementConsole.vue"),
 );
-import { levelLabels } from "./types";
 import type { Material, Task } from "./types";
 const theme = {
   common: {
@@ -60,6 +59,7 @@ const {
   graph,
   state,
   history,
+  historyStatus,
   materials,
   task,
   error,
@@ -96,18 +96,6 @@ async function start() {
     error.value = "请先选择学习范围。";
     return;
   }
-  if (
-    !context.value.diagnostic ||
-    context.value.diagnostic.status === "active"
-  ) {
-    page.value = "学习安排";
-    if (!context.value.diagnostic) await workflow.begin();
-    const segment = context.value.diagnostic?.segments.find(
-      (s) => s.status !== "completed",
-    );
-    if (segment) await openTask(segment.task_id);
-    return;
-  }
   await workflow.recommend();
   page.value = "学习安排";
 }
@@ -118,6 +106,11 @@ async function nextStep() {
   page.value = "学习安排";
   quizOpen.value = false;
   if (await workflow.next()) quizOpen.value = true;
+}
+function openHistory() {
+  quizOpen.value = false;
+  page.value = "学习记录";
+  void learning.refreshHistory();
 }
 async function refreshAll() {
   await learning.refresh();
@@ -133,52 +126,29 @@ async function refreshAll() {
 const mapKnowledgeTarget = ref("");
 const mapProgress = ref<CourseProgress>();
 const openingPoint = ref(false);
-const mapSegments = ref<Task[]>([]);
-const mapReview = ref(false);
-const pointTasks = computed(() => page.value === "学习地图" ? mapSegments.value : []);
-const practiceTask = computed(() => {
-  const parts = pointTasks.value;
-  if (!parts.length) return task.value;
-  const attempts = parts.flatMap(part => part.attempts);
-  const complete = parts.every(part => part.lifecycle === "completed");
-  return {
-    ...parts[0],
-    questions: parts.flatMap(part => part.questions),
-    attempts,
-    lifecycle: complete ? "completed" : "active",
-    feedback: complete ? parts[parts.length - 1].feedback : null,
-  };
-});
-function rememberSegment(updated: Task) {
-  const i = mapSegments.value.findIndex(part => part.id === updated.id);
-  if (i >= 0) mapSegments.value[i] = updated;
-}
+const mapTask = ref<Task | null>(null);
+const pointPractice = computed(() => page.value === "学习地图" && !!mapTask.value);
+const practiceTask = computed(() => pointPractice.value ? mapTask.value : task.value);
 async function submitPractice(key: string, answer: string) {
-  const owner = pointTasks.value.find(part => part.questions.some(q => q.key === key));
-  if (owner && (task.value?.id !== owner.id || owner.lifecycle === "recommended")) {
-    if (!await workflow.open(owner.id)) return;
-  }
   await learning.submit(key, answer);
-  if (owner && task.value?.id === owner.id) rememberSegment(task.value);
+  if (pointPractice.value) mapTask.value = task.value;
 }
 async function finishPractice() {
-  const parts = pointTasks.value.length ? pointTasks.value : task.value ? [task.value] : [];
-  for (const part of parts) {
-    if (part.lifecycle === "completed") continue;
-    const completed = await workflow.act("complete", part.id);
-    if (completed) {
-      rememberSegment(completed);
-      continue;
-    }
-    // A lost response can leave a successfully finished task on the server.
-    try {
-      const saved = await learning.call<Task>(`/tasks/${part.id}`);
-      if (saved.lifecycle !== "completed") return;
-      learning.selectTask(saved);
-      rememberSegment(saved);
-      error.value = "";
-    } catch { return; }
+  const active = practiceTask.value;
+  if (!active || active.lifecycle === "completed") return;
+  const completed = await workflow.act("complete", active.id);
+  if (completed) {
+    if (pointPractice.value) mapTask.value = completed;
+    return;
   }
+  // A lost response can leave a successfully finished task on the server.
+  try {
+    const saved = await learning.call<Task>(`/tasks/${active.id}`);
+    if (saved.lifecycle !== "completed") return;
+    learning.selectTask(saved);
+    if (pointPractice.value) mapTask.value = saved;
+    error.value = "";
+  } catch { /* Keep the original error so the student can retry. */ }
 }
 const message = useMessage();
 async function refreshMapProgress() {
@@ -190,7 +160,7 @@ function returnToMap() {
   quizOpen.value = false;
   page.value = "学习地图";
 }
-async function openMapKnowledge(id: string, chapter: string, progress?: CourseProgress) {
+async function openMapKnowledge(id: string, _chapter: string, progress?: CourseProgress) {
   if (openingPoint.value || flowLoading.value) return;
   mapKnowledgeTarget.value = id;
   mapProgress.value = progress;
@@ -200,26 +170,19 @@ async function openMapKnowledge(id: string, chapter: string, progress?: CoursePr
   }
   openingPoint.value = true;
   try {
-    if (context.value?.selected_scope?.id !== chapter && !await workflow.choose(chapter)) return;
-    const newReview = context.value?.diagnostic?.status !== "active" && context.value?.initial_completed;
-    if (context.value?.diagnostic?.status !== "active") {
-      if (!await workflow.begin(context.value?.initial_completed ? id : undefined)) return;
-    }
-    const segments = context.value?.diagnostic?.segments.filter(s => s.knowledge_id === id) || [];
-    if (segments.length) {
-      const parts = await workflow.run(() => Promise.all(segments.map(segment =>
-        learning.call<Task>(`/tasks/${segment.task_id}`))));
-      if (!parts) return;
-      const pendingPart = parts.find(part => learning.pendingFor(part.id));
-      learning.selectTask(pendingPart ?? parts.find(part => part.lifecycle !== "completed") ?? parts[0]);
-      mapSegments.value = parts;
-      mapReview.value = parts.every(part => part.lifecycle === "completed");
-      quizOpen.value = true;
-      if (mapReview.value || newReview) message.info("本次为复习模式", { duration: 2500 });
-    } else error.value = "当前测试没有这个知识点的题目。请在「当前学习安排」完成本轮测试。";
+    const opened = await workflow.review(id);
+    if (!opened) return;
+    mapTask.value = opened;
+    quizOpen.value = true;
+    if (opened.is_review) message.info("本次为复习模式", { duration: 2500 });
   } finally {
     openingPoint.value = false;
   }
+}
+async function rebuildPractice() {
+  quizOpen.value = false;
+  if (pointPractice.value) await openMapKnowledge(mapKnowledgeTarget.value, "");
+  else if (await workflow.rebuild()) quizOpen.value = true;
 }
 async function chooseScope(id: string) {
   if (await workflow.choose(id)) quizOpen.value = false;
@@ -256,8 +219,7 @@ watch(
     materialOpen.value = false;
     sidebarExpanded.value = false;
     mapKnowledgeTarget.value = "";
-    mapSegments.value = [];
-    mapReview.value = false;
+    mapTask.value = null;
     page.value = homePage();
     if (user.value && location.hash === "#register") {
       window.history.replaceState(window.history.state, "", location.pathname + location.search);
@@ -295,7 +257,7 @@ onMounted(learning.restore);
         <div class="profile">
             <NDropdown v-if="user.role === 'student'" trigger="click" placement="right-end" :node-props="() => ({ role: 'menuitem' })"
               :options="[{label:'学习记录',key:'history'}, {label:'退出登录',key:'logout'}]"
-              @select="key => { if (key === 'history') { quizOpen = false; page = '学习记录'; } else learning.logout(); }">
+              @select="key => { if (key === 'history') openHistory(); else learning.logout(); }">
               <button class="avatar student-avatar" type="button" aria-haspopup="menu" :aria-label="user.username + ' 的用户菜单'"
                 :disabled="busy || submitting || mutating">{{ user.username[0]?.toUpperCase() }}</button>
             </NDropdown>
@@ -318,7 +280,7 @@ onMounted(learning.restore);
         <header v-if="!immersive" class="topbar">
           <span>学习空间 <span class="separator">/</span> {{ page }}</span>
           <div class="actions">
-            <span>● &nbsp;
+            <span v-if="page === '学习安排'">● &nbsp;
               {{ context?.selected_scope?.title || "尚未选择范围" }}</span>
 
             <NButton text size="small" :disabled="busy || submitting || mutating" @click="learning.logout">退出 / 切换账号
@@ -332,18 +294,10 @@ onMounted(learning.restore);
               <KeepAlive><CurriculumMap v-if="!quizOpen && page === '学习地图' && user.role === 'student'" :call="learning.call" @start="openMapKnowledge" :key="user.id">
                 <NButton @click="page = '学习安排'">当前学习安排</NButton>
               </CurriculumMap></KeepAlive>
-    <PracticePage :point-practice="!!pointTasks.length" :review="!!pointTasks.length && mapReview" v-model:show="quizOpen" :task="practiceTask" :submitting="submitting" :loading="busy || flowLoading"
+    <PracticePage :title="pointPractice ? knowledgeName(mapKnowledgeTarget) : undefined" :point-practice="pointPractice" v-model:show="quizOpen" :task="practiceTask" :submitting="submitting" :loading="busy || flowLoading"
       :error="error" :pending="pendingSubmission" :call="learning.call" @submit="submitPractice"
       @back-map="returnToMap" @next-task="nextStep" @complete="finishPractice"
-      @rebuild="
-        async () => {
-          quizOpen = false;
-          if (await workflow.rebuild()) {
-            if (pointTasks.length && context?.selected_scope) await openMapKnowledge(mapKnowledgeTarget, context.selected_scope.id);
-            else quizOpen = true;
-          }
-        }
-      " />
+      @rebuild="rebuildPractice" />
           <template v-if="!quizOpen && user.role !== 'student'">
             <ManagementConsole :key="user.id" :user="user" :call="learning.call" />
           </template>
@@ -354,7 +308,7 @@ onMounted(learning.restore);
                   {{ page }}
                 </h1>
               </div>
-              <NButton secondary :loading="busy" @click="refreshAll"><template #icon>
+              <NButton secondary :loading="busy || (page === '学习记录' && historyStatus === 'loading')" @click="refreshAll"><template #icon>
                   <RefreshCw :size="15" />
                 </template>刷新学习状态</NButton>
             </div>
@@ -374,9 +328,9 @@ onMounted(learning.restore);
                   @changed="workflow.run(refreshMapProgress)" @back="returnToMap" />
                 <SourceExplorer :knowledge-id="mapKnowledgeTarget" :knowledge-name="knowledgeName(mapKnowledgeTarget)" :call="learning.call" />
               </section>
-              <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
+              <WorkflowWorkspace v-if="page === '学习安排'" compact show-scope direct-practice :knowledge-name="knowledgeName" :scopes="scopes" :context="context" :timeline="timeline"
                     :loading="flowLoading || busy" @choose="chooseScope" @diagnose="start()"
-                    @recommend="workflow.recommend()" @open="openTask"
+                    @recommend="start()" @open="openTask"
                     @action="(action, id) => workflow.act(action, id)" @next="nextStep" />
             </template>
             <template v-else-if="page === '我的资料'">
@@ -424,6 +378,11 @@ onMounted(learning.restore);
             </template>
             <template v-else>
               <NButton size="small" @click="page = homePage()">返回学习地图</NButton>
+              <p v-if="historyStatus === 'loading'" role="status">正在读取最新作答记录…</p>
+              <p v-else-if="historyStatus === 'failed'" role="alert">
+                学习记录未更新。<NButton text @click="learning.refreshHistory">重试读取</NButton>
+              </p>
+              <template v-else>
               <HistoryStats :key="user.id" :history="history" :call="learning.call" />
               <h2>作答记录（{{ history.total }}）</h2>
               <section v-if="reportKey" class="panel">
@@ -449,6 +408,7 @@ onMounted(learning.restore);
                 </p>
               </details>
               <HistoryList :history="history" :busy="busy" @report="reportKey = $event" @more="learning.loadMore" />
+              </template>
             </template>
           </template>
           <NButton v-if="!immersive" class="mobile-logout" secondary :disabled="busy || submitting || mutating" @click="learning.logout">

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("新学生注册后进入诊断，退出后可用同一账号登录", async ({ page }) => {
+test("新学生注册后点地图练习，退出后可用同一账号登录", async ({ page }) => {
   const username = "新同学_" + Date.now();
   const password = crypto.randomUUID();
   await page.goto("/");
@@ -15,11 +15,8 @@ test("新学生注册后进入诊断，退出后可用同一账号登录", async
   await expect(page.getByRole("alert")).toContainText("两次输入的密码不一致");
   await page.getByLabel("确认密码", {exact: true}).fill(password);
   await register.click();
-  await page.getByRole("button", {name:"当前学习安排"}).click();
-  await page.locator("#map-scope").click();
-  await page.getByText("data-structures · 线性结构与栈", {exact:true}).click();
-  await page.getByRole("button", {name:"确认范围"}).click();
-  await page.getByRole("button", {name:"开始初始诊断"}).click();
+  await page.getByRole("button", {name:"线性结构与栈（演示章）", exact:true}).click();
+  await page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础", {exact:true})}).getByRole("button", {name:"进入学习"}).click();
   const quiz = page.getByRole("region", {name:"独立答题页面"});
   await quiz.locator(".answers .n-radio").first().click();
   await quiz.getByRole("button", {name:"提交答案"}).click();

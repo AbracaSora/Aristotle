@@ -11,6 +11,7 @@ describe("学习记录统计", () => {
         { id: "3", task_id: "t", question_key: "other", level: "understand", correct: false },
       ] };
       if (path === "/subjects") return [];
+      if (path === "/scopes") return {items:[{id:"basics", title:"数据结构 · 基本概念", published:true, knowledge_ids:["DS-basics"]}]};
       if (path === "/tasks/t") return { questions: [{ key: "q", knowledge_id: "DS-basics" }, { key: "other", knowledge_id: "unknown" }] };
       throw new Error(path);
     });

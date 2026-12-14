@@ -130,7 +130,8 @@ if __name__ == "__main__":
             demo_user = db.get(User, "student2")
             for name in ("pdf-reader", "review-learner"):
                 db.add(User(id=name, username=name, role="student", password_hash=demo_user.password_hash))
-            course_fixture(db)
+            if os.getenv("ARISTOTLE_E2E_GRAPH_ONLY") != "1":
+                course_fixture(db)
         worker = subprocess.Popen(
             [sys.executable, "-m", "aristotle_backend.import_worker"],
             env={**os.environ, "ARISTOTLE_DATABASE_URL": url},

@@ -31,9 +31,12 @@ from .db import (
     TaskProgress,
     TaskQuestion,
 )
+from .graph_practice import assert_graph_actionable, create_graph_round, graph_progress
 from .schemas import (
     AttemptInput,
     AttemptView,
+    CurriculumProgressView,
+    GraphProgressView,
     HistoryView,
     LearningStateView,
     TaskInput,
@@ -66,21 +69,31 @@ def install_task_routes(app):
             "notice": "这是多题作答的规则摘要，不是学生总体认知等级或经验证的能力测量。",
         }
 
-    @app.get("/api/v1/curriculum-progress", tags=["学习"])
+    @app.get(
+        "/api/v1/curriculum-progress",
+        response_model=dict[str, GraphProgressView | CurriculumProgressView],
+        tags=["学习"],
+    )
     def curriculum_progress(user=Depends(student), db=Depends(get_db)):
         if db.scalar(select(CurriculumPoint.id).limit(1)):
             return {
                 key: {"total": v["preset_total"], "completed": v["preset_completed"]}
                 for key, v in progress_views(db, user.id).items()
             }
-        latest = latest_published(db)
-        answered = set(db.scalars(select(Attempt.question_key).where(Attempt.user_id == user.id)))
-        result: dict[str, dict[str, int]] = {}
-        for q in latest.values():
-            item = result.setdefault(q.knowledge_id, {"total": 0, "completed": 0})
-            item["total"] += 1
-            item["completed"] += int(q.key in answered)
-        return result
+        return graph_progress(db, user.id)
+
+    @app.post(
+        "/api/v1/knowledge-points/{knowledge_id}/reviews",
+        status_code=201,
+        response_model=TaskView,
+        responses={200: {"model": TaskView, "description": "恢复未完成轮次"}},
+        tags=["学习"],
+    )
+    def graph_review(knowledge_id: str, response: Response, ctx=Depends(student_session)):
+        task, created = create_graph_round(ctx.db, ctx.user, knowledge_id, ctx.request.app.state.clock())
+        ctx.db.commit()
+        response.status_code = 201 if created else 200
+        return task_view(ctx.db, task)
 
     @app.post("/api/v1/tasks", status_code=201, response_model=TaskView | PresetTaskView, tags=["学习"])
     def create_task(body: TaskInput, response: Response, ctx=Depends(student_session)):
@@ -271,6 +284,8 @@ def normalize_selection(body, q):
 
 
 def validate_new_attempt(ctx, task, q, body):
+    if task.decision.get("graph_practice"):
+        assert_graph_actionable(ctx.db, task)
     if task.mode == "practice" and ctx.db.get(CurriculumPoint, q.knowledge_id):
         assert_unlocked(ctx.db, ctx.user.id, q.knowledge_id)
     if "corrects_attempt_id" in task.decision:

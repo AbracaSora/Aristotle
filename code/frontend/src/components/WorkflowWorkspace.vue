@@ -11,6 +11,7 @@ const props = defineProps<{
   loading: boolean;
   compact?: boolean;
   showScope?: boolean;
+  directPractice?: boolean;
 }>();
 const emit = defineEmits<{
   choose: [id: string];
@@ -70,14 +71,14 @@ const labels: Record<string, string> = {
     </div>
     <p v-if="!context?.selected_scope">请选择学习范围。</p>
     <template v-if="context?.selected_scope">
-      <p v-if="context.initial_completed">已完成 {{ context.selected_scope.title }} 的章节初诊。</p>
-      <div v-if="!context.diagnostic" class="flow-focus">
+      <p v-if="!directPractice && context.initial_completed">已完成 {{ context.selected_scope.title }} 的章节初诊。</p>
+      <div v-if="!directPractice && !context.diagnostic" class="flow-focus">
         <h3>先了解起点</h3>
         <p v-if="context.initial_preview">{{context.selected_scope.title}} · {{context.initial_preview.point_count}} 个知识点，预计 {{context.initial_preview.segment_count}} 段、{{context.initial_preview.question_count}} 题。</p>
         <NButton type="primary" :loading="loading" :disabled="context.initial_preview?.question_count === 0" @click="emit('diagnose')">开始初始诊断</NButton>
         <p v-if="context.initial_preview?.question_count === 0">本章暂无已发布诊断题。</p>
       </div>
-      <div v-else-if="context.diagnostic.status === 'active'" class="flow-focus">
+      <div v-else-if="!directPractice && context.diagnostic?.status === 'active'" class="flow-focus">
         <h3>
           {{ context.diagnostic.kind === "retest" ? "知识点复测" : context.diagnostic.kind === "legacy" ? "历史测试" : "章节初诊" }} · {{context.diagnostic.question_count}} 题 · {{ context.diagnostic.completed_segments }} /
           {{ context.diagnostic.segments.length }} 段
@@ -109,7 +110,7 @@ const labels: Record<string, string> = {
           </div>
           <h3>
             {{ current.goal?.title }} ·
-            {{ levelLabels[current.target_level] }}：{{
+            {{ current.target_level ? levelLabels[current.target_level] : "按每题认知维度" }}：{{
               current.goal?.description
             }}
           </h3>
@@ -140,7 +141,7 @@ const labels: Record<string, string> = {
             <NButton text :disabled="loading" @click="emit('action', 'skip', current.id)">暂时跳过</NButton>
           </div>
         </div>
-        <div v-else class="flow-focus">
+        <div v-else-if="!directPractice || context.initial_completed" class="flow-focus">
           <NButton type="primary" :loading="loading" @click="
             context.last_feedback?.next_action === 'retest'
               ? emit('next')
@@ -151,6 +152,7 @@ const labels: Record<string, string> = {
                 : "生成学习安排"
             }}</NButton>
         </div>
+        <p v-else>从学习地图选择已解锁的知识点开始练习。</p>
       </template>
     </template>
     <details v-if="timeline.length" class="history-details">

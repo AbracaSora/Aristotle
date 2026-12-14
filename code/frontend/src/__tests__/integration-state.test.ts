@@ -307,3 +307,58 @@ it("保留上传 PDF 的表单及字节，由浏览器生成 multipart 边界", 
     expect(new Headers(request.headers).get("Authorization")).toBe("Bearer session");
   } finally { fetch.mockRestore(); }
 });
+
+describe("进入学习记录时更新首屏", () => {
+  function holdHistory() {
+    let release!: () => void;
+    const delayed = new Promise<Response>(resolve => {
+      release = () => resolve(Response.json({
+        items: [{ id: "old" }], total: 1, correct_total: 1, limit: 50, offset: 0,
+      }));
+    });
+    vi.mocked(fetch).mockImplementationOnce(() => delayed);
+    return release;
+  }
+
+  it("较早的响应不能覆盖后一次读取，也不在切换账号后回填", async () => {
+    setupService();
+    const store = useLearning();
+    await store.login("student1", "password");
+    const release = holdHistory();
+    const pending = store.refreshHistory();
+    expect(store.historyStatus.value).toBe("loading");
+    await store.refreshHistory();
+    expect(store.historyStatus.value).toBe("ready");
+    release();
+    await pending;
+    expect(store.history.value.total).toBe(0);
+
+    const finish = holdHistory();
+    const previous = store.refreshHistory();
+    await store.logout();
+    await store.login("student2", "password");
+    finish();
+    await previous;
+    expect(store.user.value?.id).toBe("student2");
+    expect(store.history.value.items).toHaveLength(0);
+  });
+
+  it("重新进入时丢弃旧分页结果，失败后可以只重试历史", async () => {
+    const service = setupService();
+    const store = useLearning();
+    await store.login("student1", "password");
+    const release = holdHistory();
+    const more = store.loadMore();
+    await store.refreshHistory();
+    release();
+    await more;
+    expect(store.history.value.items).toHaveLength(0);
+    service.failHistory = true;
+    await store.refreshHistory();
+    expect(store.historyStatus.value).toBe("failed");
+    service.failHistory = false;
+    await store.refreshHistory();
+    expect(store.historyStatus.value).toBe("ready");
+    expect(store.error.value).toBe("");
+  });
+});

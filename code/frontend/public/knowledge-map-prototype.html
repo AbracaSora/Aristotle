@@ -406,6 +406,7 @@
   </div>
 
   <script src="/map-road-layout.js"></script>
+  <script src="/map-node-layout.js"></script>
   <script>
     (() => {
       if (new URLSearchParams(window.location.search).get('embedded') === '1') document.body.classList.add('embedded');
@@ -518,7 +519,7 @@
       const cellCountInput = document.getElementById('cellCount');
       const selectedEl = document.getElementById('selected');
       const nodeList = document.getElementById('nodeList');
-      const state = { overview: false, graph: null, layout: null, terrain: null, selected: null, hover: null, zoom: 1, panX: 0, panY: 0, dragging: false, moved: false, lastX: 0, lastY: 0, dpr: 1, width: 0, height: 0 };
+      const state = { overview: false, graph: null, layout: null, terrain: null, selected: null, hover: null, zoom: 1, panX: 0, panY: 0, focusBounds: null, dragging: false, moved: false, lastX: 0, lastY: 0, dpr: 1, width: 0, height: 0 };
       const TAU = Math.PI * 2;
       input.value = JSON.stringify(sample, null, 2);
 
@@ -667,7 +668,16 @@
         function routeBetween(start, end) { const nearest = point => sites.reduce((best, site, i) => Math.hypot(site.x - point.x, site.y - point.y) < best.distance ? { i, distance: Math.hypot(site.x - point.x, site.y - point.y) } : best, { i: 0, distance: Infinity }).i; const startIndex = nearest(start), endIndex = nearest(end), open = [startIndex], cameFrom = new Map(), g = new Map([[startIndex, 0]]), f = new Map([[startIndex, Math.hypot(sites[startIndex].x - sites[endIndex].x, sites[startIndex].y - sites[endIndex].y)]]); while (open.length) { open.sort((a, b) => f.get(a) - f.get(b)); const current = open.shift(); if (current === endIndex) { const path = []; let node = current; while (node !== undefined) { path.push({ x: sites[node].x, y: sites[node].y }); node = cameFrom.get(node); } path.reverse(); if (path.length === 1) return [{ x: start.x, y: start.y }, { x: end.x, y: end.y }]; path[0] = { x: start.x, y: start.y }; path[path.length - 1] = { x: end.x, y: end.y }; return path; } neighbors[current].forEach(next => { const slope = Math.abs(sites[next].h - sites[current].h); const mountainPenalty = Math.max(0, sites[next].h - .64) * 9; const water = isLandPoint(sites[next].x, sites[next].y) && sites[next].h >= .13 ? 0 : 12; const tentative = g.get(current) + Math.hypot(sites[next].x - sites[current].x, sites[next].y - sites[current].y) * (1 + slope * 5 + mountainPenalty) + water; if (tentative < (g.get(next) ?? Infinity)) { cameFrom.set(next, current); g.set(next, tentative); f.set(next, tentative + Math.hypot(sites[next].x - sites[endIndex].x, sites[endIndex].y - sites[next].y)); if (!open.includes(next)) open.push(next); } }); } return [{ x: start.x, y: start.y }, { x: end.x, y: end.y }]; }
         return { island, rivers, cells, sites, neighbors, flowTo, accumulation, routeBetween, seed, detail, heightAt, moistureAt, snapHighPoint, isLandPoint };
       }
-      function resize() { const rect = canvas.getBoundingClientRect(); state.dpr = Math.min(2, window.devicePixelRatio || 1); state.width = rect.width; state.height = rect.height; canvas.width = Math.round(rect.width * state.dpr); canvas.height = Math.round(rect.height * state.dpr); ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0); if (state.graph) { fitView(); } }
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        state.dpr = Math.min(2, window.devicePixelRatio || 1);
+        state.width = rect.width; state.height = rect.height;
+        canvas.width = Math.round(rect.width * state.dpr); canvas.height = Math.round(rect.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        state.dragging = false; state.moved = false; state.hover = null;
+        canvas.style.cursor = 'grab'; cachedView = null;
+        if (state.graph && state.layout) fitView();
+      }
       const terrainLayer = document.createElement('canvas');
       function generateWorld(graph, cells) {
         const seed = seedInput.value;
@@ -779,7 +789,7 @@
         });
       }
       const labelMetrics = new WeakMap();
-      function drawFlagLabel(ctx, node) {
+      function flagLabelMetrics(ctx, node) {
         ctx.font = '600 16px system-ui, sans-serif';
         let label = labelMetrics.get(node);
         if (!label) {
@@ -788,16 +798,32 @@
           label = { lines, width, height: lines.length * 22 + 8 };
           labelMetrics.set(node, label);
         }
+        return label;
+      }
+      function mobileNodeLayout(ctx) {
+        if (state.overview || state.width > 700) return null;
+        const items = state.graph.nodes.map(node => {
+          const p = state.layout.pos.get(node.id);
+          return {id:node.id, x:p.x * state.zoom + state.panX, y:p.y * state.zoom + state.panY,
+            metrics:flagLabelMetrics(ctx, node)};
+        });
+        return MapNodeLayout.layout(items, state);
+      }
+      function drawFlagLabel(ctx, node, position) {
+        const label = flagLabelMetrics(ctx, node);
+        const x = position?.x ?? -label.width / 2, y = position?.y ?? 20;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillStyle = 'rgba(250,248,237,.94)';
         ctx.beginPath();
-        ctx.roundRect(-label.width / 2, 20, label.width, label.height, 6);
+        ctx.roundRect(x, y, label.width, label.height, 6);
         ctx.fill();
         ctx.fillStyle = '#253f39';
-        label.lines.forEach((line, i) => ctx.fillText(line, 0, 24 + i * 22));
+        label.lines.forEach((line, i) => ctx.fillText(line, x + label.width / 2, y + 4 + i * 22));
       }
       function drawNodes(ctx) {
+        const mobile = mobileNodeLayout(ctx);
+        const presentation = mobile && new Map(mobile.map(node => [node.id, node]));
         const pos = state.layout.pos; state.graph.nodes.forEach(node => { const p = pos.get(node.id); const active = state.selected && state.selected.id === node.id; const near = state.hover && state.hover.node.id === node.id; ctx.save(); ctx.translate(p.x, p.y);
           if(node.type==='章节区域') {
             ctx.scale(1/state.zoom,1/state.zoom);
@@ -806,6 +832,8 @@
             ctx.font='600 13px system-ui';ctx.fillStyle='#f5f2db';ctx.fillText(node.description,0,30);
             ctx.restore();return;
           }
+          const screen = presentation?.get(node.id);
+          if (screen) ctx.scale(screen.scale / state.zoom, screen.scale / state.zoom);
           if (node.locked) ctx.globalAlpha = .85;
           if (!node.locked && (active || near)) { ctx.fillStyle = active ? 'rgba(246, 201, 103, .28)' : 'rgba(244, 250, 246, .2)'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.fill(); }
           ctx.beginPath();ctx.arc(0,0,9,0,TAU);ctx.fillStyle='#f5e9c9';ctx.fill();ctx.strokeStyle='#66765d';ctx.lineWidth=2;ctx.stroke();
@@ -815,7 +843,10 @@
           ctx.beginPath(); ctx.moveTo(1, -27); ctx.lineTo(20, -21); ctx.lineTo(1, -14); ctx.closePath(); ctx.fill();
           if (node.locked) ctx.setLineDash([3, 2]);
           ctx.stroke(); ctx.setLineDash([]);
-          drawFlagLabel(ctx, node);
+          if (!screen) drawFlagLabel(ctx, node);
+          else if (screen.label) drawFlagLabel(ctx, node, {
+            x:(screen.label.x - screen.x) / screen.scale, y:(screen.label.y - screen.y) / screen.scale,
+          });
           ctx.restore(); });
       }
       function drawTooltip(x, y, node) { const text = node.label + ' · ' + node.type; ctx.save(); ctx.font = '12px system-ui'; const width = ctx.measureText(text).width + 20; const tx = clamp(x + 14, 8, state.width - width - 8), ty = clamp(y - 40, 8, state.height - 35); ctx.fillStyle = 'rgba(5, 19, 18, .93)'; ctx.strokeStyle = 'rgba(246, 201, 103, .5)'; ctx.beginPath(); ctx.roundRect(tx, ty, width, 27, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#f4dda1'; ctx.textBaseline = 'middle'; ctx.fillText(text, tx + 10, ty + 14); ctx.restore(); }
@@ -838,12 +869,25 @@
         info.textContent = node.description + ' · 前置知识点 ' + (ancestors.size - 1) + ' 个（蓝线），后续知识点 ' + (reachable.size - 1) + ' 个（金线） · ' + node.type + ' · 难度 ' + node.difficulty + '/5';
         selectedEl.replaceChildren(title, info);
         [...nodeList.children].forEach(b => b.classList.toggle('active', b.dataset.id === node.id)); draw(); }
-      function fitView() { state.zoom = state.overview ? Math.min(state.width/state.layout.width,state.height/state.layout.height)*1.15 : Math.max(.8, Math.min(1, state.width / state.layout.width, state.height / state.layout.height)); state.panX = (state.width - state.layout.width * state.zoom) / 2; state.panY = (state.height - state.layout.height * state.zoom) / 2; draw(); }
+      function fitView() {
+        const bounds = state.focusBounds || {left: 0, top: 0, right: state.layout.width, bottom: state.layout.height};
+        const width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
+        if (state.focusBounds) state.zoom = Math.min(2, state.width / (width + 180), state.height / (height + 180));
+        else state.zoom = Math.min(1, state.width / width, state.height / height) * (state.overview ? 1.15 : 1);
+        state.panX = state.width / 2 - (bounds.left + bounds.right) / 2 * state.zoom;
+        state.panY = state.height / 2 - (bounds.top + bounds.bottom) / 2 * state.zoom;
+        draw();
+      }
       function renderNodeList() { nodeList.innerHTML = ''; state.graph.nodes.forEach(n => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n.label; b.dataset.id = n.id; b.addEventListener('click', () => selectNode(n)); nodeList.appendChild(b); }); }
-      function generate() { try { const graph = parseGraph(input.value); const requestedCellCount = clamp(Number(cellCountInput.value) || 1160, 100, 22000); cellCountInput.value = requestedCellCount; cellCountRange.value = clamp(requestedCellCount, +cellCountRange.min, +cellCountRange.max); state.graph = graph; generateWorld(graph, requestedCellCount); state.selected = null; state.hover = null; document.getElementById('nodeCount').textContent = graph.nodes.length; document.getElementById('edgeCount').textContent = graph.edges.length; document.getElementById('layerCount').textContent = state.layout.layers.length; selectedEl.innerHTML = '<strong>拖动探索地图 · 滚轮缩放</strong><p>总览仅显示无交叉道路；选择节点查看全部直接前后驱，依赖数据完整保留。</p>'; status.textContent = '生成成功 · ' + requestedCellCount + ' 个 Voronoi 单元已完成。'; status.className = 'status ok'; renderNodeList(); fitView(); } catch (e) { status.textContent = e.message || 'JSON 解析失败。'; status.className = 'status'; } }
+      function generate() { try { const graph = parseGraph(input.value); const requestedCellCount = clamp(Number(cellCountInput.value) || 1160, 100, 22000); cellCountInput.value = requestedCellCount; cellCountRange.value = clamp(requestedCellCount, +cellCountRange.min, +cellCountRange.max); state.graph = graph; state.focusBounds = null; generateWorld(graph, requestedCellCount); state.selected = null; state.hover = null; document.getElementById('nodeCount').textContent = graph.nodes.length; document.getElementById('edgeCount').textContent = graph.edges.length; document.getElementById('layerCount').textContent = state.layout.layers.length; selectedEl.innerHTML = '<strong>拖动探索地图 · 滚轮缩放</strong><p>总览仅显示无交叉道路；选择节点查看全部直接前后驱，依赖数据完整保留。</p>'; status.textContent = '生成成功 · ' + requestedCellCount + ' 个 Voronoi 单元已完成。'; status.className = 'status ok'; renderNodeList(); fitView(); } catch (e) { status.textContent = e.message || 'JSON 解析失败。'; status.className = 'status'; } }
 
       function nodeAt(x, y) {
         if (!state.layout) return null;
+        const mobile = mobileNodeLayout(ctx);
+        if (mobile) {
+          const id = MapNodeLayout.hit(mobile, x, y);
+          return state.graph.nodes.find(node => node.id === id);
+        }
         const point = worldPoint(x, y);
         return state.graph.nodes.find(node => {
           const position = state.layout.pos.get(node.id);
@@ -913,7 +957,7 @@
         }
         state.selected=null;state.hover=null;state.terrain=subjectWorld.terrain;
         if(!message.focusRegion){
-          state.overview=true;state.graph=subjectWorld.graph;state.layout=subjectWorld.layout;fitView();return;
+          state.overview=true;state.focusBounds=null;state.graph=subjectWorld.graph;state.layout=subjectWorld.layout;fitView();return;
         }
         const capital=subjectWorld.layout.pos.get(message.focusRegion);
         if(!capital)return;
@@ -951,11 +995,12 @@
           if (current) node.description = current.description;
         });
         state.overview=false;state.graph=chapter.graph;state.layout=chapter.layout;
-        const points=chapter.cells.map(c=>c.site);
-        const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
-        state.zoom=Math.min(2,state.width/(right-left+180),state.height/(bottom-top+180));
-        state.panX=state.width/2-(left+right)/2*state.zoom;state.panY=state.height/2-(top+bottom)/2*state.zoom;
-        draw();
+        const points=[...chapter.cells.map(c=>c.site), ...chapter.layout.pos.values()];
+        state.focusBounds={
+          left:Math.min(...points.map(p=>p.x)),right:Math.max(...points.map(p=>p.x)),
+          top:Math.min(...points.map(p=>p.y)),bottom:Math.max(...points.map(p=>p.y)),
+        };
+        fitView();
       }
       window.addEventListener('message', event => {
         if (event.origin !== window.location.origin || event.source !== window.parent || !event.data || event.data.type !== 'aristotle-knowledge-map') return;

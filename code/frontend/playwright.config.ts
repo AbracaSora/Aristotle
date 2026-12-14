@@ -22,13 +22,17 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
   },
-  webServer: testServers(apiPort, uiPort, uiScript),
+  projects: [
+    {name:"已发布课程", testIgnore:["graph-*.spec.ts", "registration.spec.ts"]},
+    {name:"知识图谱", testMatch:["graph-*.spec.ts", "registration.spec.ts"], use:{baseURL:"http://127.0.0.1:15181"}},
+  ],
+  webServer: [...testServers(apiPort, uiPort, uiScript), ...testServers(18022, 15181, uiScript, true)],
 });
 
 export function testServers(
-  apiPort: number, uiPort: number, mode: "dev" | "preview" | "demo",
-): PlaywrightTestConfig["webServer"] {
-  const dist = "../../.local/student-demo-client";
+  apiPort: number, uiPort: number, mode: "dev" | "preview" | "demo", graphOnly = false,
+): Extract<PlaywrightTestConfig["webServer"], unknown[]> {
+  const dist = "../../.local/student-demo-client-" + apiPort;
   const serve = mode === "demo"
     ? `npm run build -- --outDir ${dist} --emptyOutDir && npm run preview -- --outDir ${dist}`
     : `npm run ${mode} --`;
@@ -36,7 +40,7 @@ export function testServers(
     {
       command: `"${uv}" run --locked python code/frontend/tests/e2e/server.py ${apiPort}`,
       cwd: repoRoot,
-      env: { PYTHON_DOTENV_DISABLED: "1", ARISTOTLE_DELETION_JOURNAL: "" },
+      env: { PYTHON_DOTENV_DISABLED: "1", ARISTOTLE_DELETION_JOURNAL: "", ARISTOTLE_E2E_GRAPH_ONLY: graphOnly ? "1" : "0" },
       url: `http://127.0.0.1:${apiPort}/health`,
       reuseExistingServer: false,
       timeout: 60_000,

@@ -13,6 +13,7 @@ import type {
   User,
 } from "./types";
 
+const HISTORY_FIRST_PAGE = "/history?limit=50";
 const TOKEN_KEY = "aristotle-api-token";
 const taskKey = (id: string) => `aristotle-api-task:${id}`;
 function readStorage(key: string) {
@@ -35,6 +36,8 @@ export function useLearning() {
   const user = ref<User | null>(null),
     graph = ref<KnowledgeGraph | null>(null),
     state = ref<LearningState | null>(null);
+  const historyStatus = ref<"ready" | "loading" | "failed">("ready");
+  let historyVersion = 0;
   const history = ref<HistoryPage>({
     items: [],
     total: 0,
@@ -72,6 +75,7 @@ export function useLearning() {
     state.value = null;
     materials.value = [];
     task.value = null;
+    historyStatus.value = "ready";
     history.value = {
       items: [],
       total: 0,
@@ -100,19 +104,40 @@ export function useLearning() {
   function reportError(reason: unknown) {
     report(reason);
   }
+  async function refreshHistory() {
+    const context = capture();
+    if (context.user?.role !== "student") return;
+    const version = ++historyVersion;
+    historyStatus.value = "loading";
+    error.value = "";
+    try {
+      const page = await context.api.request<HistoryPage>(HISTORY_FIRST_PAGE);
+      if (!current(context) || version !== historyVersion) return;
+      history.value = page;
+      historyStatus.value = "ready";
+    } catch (reason) {
+      if (!current(context) || version !== historyVersion) return;
+      historyStatus.value = "failed";
+      report(reason, context);
+    }
+  }
   async function hydrate(restoreTask = false, context = capture()) {
     if (context.user?.role !== "student") return;
+    const version = historyVersion;
     const [nextGraph, nextState, nextHistory, nextMaterials] =
       await Promise.all([
         context.api.request<KnowledgeGraph>("/knowledge"),
         context.api.request<LearningState>("/learning-state"),
-        context.api.request<HistoryPage>("/history?limit=50"),
+        context.api.request<HistoryPage>(HISTORY_FIRST_PAGE),
         context.api.request<{ items: Material[] }>("/materials"),
       ]);
     if (!current(context)) return;
     graph.value = nextGraph;
     state.value = nextState;
-    history.value = nextHistory;
+    if (version === historyVersion && historyStatus.value !== "loading") {
+      history.value = nextHistory;
+      historyStatus.value = "ready";
+    }
     materials.value = nextMaterials.items;
     if (restoreTask) {
       const id = readStorage(taskKey(context.user.id));
@@ -379,7 +404,8 @@ export function useLearning() {
     }
   }
   async function loadMore() {
-    if (busy.value) return;
+    if (busy.value || historyStatus.value !== "ready") return;
+    const version = historyVersion;
     busy.value = true;
     error.value = "";
     const context = capture();
@@ -387,7 +413,7 @@ export function useLearning() {
       const next = await context.api.request<HistoryPage>(
         `/history?limit=50&offset=${history.value.items.length}`,
       );
-      if (current(context))
+      if (current(context) && version === historyVersion)
         history.value = {
           ...next,
           items: [
@@ -398,7 +424,7 @@ export function useLearning() {
           ],
         };
     } catch (reason) {
-      report(reason, context);
+      if (version === historyVersion) report(reason, context);
     } finally {
       busy.value = false;
     }
@@ -442,6 +468,8 @@ export function useLearning() {
     graph,
     state,
     history,
+    historyStatus,
+    refreshHistory,
     materials,
     task,
     error,

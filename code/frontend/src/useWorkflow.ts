@@ -76,6 +76,16 @@ export function useWorkflow(learning: ReturnType<typeof useLearning>) {
       return task;
     });
   }
+  async function review(knowledgeId: string) {
+    return run(async () => {
+      const task = await learning.call<Task>(
+        `/knowledge-points/${encodeURIComponent(knowledgeId)}/reviews`, "POST",
+      );
+      learning.selectTask(task);
+      await reload();
+      return task;
+    });
+  }
   async function open(id: string) {
     return run(async () => {
       let task = await learning.call<Task>(`/tasks/${id}`);
@@ -163,6 +173,7 @@ export function useWorkflow(learning: ReturnType<typeof useLearning>) {
     choose,
     begin,
     recommend,
+    review,
     open,
     act,
     next,

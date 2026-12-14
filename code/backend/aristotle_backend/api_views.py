@@ -15,6 +15,7 @@ from .db import (
     Material,
     Question,
     SystemSetting,
+    Task,
     TaskProgress,
     TaskQuestion,
 )
@@ -57,6 +58,8 @@ def history_rows(db, user_id):
     )
     rows = db.execute(
         select(Attempt, Question)
+        .join(Task, Task.id == Attempt.task_id)
+        .where(Task.decision["graph_practice"].as_boolean().is_not(True))
         .where(Attempt.task_id.not_in(provisional_tasks))
         .join(Question, Attempt.question_key == Question.key)
         .where(Attempt.user_id == user_id, Question.status == "published")
@@ -158,6 +161,11 @@ def task_view(db, task):
         "evidence_snapshot": task.evidence_snapshot,
         "notice": "课程后端原型；demo-seed 为模拟审核的演示题，非正式审核题库。",
         **flow_view(db, task),
+        **(
+            {"lifecycle": task.decision["lifecycle"], "feedback": task.decision.get("feedback")}
+            if task.decision.get("graph_practice")
+            else {}
+        ),
     }
 
 

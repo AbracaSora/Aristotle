@@ -1,14 +1,12 @@
-import { levelLabels, type HistoryPage, type Task } from "../../types";
-import outline from "../map/curriculum.json";
+import { levelLabels, type HistoryPage, type Scope, type Task } from "../../types";
 import type { CourseCall, Subject } from "../map/course";
 
 export async function loadHistoryStats(first: HistoryPage, call: CourseCall, active: () => boolean) {
   const counts = new Map(Object.values(levelLabels).map(label => [label, 0]));
   const correct = new Map<string, number>();
-  const subjects = new Map(outline.subjects.map(subject => [subject.title, 0]));
-  const subjectByPoint = new Map(outline.subjects.flatMap(subject =>
-    subject.nodes.map(node => [node.id, subject.title] as const)));
-  const chapterByPoint = new Map(outline.subjects.flatMap(s => s.nodes.map(n => [n.id, n.chapter] as const)));
+  const subjects = new Map<string, number>();
+  const subjectByPoint = new Map<string, string>();
+  const chapterByPoint = new Map<string, string>();
   const breakdown = new Map<string, Map<string, {correct:number; total:number}>>();
   function addChapter(subject:string, chapter:string) {
     let chapters = breakdown.get(subject);
@@ -16,7 +14,6 @@ export async function loadHistoryStats(first: HistoryPage, call: CourseCall, act
     if (!chapters.has(chapter)) chapters.set(chapter, {correct:0, total:0});
     return chapters.get(chapter)!;
   }
-  for (const s of outline.subjects) for (const n of s.nodes) addChapter(s.title, n.chapter);
   const rows = new Map(first.items.map(row => [row.id, row]));
   let offset = first.items.length;
   while (offset < first.total && active()) {
@@ -26,8 +23,10 @@ export async function loadHistoryStats(first: HistoryPage, call: CourseCall, act
     offset += page.items.length;
   }
   if (rows.size && active()) {
-    const catalog = await call<Subject[]>("/subjects");
+    let catalog = await call<Subject[]>("/subjects");
+    if (!catalog.length) catalog = scopeCatalog((await call<{items: Scope[]}>("/scopes")).items);
     for (const subject of catalog) {
+      subjects.set(subject.name, 0);
       for (const chapter of subject.chapters) {
         addChapter(subject.name, chapter.name);
         for (const point of chapter.knowledge_points) {
@@ -67,4 +66,17 @@ export async function loadHistoryStats(first: HistoryPage, call: CourseCall, act
     return { name, chapters, total: chapters.reduce((n,c) => n+c.total,0), correct: chapters.reduce((n,c) => n+c.correct,0) };
   });
   return { subjectAccuracy, correct: [...correct.values()].reduce((sum, count) => sum + count, 0), accuracy, levels: [...counts], subjects: [...subjects], total: rows.size };
+}
+
+function scopeCatalog(scopes: Scope[]): Subject[] {
+  const catalog = new Map<string, Subject>();
+  for (const scope of scopes.filter(item => item.published && item.knowledge_ids.length)) {
+    const parts = scope.title.split(" · ");
+    const name = parts.length > 1 ? parts.shift()! : "学习章节";
+    const subject = catalog.get(name) ?? {id:name, name, chapters:[]};
+    subject.chapters.push({id:scope.id, name:parts.join(" · "), knowledge_points:
+      scope.knowledge_ids.map(id => ({id, name:id, description:"", prerequisite_ids:[]}))});
+    catalog.set(name, subject);
+  }
+  return [...catalog.values()];
 }

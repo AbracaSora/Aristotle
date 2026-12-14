@@ -178,7 +178,7 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
         f"/api/v1/tasks/{wrong['id']}/attempts",
         headers=h,
         json={
-            "question_key": wrong["questions"][0]["key"],
+            "question_key": repeat["questions"][0]["key"],
             "selected_option_id": "B",
             "submission_id": str(uuid4()),
         },
@@ -325,3 +325,28 @@ def test_submission_id_scope_is_user_and_task(curriculum, client, login):
         )
         assert r.status_code == 200, r.text
     assert state(client, h)["completed_count"] == state(client, h, "other")["completed_count"] == 1
+
+
+def test_repractice_shuffles_full_set_and_persists_resume_order(curriculum, app, client, login, monkeypatch):
+    h = login()
+    original = finish(client, h)
+    monkeypatch.setattr("aristotle_backend.task_storage.SystemRandom.shuffle", lambda _, keys: keys.reverse())
+    url = f"/api/v1/tasks/{original['id']}/retry-preset"
+    response = client.post(url, headers=h)
+    assert response.status_code == 201, response.text
+    repeat = response.json()
+    assert repeat["question_keys"] == original["question_keys"][::-1]
+    assert [q["key"] for q in repeat["questions"]] == repeat["question_keys"]
+    restored = client.post(url, headers=h)
+    assert restored.status_code == 200
+    assert restored.json()["question_keys"] == repeat["question_keys"]
+    assert task(client, h)["question_keys"] == repeat["question_keys"]
+    with app.state.sessions() as db:
+        positions = list(
+            db.scalars(
+                select(TaskQuestion.question_key)
+                .where(TaskQuestion.task_id == repeat["id"])
+                .order_by(TaskQuestion.position)
+            )
+        )
+        assert positions == repeat["question_keys"]
