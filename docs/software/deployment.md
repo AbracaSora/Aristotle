@@ -117,3 +117,18 @@ docker compose -p aristotle-prod --env-file /etc/aristotle/runtime.env exec -T p
 独立 Compose 项目使用回环端口 15483 和专用数据卷，迁移至 `0003_curriculum_tests`。演练库使用自编／演示内容和随机口令。以生产模式启动应用及三个 worker，实测 Vue 首页和其实际 JS 地址均返回 200，匿名知识接口 401，测试学生登录后取得 4 个科目。本轮验证结束后退出演练应用进程。外部模型调用、目标机的 systemd、域名、HTTPS 及公网访问待正式环境复核。
 
 正式发布后在此补录日期、目标地址、部署提交号、执行人、外部访问截图、模型任务编号及回滚版本，由另一位组员从校外或独立网络复验。
+
+## 课程演示服务器（codex/server 分支）
+
+在仓库根目录运行 `bash code/start.sh`。需要 Bash、uv、Node.js 22、npm、运行中的 Docker 和 Compose。优先使用 `docker compose`，也可使用独立的 `docker-compose`。若两种命令均不可用，Ubuntu 系统源可安装 `docker-compose-v2`，Docker 官方源可安装 `docker-compose-plugin`。脚本不会自动修改系统软件包。
+
+首次运行前，若没有 .env，先复制 .env.example 为 .env。更换演示密码，为新数据库设置随机口令，并同步更新 ARISTOTLE_DATABASE_URL。已有卷沿用原凭据。模型密钥只写入后端 .env。脚本自动迁移数据库，不自动填充题库。首次使用空演示库时，先保持防火墙关闭外部访问，启动成功后按 Ctrl+C，再执行以下命令。
+
+```bash
+.venv/bin/python -m aristotle_backend.seed --demo --design-flow --resource-demo
+bash code/start.sh
+```
+
+网页和 API 共用 `http://公网IP:5173`。如需其他端口，用 `PORT=8080 bash code/start.sh`。仅向演示访问者放行对应 TCP 端口，数据库保持回环绑定。明文 HTTP 仅用于临时演示，请使用虚拟资料与专用口令。不要开放 8018 或 5433。
+
+在服务器执行 `curl -f http://127.0.0.1:5173/health`，再用外部网络访问首页。脚本在前台运行，可使用 tmux 保持会话。Ctrl+C 停止应用和三个后台任务，保留数据库。开发时用 `bash code/start.sh --local`，该模式沿用需要 Compose 插件的本地开发流程。
