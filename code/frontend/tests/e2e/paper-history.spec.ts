@@ -4,6 +4,7 @@ async function openHistory(page: Page) {
   await page.goto("/");
   await page.getByRole("button",{name:/进入学习空间/}).click();
   await page.getByRole("link",{name:"Aristotle 首页"}).click();
+  await page.getByRole("button", { name: "预设练习与小测", exact: true }).click();
   await page.getByRole("button",{name:"data-structures",exact:true}).click();
   await page.getByRole("button",{name:"线性结构与栈",exact:true}).click();
   await page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础",{exact:true})}).getByRole("button",{name:"进入学习"}).click();
