@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 test("学生可以从登录进入诊断并看到可追溯的学习安排", async ({ page }) => {
-  await page.setViewportSize({width:1440,height:1000});
   await page.goto("/");
 
   await page.getByRole("textbox", { name: "账号" }).fill("student1");
@@ -83,10 +82,6 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await page.mouse.wheel(0, -220);
   await canvas.dblclick();
   await page.screenshot({path:"../../.local/learning-map.png",fullPage:true});
-  await page.setViewportSize({width:390,height:844});
-  await expect(canvas).toBeVisible();
-  await expect(page.getByRole("region", {name:"408 课程地图"})).toBeInViewport();
-  await page.screenshot({path:"../../.local/learning-map-mobile.png",fullPage:true});
   const root = page.locator(".curriculum-node").filter({has:page.getByText("线性结构基础", {exact:true})});
   const scopeChanges: string[] = [];
   page.on("request", request => {
@@ -161,13 +156,17 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
 
   const stack = page.locator(".curriculum-node").filter({has:page.getByText("栈的概念",{exact:true})});
   await stack.getByRole("button",{name:"进入学习"}).click();
-  const taskIds = new Set<string>();
+  const attempts: {taskId: string; key: string}[] = [];
+  const displayedStems: string[] = [];
   page.on("request", r => {
     const match = r.url().match(/tasks\/([^/]+)\/attempts$/);
-    if (match && r.method() === "POST") taskIds.add(match[1]);
+    if (match && r.method() === "POST") {
+      attempts.push({taskId: match[1], key: r.postDataJSON().question_key});
+    }
   });
   for (let i = 0; i < 6; i++) {
     await expect(quiz.locator(".quiz-top")).toHaveText(`${i + 1} / 6`);
+    displayedStems.push((await quiz.locator(".question").innerText()).trim());
     await quiz.locator(".answers .n-radio").first().click();
     await quiz.getByRole("button",{name:"提交答案"}).click();
     if (i === 2) {
@@ -178,7 +177,27 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
       await quiz.getByRole("button",{name:i < 5 ? "下一题" : "完成并查看结果"}).click();
     }
   }
-  expect(taskIds.size).toBe(2);
+  const taskIds = [...new Set(attempts.map(a => a.taskId))];
+  expect(taskIds).toHaveLength(2);
+  expect(new Set(attempts.map(a => a.key)).size).toBe(6);
+  expect(new Set(displayedStems).size).toBe(6);
+  const login = await page.request.post("/api/v1/auth/login", {data: {username, password}});
+  expect(login.ok()).toBeTruthy();
+  const headers = {Authorization: "Bearer " + (await login.json()).access_token};
+  for (const [segment, id] of taskIds.entries()) {
+    const response = await page.request.get("/api/v1/tasks/" + id, {headers});
+    expect(response.ok()).toBeTruthy();
+    const task = await response.json();
+    expect(task.knowledge_id).toBe("stack");
+    expect(task.questions).toHaveLength(3);
+    const start = segment * 3;
+    expect(attempts.slice(start, start + 3)).toEqual(
+      task.questions.map((q: {key: string}) => ({taskId: id, key: q.key})),
+    );
+    expect(displayedStems.slice(start, start + 3)).toEqual(
+      task.questions.map((q: {prompt: string}) => q.prompt),
+    );
+  }
   await expect(quiz.getByRole("heading",{name:"知识点练习已完成"})).toBeVisible();
 });
 

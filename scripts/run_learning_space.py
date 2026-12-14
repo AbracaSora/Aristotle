@@ -50,11 +50,12 @@ def main():
     )
     parser.add_argument("--api-port", type=int, default=8020)
     parser.add_argument("--frontend-port", type=int, default=5180)
+    parser.add_argument("--host", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     args = parser.parse_args()
     for port in (args.api_port, args.frontend_port):
         with socket.socket() as probe:
             try:
-                probe.bind(("127.0.0.1", port))
+                probe.bind((args.host, port))
             except OSError:
                 parser.error(
                     f"Port {port} is already in use; stop its terminal or choose another port. No process was killed."
@@ -104,7 +105,7 @@ def main():
                 "aristotle_backend.app:create_app",
                 "--factory",
                 "--host",
-                "127.0.0.1",
+                args.host,
                 "--port",
                 str(args.api_port),
             ],
@@ -132,7 +133,7 @@ def main():
                 "dev",
                 "--",
                 "--host",
-                "127.0.0.1",
+                args.host,
                 "--port",
                 str(args.frontend_port),
                 "--strictPort",

@@ -5,7 +5,6 @@ import { NButton, NAlert, NRadio, NRadioGroup } from "naive-ui";
 import { Check } from "lucide-vue-next";
 import type { PendingSubmission, Task } from "../../types";
 import QuestionAssistant from "../../components/QuestionAssistant.vue";
-import SourceExplorer from "../../components/SourceExplorer.vue";
 const props = defineProps<{
   show: boolean;
   review?: boolean;
@@ -29,7 +28,6 @@ const emit = defineEmits<{
 const index = ref(0),
   selected = ref<string | null>(null),
   finished = ref(false);
-const explanationOpen = ref(false);
 const drafts = new Map<string, string>();
 const question = computed(() => props.task?.questions[index.value]);
 const reviewAnswers = ref<Record<string, string>>({});
@@ -94,7 +92,6 @@ watch(
   () => question.value?.key,
   (_, previous) => {
     if (previous && selected.value) drafts.set(previous, selected.value);
-    explanationOpen.value = false;
     selected.value = currentSelection();
   },
 );
@@ -203,13 +200,6 @@ function next() {
             firstMissing < 0 ? "完成并查看结果" : "下一题"
           }}</NButton>
         </div>
-        <details v-if="feedback && call" :open="explanationOpen" class="history-details"
-          @toggle="explanationOpen = ($event.target as HTMLDetailsElement).open">
-          <summary>相关资料</summary>
-          <SourceExplorer v-if="explanationOpen" :key="feedback.id" :knowledge-id="question.knowledge_id"
-            :knowledge-name="task.goal?.title || question.knowledge_id" :attempt-id="feedback.id" :call="call"
-            @materials="emit('update:show', false); emit('materials')" />
-        </details>
       </template>
     </template>
   </section>
