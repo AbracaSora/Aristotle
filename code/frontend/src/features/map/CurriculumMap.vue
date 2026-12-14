@@ -7,8 +7,12 @@ import { flagColor, graphCorrectCounts, courseStates, courseState, type CourseCa
 
 const props = defineProps<{call: CourseCall}>();
 const emit = defineEmits<{start: [id: string, chapter: string, progress?: CourseProgress]}>();
-const subjects = ref<Subject[]>([]);
-const progress = ref<Record<string, CourseProgress>>({});
+const graphSubjects = ref<Subject[]>([]);
+const publishedSubjects = ref<Subject[]>([]);
+const usePublished = ref(false);
+const subjects = computed(() => usePublished.value ? publishedSubjects.value : graphSubjects.value);
+const courseProgress = ref<Record<string, CourseProgress>>({});
+const progress = computed<Record<string, CourseProgress>>(() => usePublished.value ? courseProgress.value : {});
 const subjectId = ref('');
 const chapterId = ref('');
 const loading = ref(true);
@@ -53,7 +57,8 @@ async function loadGraphCatalog() {
   return [...catalog.values()];
 }
 function pointState(id: string) {
-  if (progress.value[id]) return courseState(progress.value[id]);
+  const row = progress.value[id];
+  if (usePublished.value) return row ? courseState(row) : courseStates.locked;
   return graphLocks.value.get(id)?.length === 0 ? courseStates.available : courseStates.locked;
 }
 async function locatePoint(id: string) {
@@ -67,27 +72,43 @@ async function locatePoint(id: string) {
 const regions = computed(() => (subject.value?.chapters ?? []).map(c => ({
   id: c.id, title: c.name, description: c.knowledge_points.length + ' 个知识点',
 })));
+function pointColor(id: string) {
+  const row = progress.value[id];
+  if (usePublished.value) return flagColor(row?.completed_count ?? 0, row?.total_count ?? 0, row?.latest_correct_count ?? 0);
+  const completion = graphCompletion.value[id];
+  return flagColor(completion?.completed ?? 0, completion?.total ?? 0, graphCorrect.value[id] ?? 0);
+}
 const visibleNodes = computed(() => chapter.value ? points.value.map(p => ({
   id: p.id, title: p.name, description: pointState(p.id).label, locked: pointState(p.id) === courseStates.locked,
-  color: flagColor(progress.value[p.id]?.completed_count ?? graphCompletion.value[p.id]?.completed ?? 0,
-    progress.value[p.id]?.total_count ?? graphCompletion.value[p.id]?.total ?? 0,
-    progress.value[p.id]?.latest_correct_count ?? graphCorrect.value[p.id] ?? 0),
+  color: pointColor(p.id),
 })) : regions.value);
 const edges = computed(() => {
   const visible = new Set(points.value.map(p => p.id));
   return points.value.flatMap(p => p.prerequisite_ids.filter(id => visible.has(id)).map(id => [id, p.id]));
 });
+function selectCatalog(published: boolean) {
+  if (published !== usePublished.value) {
+    subjectId.value = '';
+    chapterId.value = '';
+    usePublished.value = published;
+  }
+  if (!subject.value) {
+    subjectId.value = (subjects.value.find(s => s.chapters.length) ?? subjects.value[0])?.id ?? '';
+  }
+  if (!chapter.value) chapterId.value = '';
+}
 async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const [catalog, rows] = await Promise.all([
-      props.call<Subject[]>('/subjects'), props.call<CourseProgress[]>('/progress'),
+    const [graph, catalog, rows] = await Promise.all([
+      loadGraphCatalog(), props.call<Subject[]>('/subjects'), props.call<CourseProgress[]>('/progress'),
     ]);
-    graphLocks.value.clear();
-    subjects.value = catalog.length ? catalog : await loadGraphCatalog();
-    progress.value = Object.fromEntries(rows.map(p => [p.knowledge_id, p]));
-    if (!subjects.value.some(s => s.id === subjectId.value)) subjectId.value = (subjects.value.find(s => s.chapters.length) ?? subjects.value[0])?.id ?? '';
+    graphSubjects.value = graph;
+    publishedSubjects.value = catalog;
+    courseProgress.value = Object.fromEntries(rows.map(p => [p.knowledge_id, p]));
+    // A published chapter and its diagnostic scope have different IDs and progress.
+    selectCatalog(!!catalog.length && (usePublished.value || !graph.length));
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '课程读取失败';
   } finally { loading.value = false; }
@@ -102,7 +123,14 @@ onActivated(load);
 
 <template>
   <section aria-label="408 课程地图">
-    <header class="section-heading"><h1>学习地图</h1><slot /></header>
+    <header class="section-heading">
+      <h1>{{ usePublished ? '预设练习与小测' : '学习地图' }}</h1>
+      <div class="map-actions">
+        <NButton v-if="!loading && graphSubjects.length && publishedSubjects.length"
+          @click="selectCatalog(!usePublished)">{{ usePublished ? '返回连续答题' : '预设练习与小测' }}</NButton>
+        <slot />
+      </div>
+    </header>
     <p v-if="loading" role="status">正在读取课程进度…</p>
     <NAlert v-else-if="error" type="warning">{{ error }} <NButton text @click="load">重新加载</NButton></NAlert>
     <p v-else-if="!subject">暂无可显示的学习章节。</p>
@@ -117,7 +145,7 @@ onActivated(load);
       </div>
       <p v-if="!subject.chapters.length">本科目暂无已发布章节。</p>
       <p v-else-if="chapter && !points.length">本章节暂无已发布知识点。</p>
-      <TerrainMap v-else :subject-id="subject.id" :regions="regions" :nodes="visibleNodes" :focus-region="chapterId"
+      <TerrainMap v-else :key="usePublished ? 'course' : 'graph'" :subject-id="subject.id" :regions="regions" :nodes="visibleNodes" :focus-region="chapterId"
         :edges="edges" :overview="!chapter" @select="select" />
       <nav v-if="!chapter" class="subject-tabs" aria-label="选择章节">
         <button v-for="c in subject.chapters" :key="c.id" @click="select(c.id)">{{ c.name }}</button>
@@ -143,5 +171,6 @@ onActivated(load);
   </section>
 </template>
 <style scoped>
+.map-actions{display:flex;flex-wrap:wrap;gap:8px}
 .prerequisites button{background:transparent;border:0;color:#17634d;text-decoration:underline;padding:4px;cursor:pointer;font:inherit}.curriculum-node strong:focus{outline:2px solid #208064;outline-offset:4px}
 .map-breadcrumb{display:flex;align-items:center;gap:20px;margin:12px 0}.subject-tabs{display:flex;gap:8px;overflow:auto;margin:22px 0}.subject-tabs button{padding:12px 20px;border:1px solid #dde4e1;border-radius:12px;background:white;white-space:nowrap;cursor:pointer;font:inherit}.subject-tabs button.active{background:#208064;color:white}.curriculum-node.selected{outline:2px solid #208064;border-radius:8px}.subject-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.curriculum-node{display:flex;align-items:center;gap:14px;border-left:2px solid #dde4e1;padding:18px 8px}.curriculum-node>div{flex:1}.curriculum-node p{color:#687670;font-size:12px}.flag{border-radius:50%;background:#eef0f2;padding:10px}.curriculum-node[data-state=learning] .flag{background:#dbeafe;color:#1d4ed8}.curriculum-node[data-state=covered] .flag{background:#dcfce7;color:#15803d}.curriculum-node.locked{opacity:.5;filter:grayscale(1)}.curriculum-node.locked .flag{background:#e5e7eb;color:#6b7280}@media(max-width:900px){.subject-grid{grid-template-columns:1fr}}</style>

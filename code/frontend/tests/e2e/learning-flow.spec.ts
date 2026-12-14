@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("学生可以从登录进入诊断并看到可追溯的学习安排", async ({ page }) => {
   await page.goto("/");
@@ -71,6 +71,7 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   await practice.getByRole("button", {name:"返回学习空间"}).click();
   await expect(practice).toBeHidden();
   await page.getByRole("link",{name:"Aristotle 首页"}).click();
+  await page.getByRole("button", { name: "预设练习与小测", exact: true }).click();
   await page.getByRole("button", {name:"data-structures", exact:true}).click();
   await page.getByRole("button", {name:"线性结构与栈", exact:true}).click();
   const canvas = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img", {name:"知识点及其先修关系图"});
@@ -94,14 +95,22 @@ test("学生可以从登录进入诊断并看到可追溯的学习安排", async
   expect(scopeChanges).toEqual([]);
 });
 
+test("同时有已发布课程时，默认进入连续答题并能从原章节续做", async ({ page }) => {
+  await checkContinuousPractice(page);
+});
+
 test("只有知识图谱时，点击知识点进入该点答题，反馈可返回原章节", async ({ page }) => {
+  for (const path of ["subjects", "progress"]) {
+    await page.route("**/api/v1/" + path, route => route.fulfill({ json: [] }));
+  }
+  await checkContinuousPractice(page);
+});
+
+async function checkContinuousPractice(page: Page) {
   const username = "地图_" + Date.now();
   const password = crypto.randomUUID();
   const response = await page.request.post("/api/v1/auth/register", { data: { username, password } });
   expect(response.ok()).toBeTruthy();
-  for (const path of ["subjects", "progress"]) {
-    await page.route("**/api/v1/" + path, route => route.fulfill({ json: [] }));
-  }
   await page.goto("/");
   await page.getByLabel("账号", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
@@ -199,7 +208,7 @@ test("只有知识图谱时，点击知识点进入该点答题，反馈可返�
     );
   }
   await expect(quiz.getByRole("heading",{name:"知识点练习已完成"})).toBeVisible();
-});
+}
 
 test("地图用雾蓝和松绿色区分做完有错和全部正确", async ({ page }) => {
   await page.route("**/api/v1/progress", async route => {
@@ -215,6 +224,7 @@ test("地图用雾蓝和松绿色区分做完有错和全部正确", async ({ pa
   });
   await page.goto("/");
   await page.getByRole("button", { name: "进入学习空间", exact: true }).click();
+  await page.getByRole("button", { name: "预设练习与小测", exact: true }).click();
   await page.getByRole("button", { name: "data-structures", exact: true }).click();
   await page.getByRole("button", { name: "线性结构与栈", exact: true }).click();
   const surface = page.frameLocator('iframe[title="科目随机地形知识地图"]').getByRole("img");

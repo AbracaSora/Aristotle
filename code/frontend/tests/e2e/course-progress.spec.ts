@@ -6,8 +6,11 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   await page.getByRole("textbox",{name:"账号"}).fill("student2");
   await page.getByRole("textbox",{name:"密码"}).fill("demo-password");
   await page.getByRole("button",{name:/进入学习空间/}).click();
-  async function map() {
+  async function map(firstVisit = false) {
     await page.getByRole("link",{name:"Aristotle 首页"}).click();
+    if (firstVisit) {
+      await page.getByRole("button", { name: "预设练习与小测", exact: true }).click();
+    }
     await page.getByRole("button",{name:"data-structures",exact:true}).click();
     await page.getByRole("button",{name:"线性结构与栈",exact:true}).click();
   }
@@ -17,7 +20,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
   page.on("request", request => {
     if (request.method() === "PATCH" && request.url().endsWith("/learning-scope")) scopeChanges.push(request.url());
   });
-  await map();
+  await map(true);
   await page.getByRole("button",{name:"返回章节"}).click();
   await page.getByRole("button",{name:"栈操作",exact:true}).click();
   const ops=page.locator(".curriculum-node").filter({has:page.getByText("栈操作与分析",{exact:true})});
