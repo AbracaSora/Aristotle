@@ -1,42 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { layoutKnowledge, relatedKnowledge } from "../knowledgeLayout";
+import { chapterEdges, reachablePrerequisite } from "../features/map/mapGuidance";
+import { directory } from "../features/map/journey";
+import type { CourseProgress } from "../features/map/course";
 
+function point(id: string, ...prerequisite_ids: string[]) {
+    return { id, name: id, description: "", prerequisite_ids };
+}
 const nodes = [
-  { id: "linear", name: "线性结构", prerequisites: [] },
-  { id: "stack", name: "栈", prerequisites: ["linear"] },
-  { id: "queue", name: "队列", prerequisites: ["linear"] },
-  { id: "application", name: "栈的应用", prerequisites: ["stack", "queue"] },
+    point("linear"),
+    point("stack", "linear"),
+    point("queue", "linear"),
+    point("application", "stack", "queue"),
 ];
 
-describe("authored prerequisite map", () => {
-  it("places all prerequisites before a concept with several prerequisites", () => {
-    const layout = layoutKnowledge(nodes);
-    for (const edge of layout.edges) {
-      const from = layout.nodes.find((n) => n.id === edge.source)!;
-      const to = layout.nodes.find((n) => n.id === edge.target)!;
-      expect(from.x).toBeLessThan(to.x);
-    }
-  });
-  it("keeps positions stable when a refresh changes input order", () => {
-    const positions = (items: typeof nodes) =>
-      layoutKnowledge(items).nodes.map((n) => [n.id, n.x, n.y]);
-    expect(positions([...nodes].reverse())).toEqual(positions(nodes));
-  });
-  it("focuses actual ancestors and descendants without inventing sibling prerequisites", () => {
-    const related = relatedKnowledge(nodes, "stack");
-    expect([...related.ancestors]).toEqual(["linear"]);
-    expect([...related.descendants]).toEqual(["application"]);
-    expect(related.ancestors.has("queue")).toBe(false);
-  });
-  it("rejects cycles instead of drawing a misleading learning path", () => {
-    expect(() => layoutKnowledge([
-      { id: "a", name: "A", prerequisites: ["b"] },
-      { id: "b", name: "B", prerequisites: ["a"] },
-    ])).toThrow("环路");
-  });
-  it("does not turn missing boundary nodes into invented graph edges", () => {
-    const layout = layoutKnowledge([{ id: "stack", name: "栈", prerequisites: ["outside"] }]);
-    expect(layout.edges).toEqual([]);
-    expect(layout.nodes).toHaveLength(1);
-  });
+describe("正式课程先修关系", () => {
+    it("多个先修点都指向后续知识点", () => {
+        expect(chapterEdges(nodes).filter(([, to]) => to === "application")).toEqual([
+            ["stack", "application"],
+            ["queue", "application"],
+        ]);
+    });
+    it("刷新改变输入顺序后仍保留相同的有向边", () => {
+        expect(chapterEdges([...nodes].reverse()).sort()).toEqual(chapterEdges(nodes).sort());
+    });
+    it("只连接真实前驱和后继，不虚构兄弟节点依赖", () => {
+        expect(chapterEdges(nodes).filter((edge) => edge.includes("stack"))).toEqual([
+            ["linear", "stack"],
+            ["stack", "application"],
+        ]);
+    });
+    it("遇到循环先修关系时停止查找，不提供无效解锁入口", () => {
+        const a = point("a", "b"),
+            b = point("b", "a");
+        const catalog = directory([
+            { id: "s", name: "s", chapters: [{ id: "c", name: "c", knowledge_points: [a, b] }] },
+        ]);
+        const locked = (id: string, parent: string): CourseProgress => ({
+            knowledge_id: id,
+            total_count: 1,
+            completed_count: 0,
+            latest_correct_count: 0,
+            required_correct_count: 1,
+            unlocked: false,
+            ai_test_eligible: false,
+            status: "locked",
+            unmet_prerequisite_ids: [parent],
+        });
+        expect(reachablePrerequisite(a, catalog, { a: locked("a", "b"), b: locked("b", "a") })).toBeUndefined();
+    });
+    it("不为缺失的边界节点创建假连线", () => {
+        expect(chapterEdges([point("stack", "outside")])).toEqual([]);
+    });
 });

@@ -1,0 +1,55 @@
+<script setup lang="ts">
+    import { computed } from "vue";
+    import { NButton, NProgress, NNumberAnimation } from "naive-ui";
+    import { RotateCcw, UnlockKeyhole } from "lucide-vue-next";
+    import type { PresetTask, CourseProgress } from "./course";
+
+    const props = defineProps<{
+        task: PresetTask;
+        busy: boolean;
+        unlocked?: string[];
+        progress?: CourseProgress;
+        syncing?: boolean;
+    }>();
+    defineEmits<{ back: []; retry: [] }>();
+
+    const correct = computed(() => props.task.attempts.filter((answer) => answer.correct).length);
+    const incorrect = computed(() => props.task.attempts.length - correct.value);
+    const percentage = computed(() => Math.round((100 * correct.value) / props.task.questions.length));
+    const reduceMotion =
+        typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+</script>
+<template>
+    <section class="round-summary">
+        <header>
+            <h2>本轮练习已完成</h2>
+            <NButton text class="retry-round" :disabled="busy" @click="$emit('retry')">
+                <RotateCcw :size="16" />重新练习
+            </NButton>
+        </header>
+        <div class="score-block">
+            <NProgress
+                type="circle"
+                :percentage="percentage"
+                :stroke-width="5"
+                color="#208064"
+                rail-color="#e5efe9"
+                :processing="false"
+                aria-label="本轮正确率"
+            >
+                <div class="round-score">
+                    <strong
+                        ><span v-if="reduceMotion">{{ percentage }}</span
+                        ><NNumberAnimation v-else :to="percentage" :duration="450" />%</strong
+                    >
+                    <span>正确率</span>
+                </div>
+            </NProgress>
+            <p class="round-counts">答对 {{ correct }} 题　·　待复习 {{ incorrect }} 题</p>
+            <p v-if="!syncing && unlocked?.length" class="new-unlocks">
+                <UnlockKeyhole :size="16" /> 新解锁 · {{ unlocked.join("、") }}
+            </p>
+            <NButton v-if="!progress" class="soft" @click="$emit('back')">返回学习地图</NButton>
+        </div>
+    </section>
+</template>

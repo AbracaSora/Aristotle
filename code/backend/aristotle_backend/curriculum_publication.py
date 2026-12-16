@@ -247,12 +247,22 @@ def publish_chapter_scopes(db):
 
 def publish_curriculum(db, body: CurriculumPublication, *, demo=False, now=None):
     """Validate the full graph and frozen versions before changing persistent content."""
-    now = time.time() if now is None else now
+    lock_catalog(db)
+    persist_catalog(db, body, demo=demo, now=now)
+    publish_chapter_scopes(db)
+
+
+def lock_catalog(db):
     db.execute(
         update(SystemSetting).where(SystemSetting.key == "curriculum-tags").values(key=SystemSetting.key)
     )
     if db.bind.dialect.name == "postgresql":
         db.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": 408202611})
+
+
+def persist_catalog(db, body: CurriculumPublication, *, demo=False, now=None):
+    """Validate and store the curriculum under the caller's catalog lock."""
+    now = time.time() if now is None else now
     catalog = catalog_of(body)
     validate_chapters(catalog)
     preset_ids = set()
@@ -272,7 +282,6 @@ def publish_curriculum(db, body: CurriculumPublication, *, demo=False, now=None)
     persist_hierarchy(db, catalog)
     persist_points(db, body, catalog, now)
     persist_snapshots(db, body, catalog)
-    publish_chapter_scopes(db)
 
 
 def validate_question_references(q, catalog):

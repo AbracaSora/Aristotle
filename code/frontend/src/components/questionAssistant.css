@@ -1,0 +1,114 @@
+.assistant-dialog {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100%;
+    background: #fbfcfa;
+    color: #183830;
+    line-height: 1.6;
+    --inset: clamp(14px, 4vw, 22px);
+}
+.assistant-dialog header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px var(--inset);
+    border-bottom: 1px solid #e6ebe6;
+    font-size: 18px;
+}
+.messages {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px var(--inset);
+}
+.bubble {
+    width: fit-content;
+    max-width: 87%;
+    padding: 10px 15px;
+    margin: 0;
+    border-radius: 17px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: 15px;
+}
+.bubble p {
+    margin: 0;
+}
+.student {
+    margin: 18px 0 12px auto;
+    background: #115945;
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+.tutor {
+    background: #ecf2ed;
+    border-bottom-left-radius: 4px;
+}
+.tutor details {
+    margin-top: 8px;
+    color: #426358;
+}
+.tutor summary {
+    cursor: pointer;
+    font-size: 13px;
+}
+.tutor small {
+    display: block;
+}
+.assistant-dialog form {
+    padding: 12px var(--inset) max(18px, env(safe-area-inset-bottom));
+}
+.shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.shortcuts button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid #d9e4db;
+    background: white;
+    color: #285a49;
+    padding: 6px;
+    min-height: 40px;
+    border-radius: 22px;
+    cursor: pointer;
+    font-size: 14px;
+}
+.shortcuts button:hover:enabled {
+    background: #edf6ef;
+    border-color: #7ca997;
+}
+.shortcuts button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+.composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px 7px 16px;
+    background: white;
+    border: 1px solid #c5d4ca;
+    border-radius: 26px;
+}
+.composer:focus-within {
+    border-color: #208064;
+}
+.composer input {
+    min-width: 0;
+    flex: 1;
+    border: none;
+    outline: none;
+    font: inherit;
+    font-size: 16px;
+    color: inherit;
+}
+@media (max-width: 359px) {
+    .shortcuts button {
+        font-size: 13px;
+        gap: 3px;
+    }
+}
