@@ -14,12 +14,13 @@
         NCheckbox,
         zhCN,
     } from "naive-ui";
-    import { Layers, LogOut, RefreshCw, PanelLeftOpen, PanelLeftClose } from "lucide-vue-next";
+    import { ArrowDown, ArrowLeft, Layers, LogOut, RefreshCw, PanelLeftOpen, PanelLeftClose } from "lucide-vue-next";
     import LoginPanel from "./components/LoginPanel.vue";
     import { useLearning } from "./useLearning";
     import { changeView } from "./features/map/viewChange";
     import type { Lesson } from "./features/map/journey";
     import "./features/map/student.css";
+    import "./features/records/history.css";
 
     import { levelLabels } from "./types";
     import type { Material, ContentReport } from "./types";
@@ -67,6 +68,14 @@
         if (user.value?.role === "student") await runAction(loadReports);
     }
 
+    // 学习记录页内导航
+    const attemptsHeading = ref<HTMLElement>();
+
+    function showAttempts() {
+        attemptsHeading.value?.focus({ preventScroll: true });
+        attemptsHeading.value?.scrollIntoView({ block: "start" });
+    }
+
     // 内容反馈
     const reports = ref<ContentReport[]>([]);
     const reportKey = ref("");
@@ -77,6 +86,13 @@
         const account = user.value;
         const result = await learning.call<{ items: ContentReport[] }>("/content-reports");
         if (user.value === account) reports.value = result.items;
+    }
+
+    function openReport(key: string) {
+        if (key === reportKey.value) return;
+        reportCategory.value = "answer";
+        reportText.value = "";
+        reportKey.value = key;
     }
 
     async function reportContent() {
@@ -290,7 +306,7 @@
                         <ManagementConsole :key="user.id" :user="user" :call="learning.call" />
                     </template>
                     <template v-else>
-                        <div v-if="!['学习地图', '知识点学习'].includes(page)" class="heading">
+                        <div v-if="!['学习地图', '知识点学习', '学习记录'].includes(page)" class="heading">
                             <div>
                                 <h1>
                                     {{ page }}
@@ -384,50 +400,61 @@
                                 </article>
                             </div>
                         </template>
-                        <template v-else-if="page === '学习记录'">
-                            <NButton size="small" @click="returnToMap">返回学习地图</NButton>
+                        <div v-else-if="page === '学习记录'" class="records-page">
+                            <header class="records-header">
+                                <button class="lesson-back" @click="returnToMap">
+                                    <ArrowLeft :size="17" />返回学习地图
+                                </button>
+                                <h1>学习记录</h1>
+                                <button v-if="history.total" class="records-jump" @click="showAttempts">
+                                    作答记录 · {{ history.total }} <ArrowDown :size="16" />
+                                </button>
+                                <NButton text :loading="busy" @click="refreshAll"
+                                    ><template #icon><RefreshCw :size="15" /></template>刷新学习状态</NButton
+                                >
+                            </header>
                             <HistoryStats :key="user.id" :history="history" :call="learning.call" />
-                            <h2>作答记录（{{ history.total }}）</h2>
-                            <section v-if="reportKey" class="panel">
-                                <h3>报告题目问题</h3>
-                                <p>{{ history.items.find((a) => a.question_key === reportKey)?.prompt }}</p>
-                                <NSelect
-                                    v-model:value="reportCategory"
-                                    :options="[
-                                        { label: '答案问题', value: 'answer' },
-                                        { label: '解析问题', value: 'explanation' },
-                                        { label: '认知标签问题', value: 'label' },
-                                    ]"
-                                />
-                                <NInput
-                                    v-model:value="reportText"
-                                    type="textarea"
-                                    placeholder="说明你发现的问题"
-                                    aria-label="问题说明"
-                                />
-                                <div class="actions">
-                                    <NButton
-                                        type="primary"
-                                        :disabled="!reportText.trim() || flowLoading"
-                                        @click="reportContent"
-                                        >提交报告
-                                    </NButton>
-                                    <NButton @click="reportKey = ''">取消</NButton>
-                                </div>
-                            </section>
+                            <h2 ref="attemptsHeading" tabindex="-1">
+                                作答记录 <small>{{ history.total }}</small>
+                            </h2>
+                            <HistoryList :history="history" :busy="busy" @report="openReport" @more="learning.loadMore"
+                                ><template #report>
+                                    <section v-if="reportKey" class="report-form">
+                                        <h3>报告题目问题</h3>
+
+                                        <NSelect
+                                            v-model:value="reportCategory"
+                                            :options="[
+                                                { label: '答案问题', value: 'answer' },
+                                                { label: '解析问题', value: 'explanation' },
+                                                { label: '认知标签问题', value: 'label' },
+                                            ]"
+                                        />
+                                        <NInput
+                                            v-model:value="reportText"
+                                            type="textarea"
+                                            placeholder="说明你发现的问题"
+                                            aria-label="问题说明"
+                                        />
+                                        <div class="actions">
+                                            <NButton
+                                                type="primary"
+                                                :disabled="!reportText.trim() || flowLoading"
+                                                @click="reportContent"
+                                                >提交报告
+                                            </NButton>
+                                            <NButton @click="reportKey = ''">取消</NButton>
+                                        </div>
+                                    </section>
+                                </template></HistoryList
+                            >
                             <details v-if="reports.length" class="panel">
                                 <summary>我的问题报告 · {{ reports.length }} 项</summary>
                                 <p v-for="r in reports" :key="r.id">
                                     {{ r.message }}<br />处理结论：{{ r.resolution || "等待维护者复核" }}
                                 </p>
                             </details>
-                            <HistoryList
-                                :history="history"
-                                :busy="busy"
-                                @report="reportKey = $event"
-                                @more="learning.loadMore"
-                            />
-                        </template>
+                        </div>
                     </template>
                     <NButton
                         v-if="user.role !== 'student'"
