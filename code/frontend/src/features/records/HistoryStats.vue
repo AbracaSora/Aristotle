@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, ref, watch } from "vue";
-    import ReviewDisclosure from "../../components/ReviewDisclosure.vue";
-    import { NButton, NSpin } from "naive-ui";
+    import { ChevronDown } from "lucide-vue-next";
+    import { NButton, NSpin, NCollapseTransition } from "naive-ui";
     import LearningPortrait from "./LearningPortrait.vue";
     import AccuracyRadar from "./AccuracyRadar.vue";
     import { loadHistoryStats } from "./historyStats";
@@ -47,86 +47,103 @@
         });
         return `conic-gradient(${segments.join(",")})`;
     });
-    const max = computed(() => Math.max(1, ...(stats.value?.subjects.map(([, n]) => n) ?? [])));
+    const expanded = ref<string>();
+    const max = computed(() => Math.max(1, ...(stats.value?.subjectAccuracy.map((s) => s.total) ?? [])));
 </script>
 <template>
-    <section class="stats" aria-label="全部作答统计">
+    <section class="analysis" aria-label="全部作答统计">
         <template v-if="stats">
             <LearningPortrait :stats="stats" />
-            <article>
-                <h2>认知标签分布</h2>
-                <div class="distribution">
-                    <div class="ring" :style="{ background: ring }">
-                        <div>
-                            <strong>{{ stats.total }}</strong><small>作答次数</small>
+            <template v-if="stats.total">
+                <article>
+                    <h2>认知标签分布</h2>
+                    <div class="distribution">
+                        <div class="ring" :style="{ background: ring }">
+                            <div>
+                                <strong>{{ stats.total }}</strong><small>作答次数</small>
+                            </div>
                         </div>
+                        <ul>
+                            <li v-for="([label, count], i) in stats.levels" :key="label">
+                                <i :style="{ background: colors[i] }" />{{ label }}<b>{{ count }}</b>
+                            </li>
+                        </ul>
                     </div>
-                    <ul>
-                        <li v-for="([label, count], i) in stats.levels" :key="label">
-                            <i :style="{ background: colors[i] }" />{{ label }}<b>{{ count }}</b>
-                        </li>
-                    </ul>
-                </div>
-            </article>
-            <article>
-                <h2>各科目作答次数</h2>
-                <ul class="bars">
-                    <li v-for="[label, count] in stats.subjects" :key="label">
-                        <span>{{ label }}</span>
-                        <div class="track"><i :style="{ width: (100 * count) / max + '%' }" /></div>
-                        <b>{{ count }}</b>
-                    </li>
-                </ul>
-            </article>
-            <article>
-                <h2>科目与章节正确率</h2>
-                <ReviewDisclosure
-                    v-for="s in stats.subjectAccuracy"
-                    :key="s.name"
-                    :title="`${s.name} · ${rate(s.correct, s.total)}（${s.correct}/${s.total}）`"
-                >
-                    <ul>
-                        <li v-for="c in s.chapters" :key="c.label">
-                            {{ c.label }} <b>{{ rate(c.correct, c.total) }}（{{ c.correct }}/{{ c.total }}）</b>
-                        </li>
-                    </ul>
-                </ReviewDisclosure>
-            </article>
-            <article>
-                <h2>各认知维度正确率</h2>
-                <AccuracyRadar :values="stats.accuracy" />
-            </article>
+                </article>
+                <article>
+                    <h2>各认知维度正确率</h2>
+                    <div class="radar"><AccuracyRadar :values="stats.accuracy" /></div>
+                </article>
+                <article class="subject-breakdown">
+                    <h2>科目与章节正确率</h2>
+                    <div class="columns labels">
+                        <span>科目</span><span>作答次数</span><span>答对 / 作答</span><span>正确率</span>
+                    </div>
+                    <div v-for="s in stats.subjectAccuracy" :key="s.name">
+                        <button
+                            class="columns"
+                            :aria-expanded="expanded === s.name"
+                            @click="expanded = expanded === s.name ? undefined : s.name"
+                        >
+                            <span><ChevronDown :size="16" />{{ s.name }}</span>
+                            <span class="track"><i :style="{ width: (100 * s.total) / max + '%' }" /></span>
+                            <span>{{ s.correct }} / {{ s.total }}</span>
+                            <b>{{ rate(s.correct, s.total) }}</b>
+                        </button>
+                        <NCollapseTransition :show="expanded === s.name">
+                            <div class="chapters">
+                                <div v-for="c in s.chapters" :key="c.label" class="columns">
+                                    <span>{{ c.label }}</span><span>{{ c.correct }} / {{ c.total }}</span
+                                    ><span>{{ rate(c.correct, c.total) }}</span>
+                                </div>
+                            </div>
+                        </NCollapseTransition>
+                    </div>
+                </article>
+            </template>
         </template>
         <p v-else-if="error" role="alert">作答统计加载失败。<NButton text @click="retry++">重试</NButton></p>
         <p v-else role="status"><NSpin :size="16" /> 正在统计作答记录…</p>
     </section>
 </template>
 <style scoped>
-    .stats {
+    .analysis {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-        gap: 16px;
-        margin-bottom: 18px;
+        grid-template-columns: 2fr 3fr;
+        gap: 18px;
+        margin-bottom: 32px;
+        font-variant-numeric: tabular-nums;
     }
     article {
         background: white;
-        border: 1px solid #dde8e2;
-        border-radius: 14px;
-        padding: 18px 20px;
+        border: 1px solid var(--edge);
+        border-radius: 18px;
+        padding: 22px 26px;
+        min-width: 0;
     }
     h2 {
-        font-size: 1rem;
-        margin: 0 0 16px;
+        font-size: 18px;
     }
-    .distribution {
+    .distribution,
+    .radar {
         display: flex;
         align-items: center;
-        gap: 20px;
+        gap: clamp(18px, 3vw, 42px);
+        margin-top: 16px;
+        min-height: 212px;
+    }
+    .radar :deep(svg) {
+        width: 43%;
+        max-width: 232px;
+    }
+    .radar :deep(table) {
+        width: auto;
+        flex: 1;
     }
     .ring {
-        width: 112px;
+        width: 44%;
+        max-width: 164px;
         aspect-ratio: 1;
-        flex: none;
         border-radius: 50%;
         display: grid;
         place-items: center;
@@ -134,54 +151,124 @@
     .ring div {
         border-radius: 50%;
         background: white;
-        width: 75%;
+        width: 78%;
         aspect-ratio: 1;
         display: grid;
         align-content: center;
         text-align: center;
     }
     strong {
-        font-size: 1.45rem;
+        font-size: 28px;
+        line-height: 1.2;
     }
-    small {
-        color: #586a62;
+    small,
+    .labels {
+        color: var(--quiet);
     }
     ul {
         margin: 0;
         padding: 0;
-        list-style: none;
         flex: 1;
     }
     li {
         display: flex;
         align-items: center;
-        gap: 8px;
-        font-size: 0.85rem;
-        margin: 5px 0;
+        gap: 10px;
+        font-size: 14px;
+        line-height: 34px;
     }
-    li > b {
+    li b {
         margin-left: auto;
-        font-variant-numeric: tabular-nums;
     }
     .distribution i {
-        width: 9px;
-        height: 9px;
+        width: 10px;
+        height: 10px;
         border-radius: 50%;
     }
-    .bars li {
+    .subject-breakdown,
+    .analysis > p {
+        grid-column: 1/-1;
+    }
+    .columns {
         display: grid;
-        grid-template-columns: minmax(5em, auto) 1fr 3ch;
+        grid-template-columns: minmax(9em, 1fr) 2fr 1fr 1fr;
+        align-items: center;
+        gap: 16px;
+        text-align: right;
+        padding: 10px 12px;
+        font-size: 14px;
+    }
+    .columns span:first-child {
+        display: flex;
+        align-items: center;
         gap: 8px;
-        margin: 12px 0;
+        text-align: left;
+        overflow-wrap: anywhere;
+    }
+    .labels {
+        margin-top: 10px;
+        font-size: 13px;
+    }
+    .labels span:nth-child(2) {
+        text-align: left;
+    }
+    button {
+        background: transparent;
+        border: none;
+        border-top: 1px solid var(--edge);
+        width: 100%;
+        color: inherit;
+        font: inherit;
+    }
+    button:hover,
+    button[aria-expanded="true"] {
+        background: var(--mist);
+    }
+    button[aria-expanded="false"] svg {
+        transform: rotate(-90deg);
     }
     .track {
         background: #eff4f1;
-        border-radius: 4px;
+        border-radius: 6px;
         overflow: hidden;
     }
     .track i {
         display: block;
-        height: 9px;
+        height: 8px;
         background: #37846c;
+        border-radius: 6px;
+    }
+    .chapters {
+        background: var(--paper);
+        color: var(--quiet);
+    }
+    .chapters span:first-child {
+        grid-column: span 2;
+        padding-left: 24px;
+    }
+    @media (max-width: 1040px) {
+        .analysis {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+    @media (max-width: 600px) {
+        .radar {
+            flex-direction: column;
+        }
+        .radar :deep(table) {
+            width: 100%;
+        }
+        .columns {
+            grid-template-columns: 1fr 5em 5em;
+            gap: 4px;
+            padding-inline: 0;
+        }
+        .track,
+        .labels span:nth-child(2) {
+            display: none;
+        }
+        .chapters span:first-child {
+            grid-column: auto;
+        }
     }
 </style>

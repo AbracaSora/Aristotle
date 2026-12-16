@@ -14,12 +14,27 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expectStudentRail(page);
     await sidebar.getByRole("button", { name: /的用户菜单/ }).click();
     await page.getByRole("menuitem", { name: "学习记录" }).click();
+    const stats = page.getByRole("region", { name: "全部作答统计" });
+    await expect(stats).toContainText("累计作答");
+    await expect(stats.getByRole("img", { name: /雷达图/ })).toBeVisible();
+    const jump = page.getByRole("button", { name: "作答记录 · 1" });
+    await expect(jump).toBeInViewport();
+    const subject = stats.getByRole("button", { name: /^数据结构/ });
+    await subject.click();
+    await expect(subject).toHaveAttribute("aria-expanded", "true");
+    await expect(stats.getByText("基本概念", { exact: true }).first()).toBeVisible();
+    await subject.click();
+    await expect(subject).toHaveAttribute("aria-expanded", "false");
     const portrait = page.getByRole("region", { name: "学习画像" });
     await portrait.getByRole("button", { name: "为我生成画像" }).click();
     await expect(portrait).toContainText("下一步练习");
     await expect(portrait.getByRole("button", { name: "重新生成画像" })).toBeEnabled();
+    await jump.click();
+    await expect(page.getByRole("heading", { name: /^作答记录/ })).toBeFocused();
     const row = page.locator(".history-row");
     await expect(row).toHaveCount(1);
+    await expect(row).toBeInViewport();
+    await expect(row.getByText(/你的选项/)).toBeHidden();
     const disclosure = row.getByRole("button", { name: "查看本次作答" });
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await disclosure.press("Enter");
@@ -28,7 +43,9 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expect(row).toContainText("你的选项：");
     await explain(page, "学习记录保留了练习当时的题目版本和所选答案。");
     await row.getByRole("button", { name: /报告答案/ }).click();
-    await expect(page.getByRole("heading", { name: "报告题目问题" })).toBeVisible();
+    await expect(row.getByRole("heading", { name: "报告题目问题" })).toBeVisible();
+    await row.getByRole("button", { name: "取消" }).click();
+    await expect(row.getByRole("heading", { name: "报告题目问题" })).toHaveCount(0);
 });
 
 test("学生从头像进入学习记录后可以返回学习地图", async ({ page }) => {

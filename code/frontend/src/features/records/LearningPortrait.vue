@@ -1,13 +1,14 @@
 <script setup lang="ts">
     import { ref } from "vue";
-    import { NButton } from "naive-ui";
+    import { Sparkles } from "lucide-vue-next";
+    import { NButton, NCollapseTransition } from "naive-ui";
     import type { loadHistoryStats } from "./historyStats";
 
     const props = defineProps<{ stats: Awaited<ReturnType<typeof loadHistoryStats>> }>();
     const portrait = ref<ReturnType<typeof summarize>>();
 
     function summarize() {
-        const { accuracy, total, correct, subjects } = props.stats;
+        const { accuracy, subjects } = props.stats;
         const practiced = accuracy.filter((a) => a.total > 0);
         const subjectCounts = subjects.filter(([name, count]) => name !== "未归类" && count > 0);
         const largest = Math.max(0, ...subjectCounts.map(([, count]) => count));
@@ -23,11 +24,6 @@
               : "可以尝试新的知识点，继续覆盖不同题型。";
         return {
             generatedAt: new Date().toISOString(),
-            total,
-            correct,
-            percent: new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 }).format(
-                correct / total,
-            ),
             focus: focus.length ? focus.join("、") + "（各 " + largest + " 次）" : "暂无科目归属",
             strongest: strongest.map((a) => `${a.label}（${a.correct}/${a.total}）`).join("、"),
             review: missed ? review.join("、") + "（各有 " + missed + " 次错误作答）" : "暂无已记录的错题",
@@ -38,59 +34,85 @@
 <template>
     <section class="portrait" aria-label="学习画像">
         <header>
-            <h2>学习画像</h2>
-            <NButton size="small" :disabled="!stats.total" @click="portrait = summarize()">
-                {{ portrait ? "重新生成画像" : "为我生成画像" }}
-            </NButton>
+            <div>
+                <span>总正确率</span
+                ><strong>{{
+                    stats.total
+                        ? ((100 * stats.correct) / stats.total).toLocaleString("zh-CN", { maximumFractionDigits: 1 }) +
+                          "%"
+                        : "—"
+                }}</strong>
+            </div>
+            <div>
+                <span>累计作答</span><strong>{{ stats.total }}</strong>
+            </div>
+            <div>
+                <span>答对次数</span><strong>{{ stats.correct }}</strong>
+            </div>
+            <div>
+                <span>答错次数</span><strong>{{ stats.total - stats.correct }}</strong>
+            </div>
+            <NButton type="primary" secondary :disabled="!stats.total" @click="portrait = summarize()">
+                <template #icon><Sparkles :size="17" /></template>
+                {{ portrait ? "重新生成画像" : "为我生成画像" }}</NButton
+            >
         </header>
-        <div v-if="portrait" aria-live="polite">
-            <p>
-                累计作答 <b>{{ portrait.total }}</b> 次，答对 <b>{{ portrait.correct }}</b> 次，总正确率
-                <b>{{ portrait.percent }}</b>。
-            </p>
-            <dl>
-                <dt>练习最多的科目</dt>
-                <dd>{{ portrait.focus }}</dd>
-                <template v-if="portrait.strongest"
-                    ><dt>正确率最高的维度</dt>
-                    <dd>{{ portrait.strongest }}</dd></template
-                >
-                <dt>待巩固维度</dt>
-                <dd>{{ portrait.review }}</dd>
-                <dt>下一步练习</dt>
-                <dd>{{ portrait.next }}</dd>
-            </dl>
-            <small>本页预览 · {{ new Date(portrait.generatedAt).toLocaleString("zh-CN") }} 生成</small>
-        </div>
-        <p v-else-if="!stats.total">完成第一次作答后即可生成学习画像。</p>
+        <NCollapseTransition :show="!!portrait">
+            <div v-if="portrait" aria-live="polite">
+                <dl>
+                    <dt>练习最多的科目</dt>
+                    <dd>{{ portrait.focus }}</dd>
+                    <template v-if="portrait.strongest"
+                        ><dt>正确率最高的维度</dt>
+                        <dd>{{ portrait.strongest }}</dd></template
+                    >
+                    <dt>待巩固维度</dt>
+                    <dd>{{ portrait.review }}</dd>
+                    <dt>下一步练习</dt>
+                    <dd>{{ portrait.next }}</dd>
+                </dl>
+                <small>本页预览 · {{ new Date(portrait.generatedAt).toLocaleString("zh-CN") }} 生成</small>
+            </div>
+        </NCollapseTransition>
     </section>
 </template>
 <style scoped>
     .portrait {
         grid-column: 1/-1;
-        border: 1px solid #d8e5dc;
-        border-radius: 14px;
-        background: #f7fbf8;
-        padding: 16px 20px;
-        color: #284638;
+        border: 1px solid #d5e7db;
+        border-radius: 18px;
+        background: linear-gradient(105deg, #e5f3ea, #f4faf5);
+        padding: 22px 28px;
     }
     header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
+        gap: 18px;
     }
-    h2 {
-        font-size: 1rem;
-        margin: 0;
+    header div {
+        flex: 1;
+        min-width: 6em;
+        color: var(--quiet);
+        font-size: 14px;
     }
-    p,
+    header div + div {
+        border-left: 1px solid #cddfd3;
+        padding-left: clamp(12px, 3vw, 46px);
+    }
+    strong {
+        display: block;
+        color: var(--pine);
+        font-size: 30px;
+        line-height: 1.3;
+        margin-top: 4px;
+    }
     dl {
-        font-size: 0.92rem;
-        line-height: 1.65;
-        margin: 10px 0;
-    }
-    dl {
+        font-size: 14px;
+        line-height: 1.8;
+        border-top: 1px solid #cddfd3;
+        padding-top: 18px;
+        margin: 18px 0 10px;
         display: grid;
         grid-template-columns: max-content 1fr;
         gap: 4px 14px;
