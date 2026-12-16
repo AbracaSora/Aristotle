@@ -1,0 +1,42 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+export async function enterLinear(page: Page) {
+    await page.getByRole("button", { name: "数据结构", exact: true }).click();
+    await page.getByRole("button", { name: "线性结构与栈", exact: true }).click();
+    await expect(page.getByRole("button", { name: /当前学习安排|预设练习与小测|返回连续答题/ })).toHaveCount(0);
+    const point = page.locator(".curriculum-node").filter({ hasText: "线性结构基础" }).first();
+    const action = point.getByRole("button", { name: /^(开始学习|继续学习|订正练习|复习)$/ });
+    const fresh = (await action.innerText()).trim() === "开始学习";
+    await action.click();
+    if (fresh) await page.getByRole("button", { name: "开始练习", exact: true }).click();
+    const practice = page.getByRole("region", { name: "课程预设练习" });
+    await expect(practice.locator("legend")).toBeVisible();
+    return practice;
+}
+
+export async function availableFlag(canvas: Locator) {
+    return canvas.evaluate((element) => {
+        const surface = element as HTMLCanvasElement;
+        if (surface.hasAttribute("data-moving") || surface.ownerDocument.body.hasAttribute("aria-busy"))
+            throw new Error("地图尚未就绪");
+        const pixels = surface.getContext("2d")!.getImageData(0, 0, surface.width, surface.height).data;
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] === 255 && pixels[i + 1] === 249 && pixels[i + 2] === 235) {
+                return {
+                    x: ((((i / 4) % surface.width) + 0.5) * surface.clientWidth) / surface.width,
+                    y: ((Math.floor(i / 4 / surface.width) + 0.5) * surface.clientHeight) / surface.height,
+                };
+            }
+        }
+        throw new Error("可学习旗帜未绘制");
+    });
+}
+
+export async function expectStudentRail(page: Page) {
+    const shell = page.locator(".student-shell");
+    await expect(shell).toBeVisible();
+    await expect(shell).not.toHaveClass(/sidebar-expanded/);
+    const sidebar = shell.locator("aside.sidebar");
+    await expect(sidebar.locator(".sidebar-toggle, nav, .nav-link")).toHaveCount(0);
+    await expect(sidebar.getByRole("button", { name: /的用户菜单/ })).toBeVisible();
+}

@@ -1,0 +1,926 @@
+.student-shell {
+    --pine: #115945;
+    --ink: #183830;
+    --quiet: #536d65;
+    --edge: #dde6de;
+    --mist: #e7f3eb;
+    --paper: #fafaf6;
+    color: var(--ink);
+    background: var(--paper);
+    line-height: 1.6;
+    font-size: 15px;
+}
+.student-shell :is(h1, h2, h3, h4, p) {
+    margin: 0;
+}
+.student-shell button {
+    cursor: pointer;
+}
+.student-shell button:disabled {
+    cursor: not-allowed;
+    opacity: 0.56;
+}
+.student-shell :is(.soft, .solid, .view-switch button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 600;
+    min-height: 42px;
+    border-radius: 11px;
+    padding: 8px 15px;
+    font-size: 14px;
+    transition: background 0.18s;
+}
+.student-shell .soft {
+    color: var(--pine);
+    background: white;
+    border: 1px solid #cbded2;
+}
+.student-shell .soft:enabled:hover {
+    background: var(--mist);
+}
+.student-shell .solid {
+    background: var(--pine);
+    border: 1px solid var(--pine);
+    color: white;
+    padding-inline: 24px;
+    min-height: 48px;
+}
+.student-shell .solid:enabled:hover {
+    background: #0a4435;
+}
+.student-shell .solid:disabled {
+    color: #556a61;
+    background: #e6ebe6;
+    border-color: #e6ebe6;
+    opacity: 1;
+}
+.student-shell .sidebar .brand-icon {
+    background: var(--pine);
+}
+.student-shell .sidebar .brand {
+    margin-top: 5px;
+    margin-bottom: 26px;
+}
+.student-shell .sidebar .student-avatar {
+    color: var(--pine);
+    background: #dceee3;
+    font-weight: bold;
+}
+.student-shell .workspace main {
+    padding: 28px clamp(24px, 4vw, 64px) 48px;
+    max-width: 1430px;
+}
+.student-shell .atlas[hidden] {
+    display: none;
+}
+.student-shell .atlas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+}
+.map-title,
+.chapter-bar,
+.node-main,
+.lesson-top,
+.round-line,
+.study-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+.map-title h1 {
+    font-size: clamp(24px, 2.4vw, 32px);
+    letter-spacing: -0.04em;
+}
+.student-shell .view-switch {
+    width: 165px;
+    flex: none;
+}
+.student-shell .view-switch button {
+    min-height: 32px;
+    padding: 3px 6px;
+    background: none;
+    border: 0;
+    color: inherit;
+}
+.subjects {
+    min-width: 0;
+    max-width: 440px;
+}
+.subjects .n-tabs-nav-scroll-content {
+    column-gap: 12px;
+}
+.subjects button {
+    font-size: 16px;
+    background: none;
+    color: var(--quiet);
+    border: 0;
+    padding: 3px 0;
+}
+.subjects button[aria-pressed="true"] {
+    color: var(--pine);
+    font-weight: 700;
+}
+.student-shell .n-button__content {
+    gap: 7px;
+}
+.subjects button:focus-visible,
+.route-panel button:focus-visible {
+    outline-offset: -3px;
+}
+.chapter-bar,
+.route-panel h3,
+.chapter-link,
+.milestone div,
+.option-row,
+.mark {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.chapter-bar {
+    justify-content: flex-start;
+    margin-top: 4px;
+    flex-wrap: wrap;
+}
+.chapter-bar h2 {
+    font-size: 20px;
+}
+.chapter-bar > span {
+    font-size: 14px;
+    margin-left: auto;
+    color: var(--quiet);
+}
+.atlas-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
+    gap: 20px;
+    align-items: start;
+}
+.atlas-grid.single {
+    grid-template-columns: minmax(0, 1fr);
+}
+.route-panel,
+.lesson-results {
+    border-radius: 18px;
+    border: 1px solid var(--edge);
+    background: white;
+    box-shadow: 0 3px 8px #253f3105;
+}
+.route-panel {
+    overflow: auto;
+    min-width: 0;
+}
+.route-panel h3 {
+    position: sticky;
+    top: 0;
+    padding: 15px 19px;
+    background: white;
+    border-bottom: 1px solid var(--edge);
+    font-size: 16px;
+    z-index: 1;
+}
+.route-panel .chapter-link,
+.curriculum-node {
+    border: none;
+    background: white;
+    color: var(--ink);
+    width: 100%;
+    text-align: left;
+    padding: 19px;
+    border-bottom: 1px solid #edf1ee;
+}
+.chapter-link b {
+    flex: 1;
+    font-weight: 600;
+}
+.chapter-link span {
+    font-size: 13px;
+    border-radius: 10px;
+    background: var(--mist);
+    color: var(--pine);
+    padding: 7px;
+    font-weight: 600;
+}
+.chapter-link small,
+.curriculum-node p {
+    color: var(--quiet);
+    font-size: 13px;
+}
+.route-panel .chapter-link:hover {
+    background: #f1f8f1;
+}
+.curriculum-node .point-title {
+    scroll-margin: 80px;
+}
+.curriculum-node .point-title:focus-visible {
+    outline: 2px solid #208064;
+    outline-offset: 3px;
+}
+.curriculum-node p {
+    margin-top: 5px;
+}
+
+@media (min-width: 1051px) {
+    .student-shell .workspace main:has(> .atlas:not([hidden]) .atlas-grid:not(.single)) {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        padding-bottom: 24px;
+    }
+    .student-shell .atlas:has(> .atlas-grid:not(.single)) {
+        flex: 1;
+        min-height: 0;
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+    }
+    .atlas-grid:not(.single) {
+        grid-template-rows: minmax(360px, 1fr);
+        align-items: stretch;
+        row-gap: 0;
+    }
+    .map-column:not([hidden]) {
+        display: contents;
+    }
+    .flag-key {
+        grid-area: 2/1/3/-1;
+    }
+}
+.lesson {
+    max-width: 790px;
+    margin: auto;
+    overflow-wrap: anywhere;
+}
+.lesson-top,
+.milestone h3,
+.round-line,
+.milestone {
+    color: var(--quiet);
+    font-size: 14px;
+    font-weight: 400;
+}
+/* 答题页上下文与课程进度 */
+.lesson-top {
+    justify-content: flex-start;
+    gap: 24px;
+    margin-bottom: 14px;
+}
+.lesson-back {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 7px;
+    padding: 0;
+    min-height: 44px;
+    background: transparent;
+    border: 0;
+    color: var(--pine);
+    font-weight: 600;
+}
+.lesson-back:hover,
+.practice-help:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.lesson-context h1 {
+    display: inline;
+    font-size: inherit;
+    color: var(--ink);
+}
+/* 题号与作答进度 */
+.practice-stage {
+    padding: 24px clamp(20px, 3.4vw, 46px);
+}
+.practice-stage:has(.practice-session) {
+    padding: 0;
+}
+.practice-stage:has(.practice-session) > .n-alert {
+    margin-bottom: 16px;
+}
+.round-line.in-question {
+    position: relative;
+    display: block;
+    margin-bottom: 30px;
+}
+.round-line.in-question > span {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 30px;
+    line-height: 24px;
+}
+.practice-stage:focus,
+.verdict:focus {
+    outline: none;
+}
+.round-line {
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 24px;
+}
+.round-line .n-progress {
+    flex: 1;
+    min-width: 0;
+}
+.practice-stage fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.practice-stage legend {
+    padding: 0;
+    width: 100%;
+    font-size: clamp(20px, 1.9vw, 26px);
+    line-height: 1.55;
+    font-weight: 600;
+    white-space: pre-wrap;
+    margin-bottom: 28px;
+}
+.practice-stage legend small {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--pine);
+    font-size: 15px;
+    line-height: 24px;
+    margin-bottom: 16px;
+}
+.practice-stage legend b {
+    font-weight: 400;
+    font-size: 14px;
+    color: var(--quiet);
+}
+
+/* 整行选项保留原生单选与键盘操作 */
+.option-row {
+    gap: 16px;
+    padding: 14px 12px;
+    min-height: 64px;
+    border-bottom: 1px solid var(--edge);
+    font-size: 17px;
+    scroll-margin-bottom: 96px;
+}
+.option-row:first-of-type {
+    border-top: 1px solid var(--edge);
+}
+.option-text {
+    min-width: 0;
+    white-space: pre-wrap;
+}
+.option-row input {
+    flex: none;
+    margin: 0;
+    width: 19px;
+    height: 19px;
+    accent-color: var(--pine);
+}
+.option-row:has(input:enabled),
+.option-row input:enabled {
+    cursor: pointer;
+}
+.option-row:has(input:focus-visible) {
+    outline: 2px solid var(--pine);
+    outline-offset: -2px;
+}
+.option-row:has(input:enabled):not(.chosen):hover {
+    background: #eff5ee;
+}
+.option-id {
+    flex: 0 0 1em;
+    font-weight: 600;
+    color: var(--quiet);
+}
+.option-row:is(.chosen, .right) {
+    background: var(--mist);
+}
+.option-row:is(.chosen, .right) .option-id {
+    color: var(--pine);
+}
+.option-row.wrong {
+    background: #fff1e8;
+}
+.wrong .option-id {
+    color: #943d22;
+}
+.mark {
+    margin-left: auto;
+    flex: none;
+    color: #17654b;
+    font-size: 14px;
+    gap: 4px;
+}
+.wrong .mark {
+    color: #993f22;
+}
+.verdict {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: var(--pine);
+    margin-top: 24px;
+    padding-left: 16px;
+    border-left: 3px solid currentColor;
+    scroll-margin-bottom: 100px;
+}
+.verdict > svg {
+    flex: none;
+    margin-top: 2px;
+}
+.verdict.miss {
+    color: #964321;
+}
+.verdict strong {
+    font-size: 17px;
+    margin-right: 12px;
+}
+.student-shell .verdict p {
+    margin-top: 5px;
+    color: var(--ink);
+    white-space: pre-wrap;
+    line-height: 1.7;
+}
+
+/* 短题紧跟内容，长题吸附在视口底部 */
+.study-controls {
+    position: sticky;
+    bottom: 0;
+    margin-top: 24px;
+    padding: 16px 0;
+    background: var(--paper);
+    z-index: 2;
+}
+.student-shell .study-controls .solid {
+    margin-left: auto;
+    min-width: 156px;
+    min-height: 46px;
+}
+.student-shell .practice-help {
+    color: var(--pine);
+    font-weight: 600;
+    min-height: 44px;
+}
+/* 本轮成绩与下一步 */
+.lesson-results {
+    min-height: clamp(680px, calc(100svh - 120px), 900px);
+    display: flex;
+    flex-direction: column;
+    padding: 36px clamp(20px, 4vw, 52px);
+}
+.lesson-results .practice-stage,
+.lesson-results .round-summary {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding: 0;
+}
+.round-summary header,
+.paper-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.round-summary h2 {
+    font-size: 22px;
+}
+.student-shell .retry-round {
+    color: var(--pine);
+    min-height: 36px;
+}
+.score-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 22px;
+    padding: 32px 0 12px;
+    text-align: center;
+}
+.score-block .n-progress {
+    width: clamp(164px, 22svh, 204px);
+}
+.round-score {
+    display: grid;
+    gap: 2px;
+    color: var(--quiet);
+    font-size: 14px;
+}
+.round-score strong {
+    font-size: 42px;
+    line-height: 1.2;
+    color: var(--pine);
+}
+.round-counts {
+    font-size: 18px;
+    font-weight: 600;
+}
+.new-unlocks {
+    color: var(--pine);
+}
+.milestone {
+    text-align: center;
+    margin-bottom: clamp(36px, 6svh, 72px);
+}
+.milestone summary,
+.paper-history summary,
+.paper-pending {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+}
+.lesson-results summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 34px;
+    color: var(--pine);
+}
+.lesson-results summary::-webkit-details-marker {
+    display: none;
+}
+.lesson-results details[open] .disclosure-arrow {
+    transform: rotate(180deg);
+}
+.milestone div {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 18px;
+    margin-top: 8px;
+}
+.paper-heading {
+    border-top: 1px solid var(--edge);
+    padding-top: 26px;
+}
+.paper-history {
+    margin-top: 12px;
+    font-size: 14px;
+}
+.lesson .review-disclosure {
+    background: var(--paper);
+    border-radius: 10px;
+    padding: 8px 16px;
+}
+.lesson section[aria-label="最终小测"] h4 {
+    font-size: 18px;
+    margin-bottom: 8px;
+}
+.lesson section[aria-label="最终小测"] p {
+    margin: 8px 0;
+    color: var(--quiet);
+}
+.lesson nav {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+@media (max-width: 1050px) {
+    .atlas-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 700px) {
+    .student-shell .workspace main {
+        padding: 17px 15px 36px;
+    }
+    .student-shell .atlas {
+        gap: 14px;
+    }
+    .student-shell .view-switch {
+        width: 148px;
+    }
+    .subjects button {
+        font-size: 14px;
+    }
+    .chapter-bar h2 {
+        font-size: 16px;
+    }
+    .chapter-bar > span {
+        font-size: 12px;
+    }
+    .chapter-bar .soft {
+        padding: 5px 9px;
+        font-size: 13px;
+    }
+    .route-panel h3,
+    .route-panel .chapter-link,
+    .curriculum-node {
+        padding: 14px;
+    }
+    .lesson-top {
+        gap: 12px;
+        margin-bottom: 8px;
+        font-size: 13px;
+    }
+    .lesson-context {
+        font-size: 14px;
+        text-align: right;
+    }
+    .lesson-context > span {
+        display: none;
+    }
+    .milestone h3 {
+        font-size: 12px;
+        gap: 4px;
+    }
+    .lesson-results,
+    .practice-stage {
+        padding: 16px 15px;
+    }
+    .round-line.in-question {
+        margin-bottom: 20px;
+        font-size: 12px;
+    }
+    .round-line.in-question > span {
+        margin-top: 20px;
+    }
+    .practice-stage legend small {
+        font-size: 14px;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .practice-stage legend b {
+        font-size: 12px;
+    }
+    .verdict {
+        gap: 8px;
+        padding-left: 10px;
+        font-size: 14px;
+    }
+    .verdict strong {
+        display: block;
+        font-size: 16px;
+    }
+    .student-shell .study-controls .solid {
+        min-width: 0;
+    }
+    .option-row {
+        font-size: 16px;
+        gap: 10px;
+        padding: 10px 11px;
+        min-height: 54px;
+    }
+    .mark {
+        font-size: 12px;
+    }
+    .option-row:is(.right, .wrong) {
+        display: grid;
+        grid-template-columns: auto 1em 1fr;
+        row-gap: 4px;
+    }
+    .option-row:is(.right, .wrong) .mark {
+        grid-column: 3;
+        margin-left: 0;
+    }
+    .study-controls {
+        margin-top: 12px;
+        padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+        gap: 8px;
+    }
+    .student-shell .study-controls .solid {
+        width: 50%;
+        min-height: 46px;
+        padding-inline: 6px;
+    }
+    .milestone {
+        font-size: 13px;
+    }
+}
+@media (max-width: 359px) {
+    body:has(.student-shell .lesson) {
+        min-width: 0;
+    }
+    .student-shell .study-controls button.n-button {
+        min-width: 0;
+        padding-inline: 3px;
+        font-size: 13px;
+    }
+}
+@media (max-width: 600px) {
+    .student-shell.shell .sidebar {
+        flex-wrap: nowrap;
+        padding: 7px 12px;
+        gap: 10px;
+    }
+    .student-shell.shell .sidebar .brand {
+        margin: 0;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .student-shell .sidebar {
+        view-transition-name: student-rail;
+    }
+    .student-shell .route-panel {
+        view-transition-name: course-directory;
+    }
+    .student-shell .study-controls {
+        view-transition-name: answer-actions;
+    }
+    .student-shell #preset-answer {
+        view-transition-name: practice-question;
+    }
+}
+.point-sheet .close {
+    float: right;
+}
+.point-sheet h2 {
+    width: fit-content;
+    max-width: calc(100% - 40px);
+    border-radius: 8px;
+    padding: 3px 6px;
+    margin-left: -6px;
+    background: var(--n-color, white);
+}
+.point-sheet p {
+    margin: 10px 0 16px;
+}
+.point-sheet .n-drawer-body-content-wrapper {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.flag-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 12px;
+    color: var(--quiet);
+    margin: 10px 3px 0;
+}
+.flag-key span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+@media (max-width: 700px) {
+    .flag-key {
+        gap: 4px 10px;
+        font-size: 11px;
+    }
+    .flag-key span {
+        gap: 2px;
+    }
+}
+
+.route-panel .chapter-link.suggested,
+.curriculum-node.suggested {
+    background: #f4faf4;
+}
+.chapter-link.suggested span {
+    background: var(--pine);
+    color: white;
+}
+.chapter-link small {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    white-space: nowrap;
+}
+.waymark {
+    display: inline-block;
+    color: #684a12;
+    background: #fff0c3;
+    font: 600 12px/1.7 system-ui;
+    border-radius: 6px;
+    padding: 0 7px;
+    vertical-align: middle;
+    margin-left: 5px;
+    white-space: nowrap;
+}
+.route-panel .curriculum-node {
+    padding: 14px 18px;
+    scroll-margin-top: 66px;
+}
+.curriculum-node .node-main {
+    position: relative;
+    gap: 12px;
+}
+.point-summary {
+    min-width: 0;
+    flex: 1;
+}
+.point-title {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.point-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+.point-title svg {
+    flex: none;
+    color: var(--quiet);
+}
+.point-toggle:hover,
+.point-title .lucide-check {
+    color: var(--pine);
+}
+.point-title strong {
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+.point-summary .waymark {
+    margin: 0 7px 0 0;
+}
+.point-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--quiet);
+    margin-top: 7px;
+}
+.point-progress .n-progress {
+    max-width: 126px;
+    min-width: 0;
+    flex: 1;
+    pointer-events: none;
+}
+.point-progress span {
+    white-space: nowrap;
+}
+.curriculum-node :is(.solid, .soft) {
+    flex: none;
+    width: 86px;
+    min-height: 40px;
+    padding: 6px 8px;
+}
+.curriculum-node .repeat-note {
+    margin-top: 6px;
+    color: var(--quiet);
+    font-size: 13px;
+}
+.curriculum-node .goal {
+    color: #8a5414;
+    font-weight: 500;
+    margin-top: 8px;
+}
+.point-details {
+    padding-top: 12px;
+    color: var(--quiet);
+    font-size: 13px;
+}
+@media (max-width: 700px) {
+    .route-panel .curriculum-node {
+        padding: 13px 14px;
+    }
+}
+.prerequisites {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 6px;
+}
+.prerequisites button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 33px;
+    padding: 5px 10px;
+    background: #f2f4f3;
+    color: #465b55;
+    border: 1px solid #dfe5e2;
+    border-radius: 10px;
+    text-align: left;
+    font: inherit;
+}
+.prerequisites button.qualified {
+    background: #e3f2e8;
+    color: var(--pine);
+    border-color: #cfe6d7;
+}
+.prerequisites button:hover {
+    border-color: #73a08e;
+}
+.prerequisites button span {
+    overflow-wrap: anywhere;
+}
+.prerequisites button svg {
+    flex: none;
+}
+.prerequisites .lucide-circle {
+    color: #798784;
+}
+.prerequisites .lucide-check {
+    stroke-width: 2.6;
+}
+.locked-chapter {
+    background: #fff8e6;
+    color: #71511a;
+    font-size: 13px;
+    padding: 11px 19px;
+}
+.chapter-link:not(.suggested) .waymark {
+    background: var(--mist);
+    color: var(--pine);
+}

@@ -1,0 +1,7 @@
+.local/
+node_modules/
+dist/
+test-results/
+playwright-report/
+package-lock.json
+src/features/map/curriculum.json

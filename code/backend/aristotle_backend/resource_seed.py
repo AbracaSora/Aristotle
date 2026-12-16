@@ -90,18 +90,19 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
 
     require_demo_mode()
     bundle = _load_bundle(resource_root or PROJECT_ROOT / "resource")
-    graph_version = (
-        "resource-demo-"
-        + hashlib.sha256(json.dumps(bundle.graph["nodes"], sort_keys=True).encode()).hexdigest()[:12]
-    )
-    with sessions() as db:
-        store_resource_graph(db, graph_version, bundle.graph)
-        inserted_questions = store_resources(db, bundle)
-        supplemental_count = sum(store_question(db, item) for item in bundle.supplemental)
-        db.flush()
-        publish_resource_catalog(db, graph_version, bundle)
-        db.commit()
+    with sessions() as db, db.begin():
+        return store_demo_bundle(db, bundle)
 
+
+def store_demo_bundle(db, bundle):
+    """Keep catalog publication and the caller's readiness checks in one transaction."""
+    require_demo_mode()
+    graph_version = resource_version(bundle)
+    store_resource_graph(db, graph_version, bundle.graph)
+    inserted_questions = store_resources(db, bundle)
+    supplemental_count = sum(store_question(db, item) for item in bundle.supplemental)
+    db.flush()
+    publish_resource_catalog(db, graph_version, bundle)
     return {
         "knowledge_points": len(bundle.points),
         "questions": len(bundle.questions),
@@ -111,6 +112,11 @@ def import_resource_demo(sessions, resource_root: Path | None = None) -> dict[st
         "scopes": sum(1 for _ in bundle.chapter_groups()),
         "graph_version": graph_version,
     }
+
+
+def resource_version(bundle):
+    digest = hashlib.sha256(json.dumps(bundle.graph["nodes"], sort_keys=True).encode()).hexdigest()
+    return "resource-demo-" + digest[:12]
 
 
 def store_resource_graph(db, graph_version, graph):
@@ -173,6 +179,11 @@ def store_resources(db, bundle):
 def publish_resource_catalog(db, graph_version, bundle):
     """Adapt explicit demo imports to the fixed curriculum without claiming review approval."""
     from .curriculum import publish_curriculum
+
+    publish_curriculum(db, resource_publication(db, graph_version, bundle), demo=True)
+
+
+def resource_publication(db, graph_version, bundle):
     from .curriculum_schemas import CurriculumPublication
 
     graph = bundle.graph
@@ -194,18 +205,14 @@ def publish_resource_catalog(db, graph_version, bundle):
     # Export order is authoritative for the shared graph; UI order stays chapter-local.
     order_by_id = {p["id"]: p for p in knowledge}
     knowledge = [order_by_id[n["id"]] for n in graph["nodes"]]
-    publish_curriculum(
-        db,
-        CurriculumPublication.model_validate(
-            {
-                "graph_version": graph_version,
-                "subjects": subjects,
-                "chapters": chapters,
-                "knowledge_points": knowledge,
-                "questions": standard,
-            }
-        ),
-        demo=True,
+    return CurriculumPublication.model_validate(
+        {
+            "graph_version": graph_version,
+            "subjects": subjects,
+            "chapters": chapters,
+            "knowledge_points": knowledge,
+            "questions": standard,
+        }
     )
 
 

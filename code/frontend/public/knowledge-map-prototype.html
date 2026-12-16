@@ -1,974 +1,1402 @@
 <!doctype html>
 <html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>考研 408 · 知识地图</title>
+        <style>
+            :root {
+                color-scheme: dark;
+                --ink: #eaf5ee;
+                --muted: #91ad9e;
+                --panel: rgba(13, 29, 27, 0.88);
+                --panel-2: rgba(24, 48, 43, 0.82);
+                --line: rgba(177, 220, 184, 0.18);
+                --gold: #f6c967;
+                --mint: #9fe2bc;
+                --danger: #ff9b8f;
+                font-family:
+                    Inter,
+                    ui-sans-serif,
+                    system-ui,
+                    -apple-system,
+                    BlinkMacSystemFont,
+                    "PingFang SC",
+                    "Microsoft YaHei",
+                    sans-serif;
+            }
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>考研 408 · 知识地图</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --ink: #eaf5ee;
-      --muted: #91ad9e;
-      --panel: rgba(13, 29, 27, .88);
-      --panel-2: rgba(24, 48, 43, .82);
-      --line: rgba(177, 220, 184, .18);
-      --gold: #f6c967;
-      --mint: #9fe2bc;
-      --danger: #ff9b8f;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-    }
+            * {
+                box-sizing: border-box;
+            }
 
-    * {
-      box-sizing: border-box;
-    }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                color: var(--ink);
+                background: #081917;
+                overflow: hidden;
+            }
 
-    body {
-      margin: 0;
-      min-height: 100vh;
-      color: var(--ink);
-      background: #081917;
-      overflow: hidden;
-    }
+            .app {
+                display: grid;
+                grid-template-columns: 340px minmax(0, 1fr);
+                height: 100vh;
+            }
 
-    .app {
-      display: grid;
-      grid-template-columns: 340px minmax(0, 1fr);
-      height: 100vh;
-    }
+            aside {
+                position: relative;
+                z-index: 2;
+                padding: 28px 22px;
+                border-right: 1px solid var(--line);
+                background: linear-gradient(180deg, rgba(12, 30, 28, 0.98), rgba(8, 22, 23, 0.94));
+                overflow: auto;
+            }
 
-    aside {
-      position: relative;
-      z-index: 2;
-      padding: 28px 22px;
-      border-right: 1px solid var(--line);
-      background: linear-gradient(180deg, rgba(12, 30, 28, .98), rgba(8, 22, 23, .94));
-      overflow: auto;
-    }
+            .eyebrow {
+                margin: 0 0 8px;
+                color: var(--gold);
+                font-size: 11px;
+                letter-spacing: 0.2em;
+                text-transform: uppercase;
+            }
 
-    .eyebrow {
-      margin: 0 0 8px;
-      color: var(--gold);
-      font-size: 11px;
-      letter-spacing: .2em;
-      text-transform: uppercase;
-    }
+            h1 {
+                margin: 0;
+                font-family: Georgia, serif;
+                font-size: 27px;
+                letter-spacing: -0.02em;
+                font-weight: 600;
+            }
 
-    h1 {
-      margin: 0;
-      font-family: Georgia, serif;
-      font-size: 27px;
-      letter-spacing: -.02em;
-      font-weight: 600;
-    }
+            .intro {
+                margin: 10px 0 24px;
+                color: var(--muted);
+                font-size: 13px;
+                line-height: 1.65;
+            }
 
-    .intro {
-      margin: 10px 0 24px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.65;
-    }
+            label,
+            .label {
+                display: block;
+                margin: 17px 0 7px;
+                color: #c0d8c4;
+                font-size: 12px;
+            }
 
-    label,
-    .label {
-      display: block;
-      margin: 17px 0 7px;
-      color: #c0d8c4;
-      font-size: 12px;
-    }
+            textarea,
+            input[type="number"],
+            input[type="text"] {
+                width: 100%;
+                border: 1px solid rgba(190, 230, 195, 0.2);
+                border-radius: 10px;
+                outline: none;
+                color: var(--ink);
+                background: rgba(0, 12, 14, 0.46);
+                font:
+                    12px/1.55 ui-monospace,
+                    SFMono-Regular,
+                    Menlo,
+                    monospace;
+            }
 
-    textarea,
-    input[type="number"],
-    input[type="text"] {
-      width: 100%;
-      border: 1px solid rgba(190, 230, 195, .2);
-      border-radius: 10px;
-      outline: none;
-      color: var(--ink);
-      background: rgba(0, 12, 14, .46);
-      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
+            textarea {
+                min-height: 250px;
+                padding: 12px;
+                resize: vertical;
+            }
 
-    textarea {
-      min-height: 250px;
-      padding: 12px;
-      resize: vertical;
-    }
+            input[type="number"],
+            input[type="text"] {
+                padding: 10px 11px;
+            }
 
-    input[type="number"],
-    input[type="text"] {
-      padding: 10px 11px;
-    }
+            textarea:focus,
+            input:focus {
+                border-color: rgba(159, 226, 188, 0.7);
+                box-shadow: 0 0 0 3px rgba(159, 226, 188, 0.08);
+            }
 
-    textarea:focus,
-    input:focus {
-      border-color: rgba(159, 226, 188, .7);
-      box-shadow: 0 0 0 3px rgba(159, 226, 188, .08);
-    }
+            .row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
 
-    .row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
+            .range-wrap {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
 
-    .range-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+            input[type="range"] {
+                width: 100%;
+                accent-color: var(--mint);
+            }
 
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--mint);
-    }
+            .range-value {
+                min-width: 34px;
+                color: var(--mint);
+                font:
+                    12px ui-monospace,
+                    monospace;
+                text-align: right;
+            }
 
-    .range-value {
-      min-width: 34px;
-      color: var(--mint);
-      font: 12px ui-monospace, monospace;
-      text-align: right;
-    }
+            .cell-count-wrap {
+                display: grid;
+                grid-template-columns: 1fr 78px;
+                align-items: center;
+                gap: 10px;
+            }
 
-    .cell-count-wrap {
-      display: grid;
-      grid-template-columns: 1fr 78px;
-      align-items: center;
-      gap: 10px;
-    }
+            .cell-count-wrap input[type="number"] {
+                width: 78px;
+                padding: 6px 8px;
+            }
 
-    .cell-count-wrap input[type="number"] {
-      width: 78px;
-      padding: 6px 8px;
-    }
+            .actions {
+                display: flex;
+                gap: 9px;
+                margin-top: 18px;
+            }
 
-    .actions {
-      display: flex;
-      gap: 9px;
-      margin-top: 18px;
-    }
+            button {
+                border: 1px solid rgba(190, 230, 195, 0.22);
+                border-radius: 9px;
+                padding: 10px 13px;
+                color: var(--ink);
+                background: rgba(117, 180, 145, 0.1);
+                cursor: pointer;
+                font-family: inherit;
+                font-size: 12px;
+                font-weight: 600;
+                transition: 0.2s ease;
+            }
 
-    button {
-      border: 1px solid rgba(190, 230, 195, .22);
-      border-radius: 9px;
-      padding: 10px 13px;
-      color: var(--ink);
-      background: rgba(117, 180, 145, .1);
-      cursor: pointer;
-      font: 600 12px inherit;
-      transition: .2s ease;
-    }
+            button:hover,
+            button:focus-visible {
+                border-color: rgba(246, 201, 103, 0.75);
+                background: rgba(246, 201, 103, 0.13);
+                outline: none;
+            }
 
-    button:hover,
-    button:focus-visible {
-      border-color: rgba(246, 201, 103, .75);
-      background: rgba(246, 201, 103, .13);
-      outline: none;
-    }
+            button.primary {
+                color: #14251e;
+                border-color: transparent;
+                background: linear-gradient(135deg, #f6cf79, #a9e4bc);
+            }
 
-    button.primary {
-      color: #14251e;
-      border-color: transparent;
-      background: linear-gradient(135deg, #f6cf79, #a9e4bc);
-    }
+            .status {
+                min-height: 20px;
+                margin: 12px 0 0;
+                color: var(--danger);
+                font-size: 12px;
+                line-height: 1.5;
+            }
 
-    .status {
-      min-height: 20px;
-      margin: 12px 0 0;
-      color: var(--danger);
-      font-size: 12px;
-      line-height: 1.5;
-    }
+            .status.ok {
+                color: var(--muted);
+            }
 
-    .status.ok {
-      color: var(--muted);
-    }
+            .info {
+                margin-top: 19px;
+                padding-top: 18px;
+                border-top: 1px solid var(--line);
+            }
 
-    .info {
-      margin-top: 19px;
-      padding-top: 18px;
-      border-top: 1px solid var(--line);
-    }
+            .info h2 {
+                margin: 0 0 12px;
+                font-size: 13px;
+                font-weight: 600;
+            }
 
-    .info h2 {
-      margin: 0 0 12px;
-      font-size: 13px;
-      font-weight: 600;
-    }
+            .stats {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 7px;
+            }
 
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-    }
+            .stat {
+                padding: 10px 8px;
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                background: rgba(255, 255, 255, 0.025);
+            }
 
-    .stat {
-      padding: 10px 8px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: rgba(255, 255, 255, .025);
-    }
+            .stat b {
+                display: block;
+                color: var(--gold);
+                font:
+                    18px Georgia,
+                    serif;
+            }
 
-    .stat b {
-      display: block;
-      color: var(--gold);
-      font: 18px Georgia, serif;
-    }
+            .stat span {
+                color: var(--muted);
+                font-size: 11px;
+            }
 
-    .stat span {
-      color: var(--muted);
-      font-size: 11px;
-    }
+            .selected {
+                margin-top: 13px;
+                padding: 12px;
+                min-height: 86px;
+                border-radius: 10px;
+                background: linear-gradient(135deg, rgba(246, 201, 103, 0.12), rgba(159, 226, 188, 0.08));
+            }
 
-    .selected {
-      margin-top: 13px;
-      padding: 12px;
-      min-height: 86px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, rgba(246, 201, 103, .12), rgba(159, 226, 188, .08));
-    }
+            .selected strong {
+                display: block;
+                margin-bottom: 5px;
+                color: var(--gold);
+                font-family: Georgia, serif;
+                font-size: 16px;
+            }
 
-    .selected strong {
-      display: block;
-      margin-bottom: 5px;
-      color: var(--gold);
-      font-family: Georgia, serif;
-      font-size: 16px;
-    }
+            .selected p {
+                margin: 0;
+                color: var(--muted);
+                font-size: 12px;
+                line-height: 1.6;
+            }
 
-    .selected p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.6;
-    }
+            .node-list {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 6px;
+                margin-top: 13px;
+            }
 
-    .node-list {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-      margin-top: 13px;
-    }
+            .node-list button {
+                padding: 8px 9px;
+                overflow: hidden;
+                text-align: left;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 11px;
+                font-weight: 500;
+            }
 
-    .node-list button {
-      padding: 8px 9px;
-      overflow: hidden;
-      text-align: left;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 11px;
-      font-weight: 500;
-    }
+            .node-list button.active {
+                border-color: var(--gold);
+                color: var(--gold);
+                background: rgba(246, 201, 103, 0.1);
+            }
 
-    .node-list button.active {
-      border-color: var(--gold);
-      color: var(--gold);
-      background: rgba(246, 201, 103, .1);
-    }
+            .hint {
+                margin: 18px 0 0;
+                color: #668477;
+                font-size: 11px;
+                line-height: 1.6;
+            }
 
-    .hint {
-      margin: 18px 0 0;
-      color: #668477;
-      font-size: 11px;
-      line-height: 1.6;
-    }
+            main {
+                position: relative;
+                min-width: 0;
+                overflow: hidden;
+                background: #102925;
+            }
 
-    main {
-      position: relative;
-      min-width: 0;
-      overflow: hidden;
-      background: #102925;
-    }
+            canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+            }
 
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
+            .map-title {
+                position: absolute;
+                top: 24px;
+                left: 28px;
+                pointer-events: none;
+                text-shadow: 0 2px 15px #05110f;
+            }
 
-    .map-title {
-      position: absolute;
-      top: 24px;
-      left: 28px;
-      pointer-events: none;
-      text-shadow: 0 2px 15px #05110f;
-    }
+            .map-title span {
+                display: block;
+                color: #b8d7c1;
+                font:
+                    11px ui-monospace,
+                    monospace;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                opacity: 0.85;
+            }
 
-    .map-title span {
-      display: block;
-      color: #b8d7c1;
-      font: 11px ui-monospace, monospace;
-      letter-spacing: .12em;
-      text-transform: uppercase;
-      opacity: .85;
-    }
+            .map-title h2 {
+                margin: 4px 0 0;
+                color: #f0dfad;
+                font:
+                    28px Georgia,
+                    serif;
+                font-weight: 500;
+            }
 
-    .map-title h2 {
-      margin: 4px 0 0;
-      color: #f0dfad;
-      font: 28px Georgia, serif;
-      font-weight: 500;
-    }
+            .map-tip {
+                position: absolute;
+                right: 25px;
+                bottom: 20px;
+                padding: 9px 12px;
+                border: 1px solid rgba(207, 232, 198, 0.18);
+                border-radius: 8px;
+                color: #bdd3c0;
+                background: rgba(4, 17, 17, 0.54);
+                font-size: 11px;
+                backdrop-filter: blur(8px);
+            }
 
-    .map-tip {
-      position: absolute;
-      right: 25px;
-      bottom: 20px;
-      padding: 9px 12px;
-      border: 1px solid rgba(207, 232, 198, .18);
-      border-radius: 8px;
-      color: #bdd3c0;
-      background: rgba(4, 17, 17, .54);
-      font-size: 11px;
-      backdrop-filter: blur(8px);
-    }
+            @media (max-width: 850px) {
+                body {
+                    overflow: auto;
+                }
 
-    @media (max-width: 850px) {
-      body {
-        overflow: auto;
-      }
+                .app {
+                    grid-template-columns: 1fr;
+                    height: auto;
+                    min-height: 100vh;
+                }
 
-      .app {
-        grid-template-columns: 1fr;
-        height: auto;
-        min-height: 100vh;
-      }
+                aside {
+                    border-right: 0;
+                    border-bottom: 1px solid var(--line);
+                }
 
-      aside {
-        border-right: 0;
-        border-bottom: 1px solid var(--line);
-      }
+                main {
+                    height: 70vh;
+                    min-height: 520px;
+                }
+            }
 
-      main {
-        height: 70vh;
-        min-height: 520px;
-      }
-    }
+            body[aria-busy] canvas {
+                pointer-events: none;
+                opacity: 0.5;
+            }
+            body[aria-busy] main::after {
+                content: "正在绘制地图…";
+                position: absolute;
+                top: 45%;
+                left: 50%;
+                transform: translateX(-50%);
+                padding: 6px 14px;
+                border-radius: 12px;
+                background: #fff;
+                color: #153d34;
+                pointer-events: none;
+            }
+            body.embedded {
+                overflow: hidden;
+                background: transparent;
+            }
+            body.embedded .app {
+                display: block;
+                height: 100vh;
+                min-height: 0;
+            }
+            body.embedded aside,
+            body.embedded .map-title,
+            body.embedded .map-tip {
+                display: none;
+            }
+            body.embedded main {
+                height: 100vh;
+                min-height: 0;
+                padding: 0;
+            }
+            body.embedded #map {
+                width: 100%;
+                height: 100%;
+                display: block;
+            }
+        </style>
+    </head>
 
-    body.embedded { overflow: hidden; background: transparent; }
-    body.embedded .app { display: block; height: 100vh; min-height: 0; }
-    body.embedded aside, body.embedded .map-title, body.embedded .map-tip { display: none; }
-    body.embedded main { height: 100vh; min-height: 0; padding: 0; }
-    body.embedded #map { width: 100%; height: 100%; display: block; }
-  </style>
-</head>
+    <body>
+        <div class="app">
+            <aside>
+                <p class="eyebrow">考研 408 · 数据结构</p>
+                <h1>知识地图</h1>
+                <p class="intro">箭头从先修知识点指向后续知识点。选择一个知识点，查看学习目标和关联路线。</p>
 
-<body>
-  <div class="app">
-    <aside>
-      <p class="eyebrow">考研 408 · 数据结构</p>
-      <h1>知识地图</h1>
-      <p class="intro">从左向右阅读学习路径。选择一个知识点，查看学习目标和关联路线。</p>
+                <label for="graphInput">知识点与先修关系（JSON）</label>
+                <textarea id="graphInput" spellcheck="false"></textarea>
+                <div class="row">
+                    <div>
+                        <label for="seed">布局种子</label>
+                        <input id="seed" type="text" value="qingyun-42" />
+                    </div>
+                    <div>
+                        <label for="detail">地形细节</label>
+                        <div class="range-wrap">
+                            <input id="detail" type="range" min="1" max="5" value="3" /><span
+                                class="range-value"
+                                id="detailValue"
+                                >3</span
+                            >
+                        </div>
+                    </div>
+                </div>
+                <label for="cellCount">底图细分数量</label>
+                <div class="cell-count-wrap">
+                    <input
+                        id="cellCountRange"
+                        type="range"
+                        aria-label="底图细分数量"
+                        min="300"
+                        max="22000"
+                        step="100"
+                        value="1160"
+                    />
+                    <input
+                        id="cellCount"
+                        type="number"
+                        min="100"
+                        max="22000"
+                        step="100"
+                        value="1160"
+                        inputmode="numeric"
+                    />
+                </div>
+                <div class="actions">
+                    <button class="primary" id="generate">生成地图</button
+                    ><button id="example">载入数据结构示例</button>
+                </div>
+                <div id="status" class="status" role="alert"></div>
 
-      <label for="graphInput">知识点与先修关系（JSON）</label>
-      <textarea id="graphInput" spellcheck="false"></textarea>
-      <div class="row">
-        <div>
-          <label for="seed">布局种子</label>
-          <input id="seed" type="text" value="qingyun-42" />
+                <section class="info" aria-live="polite">
+                    <h2>地图概览</h2>
+                    <div class="stats">
+                        <div class="stat"><b id="nodeCount">—</b><span>知识点</span></div>
+                        <div class="stat"><b id="edgeCount">—</b><span>先修关系</span></div>
+                        <div class="stat"><b id="layerCount">—</b><span>学习层级</span></div>
+                    </div>
+                    <div class="selected" id="selected">
+                        <strong>选择知识点</strong>
+                        <p>查看学习目标与关联知识点。</p>
+                    </div>
+                    <div class="node-list" id="nodeList"></div>
+                    <p class="hint">操作：拖拽移动地图 · 滚轮缩放 · 点击知识点查看关联 · 双击画布回到全图</p>
+                </section>
+            </aside>
+            <main>
+                <div class="map-title">
+                    <span>学习路径</span>
+                    <h2>知识点与先修关系</h2>
+                </div>
+                <canvas id="map" role="img" aria-label="知识点及其先修关系图"></canvas>
+                <div class="map-tip">蓝线 · 前置知识　金线 · 后续知识</div>
+            </main>
         </div>
-        <div>
-          <label for="detail">地形细节</label>
-          <div class="range-wrap"><input id="detail" type="range" min="1" max="5" value="3" /><span class="range-value"
-              id="detailValue">3</span></div>
-        </div>
-      </div>
-      <label for="cellCount">底图细分数量</label>
-      <div class="cell-count-wrap">
-        <input id="cellCountRange" type="range" min="300" max="22000" step="100" value="1160" />
-        <input id="cellCount" type="number" min="100" max="22000" step="100" value="1160" inputmode="numeric" />
-      </div>
-      <div class="actions"><button class="primary" id="generate">生成地图</button><button id="example">载入数据结构示例</button></div>
-      <div id="status" class="status" role="alert"></div>
 
-      <section class="info" aria-live="polite">
-        <h2>地图概览</h2>
-        <div class="stats">
-          <div class="stat"><b id="nodeCount">—</b><span>知识点</span></div>
-          <div class="stat"><b id="edgeCount">—</b><span>先修关系</span></div>
-          <div class="stat"><b id="layerCount">—</b><span>学习层级</span></div>
-        </div>
-        <div class="selected" id="selected"><strong>选择知识点</strong>
-          <p>查看学习目标与关联知识点。</p>
-        </div>
-        <div class="node-list" id="nodeList"></div>
-        <p class="hint">操作：拖拽移动地图 · 滚轮缩放 · 点击知识点查看关联 · 双击画布回到全图</p>
-      </section>
-    </aside>
-    <main>
-      <div class="map-title"><span>学习路径</span>
-        <h2>知识点与先修关系</h2>
-      </div>
-      <canvas id="map" role="img" aria-label="知识点及其先修关系图"></canvas>
-      <div class="map-tip">蓝线 · 前置知识　金线 · 后续知识</div>
-    </main>
-  </div>
+        <script src="./map-road-layout.js"></script>
+        <script src="./map-engine.js"></script>
+        <script src="./map-worlds.js"></script>
+        <script src="./vendor/popmotion.min.js"></script>
+        <script>
+            (() => {
+                if (new URLSearchParams(window.location.search).get("embedded") === "1")
+                    document.body.classList.add("embedded");
 
-  <script src="/map-road-layout.js"></script>
-  <script>
-    (() => {
-      if (new URLSearchParams(window.location.search).get('embedded') === '1') document.body.classList.add('embedded');
-      const sample = {
-  "nodes": [
-    {
-      "id": "linear",
-      "label": "线性表",
-      "type": "概念",
-      "description": "区分逻辑结构与存储结构。",
-      "difficulty": 1
-    },
-    {
-      "id": "array",
-      "label": "顺序表",
-      "type": "结构",
-      "description": "插入一个元素，数一数需要移动多少个元素。",
-      "difficulty": 2
-    },
-    {
-      "id": "linked",
-      "label": "链表",
-      "type": "结构",
-      "description": "画出插入前后的指针，分别检查表头和表尾。",
-      "difficulty": 2
-    },
-    {
-      "id": "stack",
-      "label": "栈",
-      "type": "结构",
-      "description": "根据入栈顺序，手推一组可行的出栈序列。",
-      "difficulty": 2
-    },
-    {
-      "id": "queue",
-      "label": "队列",
-      "type": "结构",
-      "description": "用循环数组实现队列，说明如何区分队满和队空。",
-      "difficulty": 2
-    },
-    {
-      "id": "tree",
-      "label": "二叉树",
-      "type": "结构",
-      "description": "用指针表示左右孩子，画出一棵二叉树。",
-      "difficulty": 3
-    },
-    {
-      "id": "dfs",
-      "label": "非递归中序遍历",
-      "type": "应用",
-      "description": "用栈记录待访问结点，手推一次中序遍历。",
-      "difficulty": 4
-    },
-    {
-      "id": "bfs",
-      "label": "层序遍历",
-      "type": "应用",
-      "description": "用队列逐层访问结点，写出每轮出队后的队列内容。",
-      "difficulty": 3
-    }
-  ],
-  "edges": [
-    [
-      "linear",
-      "array"
-    ],
-    [
-      "linear",
-      "linked"
-    ],
-    [
-      "array",
-      "stack"
-    ],
-    [
-      "array",
-      "queue"
-    ],
-    [
-      "linked",
-      "tree"
-    ],
-    [
-      "tree",
-      "dfs"
-    ],
-    [
-      "stack",
-      "dfs"
-    ],
-    [
-      "tree",
-      "bfs"
-    ],
-    [
-      "queue",
-      "bfs"
-    ]
-  ]
-};
-      const input = document.getElementById('graphInput');
-      const canvas = document.getElementById('map');
-      const ctx = canvas.getContext('2d');
-      const status = document.getElementById('status');
-      const seedInput = document.getElementById('seed');
-      const detailInput = document.getElementById('detail');
-      const detailValue = document.getElementById('detailValue');
-      const cellCountRange = document.getElementById('cellCountRange');
-      const cellCountInput = document.getElementById('cellCount');
-      const selectedEl = document.getElementById('selected');
-      const nodeList = document.getElementById('nodeList');
-      const state = { overview: false, graph: null, layout: null, terrain: null, selected: null, hover: null, zoom: 1, panX: 0, panY: 0, dragging: false, moved: false, lastX: 0, lastY: 0, dpr: 1, width: 0, height: 0 };
-      const TAU = Math.PI * 2;
-      input.value = JSON.stringify(sample, null, 2);
+                // 独立预览示例
+                const sample = {
+                    nodes: [
+                        {
+                            id: "linear",
+                            label: "线性表",
+                            type: "概念",
+                            description: "区分逻辑结构与存储结构。",
+                            difficulty: 1,
+                        },
+                        {
+                            id: "array",
+                            label: "顺序表",
+                            type: "结构",
+                            description: "插入一个元素，数一数需要移动多少个元素。",
+                            difficulty: 2,
+                        },
+                        {
+                            id: "linked",
+                            label: "链表",
+                            type: "结构",
+                            description: "画出插入前后的指针，分别检查表头和表尾。",
+                            difficulty: 2,
+                        },
+                        {
+                            id: "stack",
+                            label: "栈",
+                            type: "结构",
+                            description: "根据入栈顺序，手推一组可行的出栈序列。",
+                            difficulty: 2,
+                        },
+                        {
+                            id: "queue",
+                            label: "队列",
+                            type: "结构",
+                            description: "用循环数组实现队列，说明如何区分队满和队空。",
+                            difficulty: 2,
+                        },
+                        {
+                            id: "tree",
+                            label: "二叉树",
+                            type: "结构",
+                            description: "用指针表示左右孩子，画出一棵二叉树。",
+                            difficulty: 3,
+                        },
+                        {
+                            id: "dfs",
+                            label: "非递归中序遍历",
+                            type: "应用",
+                            description: "用栈记录待访问结点，手推一次中序遍历。",
+                            difficulty: 4,
+                        },
+                        {
+                            id: "bfs",
+                            label: "层序遍历",
+                            type: "应用",
+                            description: "用队列逐层访问结点，写出每轮出队后的队列内容。",
+                            difficulty: 3,
+                        },
+                    ],
+                    edges: [
+                        ["linear", "array"],
+                        ["linear", "linked"],
+                        ["array", "stack"],
+                        ["array", "queue"],
+                        ["linked", "tree"],
+                        ["tree", "dfs"],
+                        ["stack", "dfs"],
+                        ["tree", "bfs"],
+                        ["queue", "bfs"],
+                    ],
+                };
 
-      function hashString(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-      function randFactory(seed) { let a = hashString(seed) || 1; return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; }; }
-      function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-      function lerp(a, b, t) { return a + (b - a) * t; }
-      function smooth(t) { return t * t * (3 - 2 * t); }
-      function noise2(x, y, seed) {
-        const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-        const h = (ix, iy) => { let n = hashString(seed + ':' + ix + ':' + iy); return (n % 10000) / 10000; };
-        const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
-        const u = smooth(xf), v = smooth(yf);
-        return lerp(lerp(a, b, u), lerp(c, d, u), v);
-      }
-      function fract(v) { return v - Math.floor(v); }
-      function pointInPolygon(x, y, polygon) {
-        let inside = false;
-        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-          const a = polygon[i], b = polygon[j];
-          if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-        }
-        return inside;
-      }
-      function clipCell(poly, nx, ny, mx, my) {
-        const out = []; const inside = p => (p.x - mx) * nx + (p.y - my) * ny <= 0;
-        for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], ia = inside(a), ib = inside(b); if (ia) out.push(a); if (ia !== ib) { const da = (a.x - mx) * nx + (a.y - my) * ny, db = (b.x - mx) * nx + (b.y - my) * ny, t = da / (da - db); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); } }
-        return out;
-      }
-      function buildDelaunayMesh(sites, width, height) {
-        const pad = Math.max(width, height) * 8, superSites = [{ x: width / 2 - pad, y: height / 2 + pad }, { x: width / 2, y: height / 2 - pad }, { x: width / 2 + pad, y: height / 2 + pad }];
-        const points = superSites.concat(sites); const circumcircle = tri => { const a = points[tri[0]], b = points[tri[1]], c = points[tri[2]], d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y)); if (Math.abs(d) < 1e-9) return { x: 0, y: 0, r2: -1 }; const ax = a.x * a.x + a.y * a.y, bx = b.x * b.x + b.y * b.y, cx = c.x * c.x + c.y * c.y, x = (ax * (b.y - c.y) + bx * (c.y - a.y) + cx * (a.y - b.y)) / d, y = (ax * (c.x - b.x) + bx * (a.x - c.x) + cx * (b.x - a.x)) / d; return { x, y, r2: (x - a.x) ** 2 + (y - a.y) ** 2 }; };
-        let triangles = [[0, 1, 2]];
-        sites.forEach((_, siteIndex) => { const pointIndex = siteIndex + 3, p = points[pointIndex], bad = triangles.filter(tri => { const circle = circumcircle(tri); return circle.r2 >= 0 && (p.x - circle.x) ** 2 + (p.y - circle.y) ** 2 <= circle.r2 + 1e-7; }); const edgeCounts = new Map(); bad.forEach(tri => [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]].forEach(edge => { const key = edge[0] < edge[1] ? edge.join(':') : [edge[1], edge[0]].join(':'); const record = edgeCounts.get(key) || { edge, count: 0 }; record.count++; edgeCounts.set(key, record); })); triangles = triangles.filter(tri => !bad.includes(tri)); edgeCounts.forEach(record => { if (record.count === 1) triangles.push([record.edge[0], record.edge[1], pointIndex]); }); });
-        triangles = triangles.filter(tri => tri.every(index => index >= 3)); const neighbors = sites.map(() => new Set()); const centers = triangles.map(circumcircle); triangles.forEach(tri => { for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const a = tri[i] - 3, b = tri[j] - 3; neighbors[a].add(b); neighbors[b].add(a); } }); const polygons = sites.map(() => []); triangles.forEach((tri, i) => tri.forEach(index => polygons[index - 3].push(centers[i]))); const cells = sites.map((site, i) => { const poly = polygons[i].sort((a, b) => Math.atan2(a.y - site.y, a.x - site.x) - Math.atan2(b.y - site.y, b.x - site.x)).map(p => ({ x: clamp(p.x, 0, width), y: clamp(p.y, 0, height) })); return { site, poly: poly.length > 2 ? poly : [{ x: site.x - 2, y: site.y - 2 }, { x: site.x + 2, y: site.y - 2 }, { x: site.x + 2, y: site.y + 2 }, { x: site.x - 2, y: site.y + 2 }] }; }); return { cells, neighbors };
-      }
-      function buildAdjacency(sites, width, height, useGridCells, gridCols, gridRows) {
-        const neighbors = sites.map(() => new Set());
-        if (useGridCells) {
-          sites.forEach((site, i) => { const col = i % gridCols, row = Math.floor(i / gridCols); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nc = col + dx, nr = row + dy; if (nc >= 0 && nc < gridCols && nr >= 0 && nr < gridRows) neighbors[i].add(nr * gridCols + nc); } });
-          return neighbors;
-        }
-        const bucketSize = Math.max(24, Math.sqrt((width * height) / Math.max(1, sites.length)) * 2.5);
-        const buckets = new Map(); const key = (x, y) => Math.floor(x / bucketSize) + ':' + Math.floor(y / bucketSize);
-        sites.forEach((site, i) => { const k = key(site.x, site.y); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(i); });
-        sites.forEach((site, i) => { const bx = Math.floor(site.x / bucketSize), by = Math.floor(site.y / bucketSize), candidates = []; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) (buckets.get((bx + dx) + ':' + (by + dy)) || []).forEach(j => { if (j !== i) candidates.push(j); }); candidates.sort((a, b) => Math.hypot(sites[a].x - site.x, sites[a].y - site.y) - Math.hypot(sites[b].x - site.x, sites[b].y - site.y)); candidates.slice(0, 8).forEach(j => { neighbors[i].add(j); neighbors[j].add(i); }); });
-        return neighbors;
-      }
-      function parseGraph(raw) {
-        const data = JSON.parse(raw);
-        if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) throw new Error('需要包含 nodes 和 edges 数组。');
-        const ids = new Set();
-        const nodes = data.nodes.map((n, i) => { if (!n || !n.id || ids.has(n.id)) throw new Error('节点 id 必须存在且唯一（第 ' + (i + 1) + ' 个节点有问题）。'); ids.add(n.id); const type = String(n.type || '知识点'); const fallbackDifficulty = type === '终点' ? 5 : type === '主峰' ? 4 : type === '关隘' ? 3 : 2; return { locked: n.locked === true, id: String(n.id), label: String(n.label || n.id), type, difficulty: clamp(Number(n.difficulty) || fallbackDifficulty, 1, 5), description: String(n.description || '暂未填写学习目标。') }; });
-        const edges = data.edges.map((e, i) => { if (!Array.isArray(e) || e.length !== 2 || !ids.has(e[0]) || !ids.has(e[1]) || e[0] === e[1]) throw new Error('第 ' + (i + 1) + ' 条边无效。'); return [String(e[0]), String(e[1])]; });
-        const indegree = new Map(nodes.map(n => [n.id, 0])); const out = new Map(nodes.map(n => [n.id, []]));
-        edges.forEach(([a, b]) => { indegree.set(b, indegree.get(b) + 1); out.get(a).push(b); });
-        const q = nodes.filter(n => indegree.get(n.id) === 0).map(n => n.id); let seen = 0;
-        while (q.length) { const id = q.shift(); seen++; out.get(id).forEach(next => { indegree.set(next, indegree.get(next) - 1); if (indegree.get(next) === 0) q.push(next); }); }
-        if (seen !== nodes.length) throw new Error('检测到环路：输入必须是 DAG。');
-        const incoming = new Map(nodes.map(n => [n.id, []]));
-        edges.forEach(([a, b]) => incoming.get(b).push(a));
-        return { nodes, edges, out, incoming };
-      }
-      function layoutGraph(graph, width, height, seed, terrain) {
-        // Compact topological bands: depth determines order, not unbounded world size.
-        const rank = new Map();
-        const visit = id => { if (rank.has(id)) return rank.get(id); const parents = graph.incoming.get(id); const r = parents.length ? Math.max(...parents.map(visit)) + 1 : 0; rank.set(id, r); return r; };
-        graph.nodes.forEach(n => visit(n.id));
-        const layers = [];
-        graph.nodes.forEach(n => (layers[rank.get(n.id)] ||= []).push(n.id));
-        const order = new Map();
-        layers.forEach(ids => ids.forEach((id,i) => order.set(id,i)));
-        // Barycentric sweeps keep related branches together without changing edges.
-        for(let pass=0;pass<8;pass++) {
-          const sequence=pass%2 ? [...layers].reverse() : layers;
-          sequence.forEach(ids=>{
-            const score=id=>{const links=(pass%2?graph.out:graph.incoming).get(id);return links.length?links.reduce((sum,k)=>sum+order.get(k),0)/links.length:order.get(id)};
-            ids.sort((a,b)=>score(a)-score(b)||a.localeCompare(b));
-            ids.forEach((id,i)=>order.set(id,i));
-          });
-        }
-        const count=graph.nodes.length;
-        width=Math.max(1600,Math.sqrt(count)*720); height=width*.76;
-        const random=randFactory(seed+':settlements');
-        const pos=new Map();
-        // Best-candidate blue-noise sampling: no rows and no repeated spacing.
-        // The same analytic coast constrains both settlement and terrain generation.
-        const ordered=layers.flat();
-        ordered.forEach(id=>{
-          let best=null, bestScore=-Infinity;
-          for(let attempt=0;attempt<700;attempt++) {
-            const x=width*(.08+random()*.84),y=height*(.08+random()*.84);
-            const land=islandField(x,y,width,height,seed);
-            if(land<.38)continue;
-            let distance=Infinity;
-            for(const p of pos.values())distance=Math.min(distance,Math.hypot(x-p.x,(y-p.y)*1.35));
-            const parents=graph.incoming.get(id).map(k=>pos.get(k)).filter(Boolean);
-            const proximity=parents.length?parents.reduce((v,p)=>v+Math.hypot(x-p.x,y-p.y),0)/parents.length:0;
-            const score=(Number.isFinite(distance)?distance:0)-proximity*.12;
-            if(score>bestScore){bestScore=score;best={x,y,rank:rank.get(id)}}
-          }
-          pos.set(id,best || {x:width/2,y:height/2,rank:rank.get(id)});
-        });
-        const routes=new Map(), overviewEdges=[];
-        const orientation=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-        const intersects=(a,b,c,d)=>orientation(a,b,c)*orientation(a,b,d)<0 && orientation(c,d,a)*orientation(c,d,b)<0;
-        // All dependencies stay in graph.edges. The overview is a non-crossing subset;
-        // selecting a node shows its complete direct dependency star instead.
-        const sorted=[...graph.edges].sort(([a,b],[c,d])=>Math.hypot(pos.get(a).x-pos.get(b).x,pos.get(a).y-pos.get(b).y)-Math.hypot(pos.get(c).x-pos.get(d).x,pos.get(c).y-pos.get(d).y));
-        sorted.forEach(([a,b])=>{
-          const p=pos.get(a),q=pos.get(b);
-          routes.set(a+'>'+b,[p,q]);
-          const blocked=overviewEdges.some(([c,d])=>a!==c && a!==d && b!==c && b!==d && intersects(p,q,pos.get(c),pos.get(d)));
-          if(!blocked)overviewEdges.push([a,b]);
-        });
-        return {pos,layers,maxRank:layers.length-1,routes,overviewEdges,width,height};
-      }
-      // A continuous radial coastline with broad bays and peninsulas, independent of nodes.
-      function islandField(x,y,width,height,seed) {
-        const nx=(x-width*.5)/(width*.43),ny=(y-height*.5)/(height*.42);
-        const angle=Math.atan2(ny,nx), phase=(hashString(seed)%628)/100;
-        const coast=.87+.095*Math.sin(3*angle+phase)+.065*Math.cos(5*angle-phase)+.025*Math.sin(9*angle+.7);
-        return clamp((coast-Math.hypot(nx,ny))*2.5,0,1);
-      }
-      function buildTerrain(width, height, detail, seed, requestedCellCount, anchors = []) {
-        const random = randFactory(seed + ':terrain'); const cx = width * .5, cy = height * .5, rx = width * .49, ry = height * .405;
-        const gaussian = (x, y, gx, gy, sx, sy, strength) => strength * Math.exp(-(((x - gx) / sx) ** 2 + ((y - gy) / sy) ** 2) * 1.35);
-        const segmentInfluence = (x, y, ax, ay, bx, by, width, strength) => { const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1); const px = ax + dx * t, py = ay + dy * t; return strength * Math.exp(-((x - px) ** 2 + (y - py) ** 2) / (width * width)); };
-        const heightAt = (x, y) => { const nx = (x - cx) / rx, ny = (y - cy) / ry; const coastNoise = (noise2(x / 260, y / 230, seed + ':coast-field') - .5) * .25; const coastDistance = Math.pow(Math.abs(nx), 2.25) + Math.pow(Math.abs(ny), 2.25) + coastNoise; const edge = clamp(1 - Math.pow(Math.max(0, coastDistance), .62), 0, 1); const left = gaussian(x, y, width * .22, height * .51, width * .3, height * .31, .45); const core = gaussian(x, y, width * .52, height * .48, width * .36, height * .3, .38); const right = gaussian(x, y, width * .79, height * .53, width * .3, height * .32, .48); const plateauWest = gaussian(x, y, width * .18, height * .3, width * .18, height * .16, .22); const plateauEast = gaussian(x, y, width * .82, height * .68, width * .2, height * .18, .2); const basinCenter = gaussian(x, y, width * .55, height * .56, width * .19, height * .14, .2); const basinSouth = gaussian(x, y, width * .42, height * .78, width * .17, height * .11, .16); const ridgeWest = segmentInfluence(x, y, width * .12, height * .25, width * .42, height * .72, width * .055, .34); const ridgeCentral = segmentInfluence(x, y, width * .35, height * .72, width * .54, height * .18, width * .05, .31); const ridgeEast = segmentInfluence(x, y, width * .56, height * .76, width * .9, height * .27, width * .055, .36); const ridgeNorth = segmentInfluence(x, y, width * .28, height * .24, width * .73, height * .2, width * .045, .2); const troughNorthWest = gaussian(x, y, width * .35, height * .12, width * .18, height * .08, .34); const troughNorthEast = gaussian(x, y, width * .78, height * .2, width * .15, height * .1, .28); const troughSouthWest = gaussian(x, y, width * .24, height * .86, width * .18, height * .09, .3); const troughSouthEast = gaussian(x, y, width * .7, height * .88, width * .22, height * .08, .3); const lowFrequency = noise2(x / 190, y / 190, seed + ':heightmap') * .16 + noise2(x / 72, y / 72, seed + ':detail') * .1; const relief = noise2(x / 28, y / 28, seed + ':relief') * .09; const land = islandField(x,y,width,height,seed); return clamp(land * .62 * (.23 + left + core + right + plateauWest + plateauEast + ridgeWest + ridgeCentral + ridgeEast + ridgeNorth + lowFrequency + relief - basinCenter - basinSouth - troughNorthWest - troughNorthEast - troughSouthWest - troughSouthEast), 0, 1); };
-        const isLandPoint = (x, y) => heightAt(x, y) >= .13;
-        const moistureAt = (x, y) => clamp(.28 + noise2(x / 210, y / 210, seed + ':moisture') * .5 + noise2(x / 70, y / 70, seed + ':rainfall') * .22 + (1 - Math.abs(y / height - .5) * 1.7) * .12, 0, 1);
-        const island = []; const angularLobe = (angle, center, width, strength) => { let d = Math.atan2(Math.sin(angle - center), Math.cos(angle - center)); return strength * Math.exp(-(d * d) / (width * width)); };
-        for (let i = 0; i < 300; i++) { const a = i / 300 * TAU; const coastNoise = noise2(Math.cos(a) * 2.35, Math.sin(a) * 2.35, seed + ':coast') * .18 + noise2(Math.cos(a) * 7.5, Math.sin(a) * 7.5, seed + ':coast-detail') * .09; const rawShape = .84 + coastNoise + .12 * Math.sin(2 * a + .4) + .075 * Math.sin(3 * a - 1.1) + .045 * Math.sin(9 * a + 1.8) + angularLobe(a, 2.45, .33, .25) + angularLobe(a, -.65, .4, .2) + angularLobe(a, .18, .24, .16) + angularLobe(a, -2.7, .2, .13) - angularLobe(a, -2.05, .34, .22) - angularLobe(a, 1.18, .28, .2) - angularLobe(a, -.05, .18, .12); const shape = clamp(rawShape, .58, .995); island.push({ x: cx + Math.cos(a) * rx * shape, y: cy + Math.sin(a) * ry * shape }); }
-        const sites = []; const siteCount = clamp(Number(requestedCellCount) || 1160, 100, 22000); const useGridCells = siteCount > 5000; const gridCols = useGridCells ? Math.ceil(Math.sqrt(siteCount * width / height)) : 0; const gridRows = useGridCells ? Math.ceil(siteCount / gridCols) : 0;
-        for (let i = 0; i < siteCount; i++) { let x, y; if (useGridCells) { const col = i % gridCols, row = Math.floor(i / gridCols), cw = width / gridCols, ch = height / gridRows; x = (col + .2 + random() * .6) * cw; y = (row + .2 + random() * .6) * ch; } else { x = width * (.025 + random() * .95); y = height * (.025 + random() * .95); } const h = heightAt(x, y); sites.push({ x, y, h, moisture: moistureAt(x, y) }); }
-        const mesh = useGridCells ? { cells: sites.map((site, i) => { const col = i % gridCols, row = Math.floor(i / gridCols), cw = width / gridCols, ch = height / gridRows; return { site, poly: [{ x: col * cw, y: row * ch }, { x: (col + 1) * cw, y: row * ch }, { x: (col + 1) * cw, y: (row + 1) * ch }, { x: col * cw, y: (row + 1) * ch }] }; }), neighbors: buildAdjacency(sites, width, height, true, gridCols, gridRows) } : buildDelaunayMesh(sites, width, height);
-        const { cells, neighbors } = mesh;
-        const landSites = sites.filter(site => site.h >= .13 && isLandPoint(site.x, site.y));
-        const siteIndex = new Map(sites.map((site, i) => [site, i])); const flowTo = sites.map(() => -1); sites.forEach((site, i) => { if (!isLandPoint(site.x, site.y)) return; let best = -1, bestScore = site.h; neighbors[i].forEach(j => { if (sites[j].h < bestScore) { bestScore = sites[j].h; best = j; } }); flowTo[i] = best; });
-        const accumulation = sites.map(() => 1); sites.slice().sort((a, b) => b.h - a.h).forEach(site => { const i = siteIndex.get(site), next = flowTo[i]; if (next >= 0) accumulation[next] += accumulation[i]; });
-        const isInterior = site => site.x > width * .08 && site.x < width * .92 && site.y > height * .08 && site.y < height * .92;
-        const riverSources = landSites.filter(site => { const i = siteIndex.get(site); const hasHigherNeighbor = [...neighbors[i]].some(j => sites[j].h > site.h + .035); return isInterior(site) && site.h > .42 && hasHigherNeighbor && accumulation[i] >= Math.max(4, siteCount / 2400); }).sort((a, b) => accumulation[siteIndex.get(b)] - accumulation[siteIndex.get(a)]);
-        const rivers = []; const usedSources = [];
-        riverSources.forEach(source => { if (rivers.length >= 24 + detail * 6 || usedSources.some(other => Math.hypot(other.x - source.x, other.y - source.y) < 55)) return; usedSources.push(source); const path = []; let current = siteIndex.get(source); for (let step = 0; current >= 0 && step < 220; step++) { const site = sites[current]; if (!isLandPoint(site.x, site.y) || site.h < .16) break; path.push({ x: site.x, y: site.y }); current = flowTo[current]; } if (path.length >= 6) rivers.push(path); });
-        function snapHighPoint(x, y, radius) { const startInside = isLandPoint(x, y); let best = { x, y, v: startInside ? heightAt(x, y) : -1 }; for (let i = 0; i < 42; i++) { const a = random() * TAU, r = Math.sqrt(random()) * radius, px = clamp(x + Math.cos(a) * r, 25, width - 25), py = clamp(y + Math.sin(a) * r, 25, height - 25), v = isLandPoint(px, py) ? heightAt(px, py) : -1; if (v > best.v) best = { x: px, y: py, v }; } return best; }
-        function routeBetween(start, end) { const nearest = point => sites.reduce((best, site, i) => Math.hypot(site.x - point.x, site.y - point.y) < best.distance ? { i, distance: Math.hypot(site.x - point.x, site.y - point.y) } : best, { i: 0, distance: Infinity }).i; const startIndex = nearest(start), endIndex = nearest(end), open = [startIndex], cameFrom = new Map(), g = new Map([[startIndex, 0]]), f = new Map([[startIndex, Math.hypot(sites[startIndex].x - sites[endIndex].x, sites[startIndex].y - sites[endIndex].y)]]); while (open.length) { open.sort((a, b) => f.get(a) - f.get(b)); const current = open.shift(); if (current === endIndex) { const path = []; let node = current; while (node !== undefined) { path.push({ x: sites[node].x, y: sites[node].y }); node = cameFrom.get(node); } path.reverse(); if (path.length === 1) return [{ x: start.x, y: start.y }, { x: end.x, y: end.y }]; path[0] = { x: start.x, y: start.y }; path[path.length - 1] = { x: end.x, y: end.y }; return path; } neighbors[current].forEach(next => { const slope = Math.abs(sites[next].h - sites[current].h); const mountainPenalty = Math.max(0, sites[next].h - .64) * 9; const water = isLandPoint(sites[next].x, sites[next].y) && sites[next].h >= .13 ? 0 : 12; const tentative = g.get(current) + Math.hypot(sites[next].x - sites[current].x, sites[next].y - sites[current].y) * (1 + slope * 5 + mountainPenalty) + water; if (tentative < (g.get(next) ?? Infinity)) { cameFrom.set(next, current); g.set(next, tentative); f.set(next, tentative + Math.hypot(sites[next].x - sites[endIndex].x, sites[endIndex].y - sites[next].y)); if (!open.includes(next)) open.push(next); } }); } return [{ x: start.x, y: start.y }, { x: end.x, y: end.y }]; }
-        return { island, rivers, cells, sites, neighbors, flowTo, accumulation, routeBetween, seed, detail, heightAt, moistureAt, snapHighPoint, isLandPoint };
-      }
-      function resize() { const rect = canvas.getBoundingClientRect(); state.dpr = Math.min(2, window.devicePixelRatio || 1); state.width = rect.width; state.height = rect.height; canvas.width = Math.round(rect.width * state.dpr); canvas.height = Math.round(rect.height * state.dpr); ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0); if (state.graph) { fitView(); } }
-      const terrainLayer = document.createElement('canvas');
-      function generateWorld(graph, cells) {
-        const seed = seedInput.value;
-        const plan = layoutGraph(graph, state.width, state.height, seed);
-        state.terrain = buildTerrain(plan.width, plan.height, +detailInput.value, seed, Math.max(cells, 2600));
-        state.layout = layoutGraph(graph, state.width, state.height, seed, state.terrain);
-        const scale = Math.min(state.dpr, 4096 / Math.max(plan.width, plan.height));
-        terrainLayer.width = Math.ceil(plan.width * scale);
-        terrainLayer.height = Math.ceil(plan.height * scale);
-        const layer = terrainLayer.getContext('2d');
-        layer.scale(terrainLayer.width / plan.width, terrainLayer.height / plan.height);
-        drawTerrain(layer, plan.width, plan.height);
-      }
-      function worldPoint(x, y) { return { x: (x - state.panX) / state.zoom, y: (y - state.panY) / state.zoom }; }
-      const dragLayer = document.createElement('canvas');
-      const dragMargin = 128;
-      let cachedView = null;
-      function paintMap(target) {
-        target.save();
-        target.translate(state.panX, state.panY);
-        target.scale(state.zoom, state.zoom);
-        target.drawImage(terrainLayer, 0, 0, state.layout.width, state.layout.height);
-        drawRoads(target);
-        drawNodes(target);
-        target.restore();
-      }
-      function paintDragLayer() {
-        if (!cachedView || cachedView.layout !== state.layout || cachedView.zoom !== state.zoom ||
-            cachedView.width !== canvas.width || cachedView.height !== canvas.height ||
-            Math.abs(state.panX - cachedView.x) > dragMargin || Math.abs(state.panY - cachedView.y) > dragMargin) {
-          const padding = Math.ceil(dragMargin * state.dpr);
-          dragLayer.width = canvas.width + 2 * padding;
-          dragLayer.height = canvas.height + 2 * padding;
-          const layer = dragLayer.getContext('2d');
-          layer.setTransform(state.dpr, 0, 0, state.dpr, padding, padding);
-          paintMap(layer);
-          cachedView = { layout: state.layout, zoom: state.zoom, x: state.panX, y: state.panY,
-            width: canvas.width, height: canvas.height, margin: padding / state.dpr };
-        }
-        ctx.drawImage(dragLayer, state.panX - cachedView.x - cachedView.margin,
-          state.panY - cachedView.y - cachedView.margin, dragLayer.width / state.dpr, dragLayer.height / state.dpr);
-      }
-      function draw() {
-        if (!state.graph || !state.layout || !state.terrain) return;
-        // The sea fills the viewport independently of the island's pan and zoom.
-        const sea = ctx.createLinearGradient(0, 0, state.width, state.height);
-        sea.addColorStop(0, '#173e4b'); sea.addColorStop(.5, '#245762'); sea.addColorStop(1, '#102f40');
-        ctx.fillStyle = sea; ctx.fillRect(0, 0, state.width, state.height);
-        if (state.dragging && state.moved) paintDragLayer();
-        else paintMap(ctx);
-        if (state.hover && state.hover.screen) drawTooltip(state.hover.screen.x, state.hover.screen.y, state.hover.node);
-      }
-      function drawTerrain(ctx, w, h) {
-        const { island, detail, seed, isLandPoint } = state.terrain;
-        const isLand = site => site.h >= .13 && isLandPoint(site.x, site.y);
-        const colorForSite = site => {
-          const v=site.h,m=site.moisture;
-          const stops=[[.13,[205,194,151]],[.22,[161,181,135]],[.4,[126,158,121]],[.62,[143,155,126]],[.8,[166,161,143]],[1,[219,218,203]]];
-          const index=Math.max(1,stops.findIndex(([h])=>v<=h));const [lo,a]=stops[index-1],[hi,b]=stops[index];const t=clamp((v-lo)/(hi-lo),0,1);
-          return a.map((n,i)=>Math.round(n+(b[i]-n)*t+(m-.5)*8));
-        };
-        // Political regions use the existing Voronoi land cells. Chapter capitals
-        // are seeds; shared cell edges become country borders, never graph roads.
-        const capitals=state.overview?state.graph.nodes.map(n=>state.layout.pos.get(n.id)):[];
-        const palette=['#e6c779','#a4c98c','#c7a8c8','#8dbfc9','#dca58c','#c6cb87','#9daed2','#d5b784'];
-        const owners=new Map();
-        const borderEdges=new Map();
-        if(capitals.length)state.terrain.cells.forEach(({site,poly})=>{
-          if(!isLand(site))return;
-          let owner=0,best=Infinity;
-          capitals.forEach((p,i)=>{const d=(site.x-p.x)**2+(site.y-p.y)**2;if(d<best){best=d;owner=i}});
-          owners.set(site,owner);
-          poly.forEach((a,i)=>{const b=poly[(i+1)%poly.length];const key=[`${a.x.toFixed(2)},${a.y.toFixed(2)}`,`${b.x.toFixed(2)},${b.y.toFixed(2)}`].sort().join('|');const old=borderEdges.get(key);if(old){old.boundary=old.owner!==owner}else borderEdges.set(key,{a,b,owner,boundary:false})});
-        });
-        const coastline=new Map();
-        state.terrain.cells.forEach(({site,poly})=>{
-          if(!isLand(site))return;
-          poly.forEach((a,i)=>{const b=poly[(i+1)%poly.length];const key=[`${a.x.toFixed(2)},${a.y.toFixed(2)}`,`${b.x.toFixed(2)},${b.y.toFixed(2)}`].sort().join('|');if(coastline.has(key))coastline.delete(key);else coastline.set(key,{a,b})});
-        });
-        const coastPath=new Path2D();coastline.forEach(({a,b})=>{coastPath.moveTo(a.x,a.y);coastPath.lineTo(b.x,b.y)});
-        ctx.lineJoin='round';ctx.lineCap='round';
-        for(const [width,color] of [[35,'rgba(112,179,175,.09)'],[19,'rgba(142,203,188,.16)'],[8,'rgba(193,214,183,.45)']]){ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(coastPath)}
-        ctx.globalAlpha = .96; state.terrain.cells.filter(({ site }) => isLand(site)).forEach(({ site, poly }) => { const c = colorForSite(site); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); poly.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(110,132,108,.025)'; ctx.lineWidth = .42; ctx.stroke(); }); ctx.globalAlpha = 1;
-        if(capitals.length){
-          ctx.globalAlpha=.18;
-          state.terrain.cells.forEach(({site,poly})=>{if(!owners.has(site))return;ctx.fillStyle=palette[owners.get(site)%palette.length];ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fill()});
-          ctx.globalAlpha=1;ctx.strokeStyle='rgba(79,83,63,.65)';ctx.lineWidth=2;ctx.setLineDash([9,6]);
-          borderEdges.forEach(edge=>{if(!edge.boundary)return;ctx.beginPath();ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);ctx.stroke()});ctx.setLineDash([]);
-        }
-        ctx.strokeStyle='rgba(233,220,175,.85)';ctx.lineWidth=2;ctx.stroke(coastPath);
-        ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.lineCap = 'round'; state.terrain.rivers.forEach((river, i) => { const major = i % 3 === 0; ctx.strokeStyle = major ? 'rgba(52, 128, 170, .72)' : 'rgba(70, 155, 190, .5)'; ctx.lineWidth = major ? 2.6 : 1.35; ctx.beginPath(); let started = false; river.forEach((p, j) => { if (!isLandPoint(p.x, p.y)) return; if (!started) { ctx.moveTo(p.x, p.y); started = true; } else { const prev = river[j - 1]; ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + p.x) / 2, (prev.y + p.y) / 2); } }); if (started) ctx.stroke(); }); ctx.restore();
-      }
-      function drawRoads(ctx) {
-        const pos=state.layout.pos,selected=state.selected;
-        const edges=selected?state.graph.edges.filter(([a,b])=>a===selected.id||b===selected.id):state.layout.overviewEdges;
-        const cacheKey=selected?.id || '__overview';
-        state.layout.roadCache ||= new Map();
-        if(!state.layout.roadCache.has(cacheKey))state.layout.roadCache.set(cacheKey,MapRoadLayout.build(edges,pos));
-        const roadLayout=state.layout.roadCache.get(cacheKey);
-        edges.forEach(([a,b])=>{
-          const route=roadLayout.routes.get(a+'>'+b);
-          if(!route)return;
-          const prior=selected?.ancestors.has(a)&&selected.ancestors.has(b);
-          ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-          const path=new Path2D();route.forEach((p,i)=>i?path.lineTo(p.x,p.y):path.moveTo(p.x,p.y));
-          ctx.strokeStyle='rgba(53,59,43,.25)';ctx.lineWidth=7;ctx.stroke(path);
-          ctx.strokeStyle=selected?(prior?'#a5e1e6':'#f2ca79'):'#e9d9ae';ctx.lineWidth=selected?3.5:2.5;ctx.stroke(path);
-          ctx.strokeStyle='rgba(91,76,51,.45)';ctx.lineWidth=.8;ctx.setLineDash([3,7]);ctx.stroke(path);ctx.restore();
-        });
-      }
-      const labelMetrics = new WeakMap();
-      function drawFlagLabel(ctx, node) {
-        ctx.font = '600 16px system-ui, sans-serif';
-        let label = labelMetrics.get(node);
-        if (!label) {
-          const lines = node.label.match(/.{1,10}/gu) || [node.label];
-          const width = Math.max(...lines.map(line => ctx.measureText(line).width)) + 18;
-          label = { lines, width, height: lines.length * 22 + 8 };
-          labelMetrics.set(node, label);
-        }
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = 'rgba(250,248,237,.94)';
-        ctx.beginPath();
-        ctx.roundRect(-label.width / 2, 20, label.width, label.height, 6);
-        ctx.fill();
-        ctx.fillStyle = '#253f39';
-        label.lines.forEach((line, i) => ctx.fillText(line, 0, 24 + i * 22));
-      }
-      function drawNodes(ctx) {
-        const pos = state.layout.pos; state.graph.nodes.forEach(node => { const p = pos.get(node.id); const active = state.selected && state.selected.id === node.id; const near = state.hover && state.hover.node.id === node.id; ctx.save(); ctx.translate(p.x, p.y);
-          if(node.type==='章节区域') {
-            ctx.scale(1/state.zoom,1/state.zoom);
-            ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='rgba(16,39,31,.8)';ctx.shadowBlur=6;
-            ctx.font='600 26px Georgia, "Songti SC", serif';ctx.fillStyle='#fff9e6';ctx.fillText(node.label,0,0);
-            ctx.font='600 13px system-ui';ctx.fillStyle='#f5f2db';ctx.fillText(node.description,0,30);
-            ctx.restore();return;
-          }
-          if (node.locked) ctx.globalAlpha = .85;
-          if (!node.locked && (active || near)) { ctx.fillStyle = active ? 'rgba(246, 201, 103, .28)' : 'rgba(244, 250, 246, .2)'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.fill(); }
-          ctx.beginPath();ctx.arc(0,0,9,0,TAU);ctx.fillStyle='#f5e9c9';ctx.fill();ctx.strokeStyle='#66765d';ctx.lineWidth=2;ctx.stroke();
-          ctx.lineCap = 'round'; ctx.strokeStyle = active ? '#7d4b15' : '#173f39'; ctx.lineWidth = active ? 3.5 : 3;
-          ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(0, -27); ctx.stroke();
-          ctx.fillStyle = node.color || (active ? '#f6c967' : near ? '#fff0bf' : '#f4faf6'); ctx.strokeStyle = active ? '#7d4b15' : '#215b51'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(1, -27); ctx.lineTo(20, -21); ctx.lineTo(1, -14); ctx.closePath(); ctx.fill();
-          if (node.locked) ctx.setLineDash([3, 2]);
-          ctx.stroke(); ctx.setLineDash([]);
-          drawFlagLabel(ctx, node);
-          ctx.restore(); });
-      }
-      function drawTooltip(x, y, node) { const text = node.label + ' · ' + node.type; ctx.save(); ctx.font = '12px system-ui'; const width = ctx.measureText(text).width + 20; const tx = clamp(x + 14, 8, state.width - width - 8), ty = clamp(y - 40, 8, state.height - 35); ctx.fillStyle = 'rgba(5, 19, 18, .93)'; ctx.strokeStyle = 'rgba(246, 201, 103, .5)'; ctx.beginPath(); ctx.roundRect(tx, ty, width, 27, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#f4dda1'; ctx.textBaseline = 'middle'; ctx.fillText(text, tx + 10, ty + 14); ctx.restore(); }
-      function connected(start, links) {
-        const found = new Set([start]), pending = [start];
-        while (pending.length) {
-          for (const next of links.get(pending.pop())) {
-            if (!found.has(next)) { found.add(next); pending.push(next); }
-          }
-        }
-        return found;
-      }
-      function selectNode(node) {
-        const ancestors = connected(node.id, state.graph.incoming);
-        const reachable = connected(node.id, state.graph.out);
-        state.selected = { ...node, ancestors, reachable };
-        window.parent.postMessage({ type: 'knowledge-map-node-selected', id: node.id }, '*');
-        const title = document.createElement('strong'), info = document.createElement('p');
-        title.textContent = node.label;
-        info.textContent = node.description + ' · 前置知识点 ' + (ancestors.size - 1) + ' 个（蓝线），后续知识点 ' + (reachable.size - 1) + ' 个（金线） · ' + node.type + ' · 难度 ' + node.difficulty + '/5';
-        selectedEl.replaceChildren(title, info);
-        [...nodeList.children].forEach(b => b.classList.toggle('active', b.dataset.id === node.id)); draw(); }
-      function fitView() { state.zoom = state.overview ? Math.min(state.width/state.layout.width,state.height/state.layout.height)*1.15 : Math.max(.8, Math.min(1, state.width / state.layout.width, state.height / state.layout.height)); state.panX = (state.width - state.layout.width * state.zoom) / 2; state.panY = (state.height - state.layout.height * state.zoom) / 2; draw(); }
-      function renderNodeList() { nodeList.innerHTML = ''; state.graph.nodes.forEach(n => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n.label; b.dataset.id = n.id; b.addEventListener('click', () => selectNode(n)); nodeList.appendChild(b); }); }
-      function generate() { try { const graph = parseGraph(input.value); const requestedCellCount = clamp(Number(cellCountInput.value) || 1160, 100, 22000); cellCountInput.value = requestedCellCount; cellCountRange.value = clamp(requestedCellCount, +cellCountRange.min, +cellCountRange.max); state.graph = graph; generateWorld(graph, requestedCellCount); state.selected = null; state.hover = null; document.getElementById('nodeCount').textContent = graph.nodes.length; document.getElementById('edgeCount').textContent = graph.edges.length; document.getElementById('layerCount').textContent = state.layout.layers.length; selectedEl.innerHTML = '<strong>拖动探索地图 · 滚轮缩放</strong><p>总览仅显示无交叉道路；选择节点查看全部直接前后驱，依赖数据完整保留。</p>'; status.textContent = '生成成功 · ' + requestedCellCount + ' 个 Voronoi 单元已完成。'; status.className = 'status ok'; renderNodeList(); fitView(); } catch (e) { status.textContent = e.message || 'JSON 解析失败。'; status.className = 'status'; } }
+                // 页面控件与画布状态
+                const input = document.getElementById("graphInput");
+                const canvas = document.getElementById("map");
+                const ctx = canvas.getContext("2d");
+                const status = document.getElementById("status");
+                const seedInput = document.getElementById("seed");
+                const detailInput = document.getElementById("detail");
+                const detailValue = document.getElementById("detailValue");
+                const cellCountRange = document.getElementById("cellCountRange");
+                const cellCountInput = document.getElementById("cellCount");
+                const selectedEl = document.getElementById("selected");
+                const nodeList = document.getElementById("nodeList");
+                const state = {
+                    overview: false,
+                    graph: null,
+                    layout: null,
+                    terrain: null,
+                    selected: null,
+                    hover: null,
+                    zoom: 1,
+                    panX: 0,
+                    panY: 0,
+                    dragging: false,
+                    moved: false,
+                    lastX: 0,
+                    lastY: 0,
+                    dpr: 1,
+                    width: 0,
+                    height: 0,
+                };
+                const TAU = Math.PI * 2;
+                input.value = JSON.stringify(sample, null, 2);
 
-      function nodeAt(x, y) {
-        if (!state.layout) return null;
-        const point = worldPoint(x, y);
-        return state.graph.nodes.find(node => {
-          const position = state.layout.pos.get(node.id);
-          const radius = node.type === '章节区域' ? 100 / state.zoom : 33;
-          return Math.hypot(point.x - position.x, point.y - position.y) < radius;
-        });
-      }
-      let pendingFrame = 0;
-      function scheduleDraw() {
-        if (pendingFrame) return;
-        pendingFrame = requestAnimationFrame(() => {
-          pendingFrame = 0;
-          draw();
-        });
-      }
-      let dragOrigin;
-      canvas.addEventListener('pointerdown', e => {
-        if (state.dragging) return;
-        canvas.setPointerCapture(e.pointerId);
-        dragOrigin = { x: e.offsetX, y: e.offsetY, panX: state.panX, panY: state.panY, id: e.pointerId };
-        cachedView = null;
-        state.dragging = true;
-        state.moved = false;
-      });
-      canvas.addEventListener('pointermove', e => {
-        if (state.dragging) {
-          if (e.pointerId !== dragOrigin.id) return;
-          const dx = e.offsetX - dragOrigin.x, dy = e.offsetY - dragOrigin.y;
-          if (!state.moved && Math.abs(dx) + Math.abs(dy) <= 2) return;
-          state.moved = true;
-          state.panX = dragOrigin.panX + dx;
-          state.panY = dragOrigin.panY + dy;
-          state.hover = null;
-          canvas.style.cursor = 'grabbing';
-        } else {
-          const node = nodeAt(e.offsetX, e.offsetY);
-          if (!node && !state.hover) return;
-          state.hover = node ? { node, screen: { x: e.offsetX, y: e.offsetY } } : null;
-          canvas.style.cursor = node ? 'pointer' : 'grab';
-        }
-        scheduleDraw();
-      });
-      canvas.addEventListener('pointerup', e => {
-        if (!state.dragging || e.pointerId !== dragOrigin.id) return;
-        state.dragging = false;
-        canvas.style.cursor = 'grab';
-        const node = !state.moved && nodeAt(e.offsetX, e.offsetY);
-        if (node) selectNode(node);
-      });
-      canvas.addEventListener('lostpointercapture', e => {
-        if (dragOrigin?.id === e.pointerId) {
-          state.dragging = false;
-          if (cachedView) { cachedView = null; dragLayer.width = dragLayer.height = 0; scheduleDraw(); }
-          canvas.style.cursor = 'grab';
-        }
-      });
-      canvas.addEventListener('pointerleave', () => {
-        if (state.hover) { state.hover = null; scheduleDraw(); }
-      });
-      canvas.addEventListener('wheel', e => { e.preventDefault(); const before = worldPoint(e.offsetX, e.offsetY); state.zoom = clamp(state.zoom * (e.deltaY > 0 ? .9 : 1.1), Math.min(.55, state.width / state.layout.width, state.height / state.layout.height), 2.8); state.panX = e.offsetX - before.x * state.zoom; state.panY = e.offsetY - before.y * state.zoom; scheduleDraw(); }, { passive: false });
-      let subjectWorld=null;
-      function showSubjectView(message) {
-        if(!subjectWorld || subjectWorld.seed!==message.seed){
-          seedInput.value=message.seed;state.overview=true;
-          input.value=JSON.stringify({nodes:message.regions,edges:[]});generate();
-          subjectWorld={seed:message.seed,graph:state.graph,layout:state.layout,terrain:state.terrain,chapters:new Map()};
-        }
-        state.selected=null;state.hover=null;state.terrain=subjectWorld.terrain;
-        if(!message.focusRegion){
-          state.overview=true;state.graph=subjectWorld.graph;state.layout=subjectWorld.layout;fitView();return;
-        }
-        const capital=subjectWorld.layout.pos.get(message.focusRegion);
-        if(!capital)return;
-        if(!subjectWorld.chapters.has(message.focusRegion)){
-          const graph=parseGraph(JSON.stringify(message.graph));
-          const capitals=[...subjectWorld.layout.pos.entries()];
-          const cells=subjectWorld.terrain.cells.filter(({site})=>{
-            if(!subjectWorld.terrain.isLandPoint(site.x,site.y))return false;
-            const nearest=capitals.reduce((best,item)=>Math.hypot(item[1].x-site.x,item[1].y-site.y)<Math.hypot(best[1].x-site.x,best[1].y-site.y)?item:best);
-            return nearest[0]===message.focusRegion;
-          });
-          const positions=new Map();
-          graph.nodes.forEach(node=>{
-            let best=null,score=-Infinity;
-            cells.forEach(({site})=>{
-              const distance=positions.size?Math.min(...[...positions.values()].map(p=>Math.hypot(p.x-site.x,(p.y-site.y)*1.3))):-Math.hypot(site.x-capital.x,site.y-capital.y);
-              if(distance>score){score=distance;best=site}
-            });
-            positions.set(node.id,{x:best?.x??capital.x,y:best?.y??capital.y});
-          });
-          const layout=layoutGraph(graph,state.width,state.height,message.seed+message.focusRegion);
-          layout.pos=positions;layout.width=subjectWorld.layout.width;layout.height=subjectWorld.layout.height;
-          layout.routes=new Map(graph.edges.map(([a,b])=>[a+'>'+b,[positions.get(a),positions.get(b)]]));
-          const cross=(a,b,c,d)=>{const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0};
-          layout.overviewEdges=[];
-          graph.edges.forEach(([a,b])=>{if(!layout.overviewEdges.some(([c,d])=>new Set([a,b,c,d]).size===4&&cross(positions.get(a),positions.get(b),positions.get(c),positions.get(d))))layout.overviewEdges.push([a,b])});
-          subjectWorld.chapters.set(message.focusRegion,{graph,layout,cells});
-        }
-        const chapter=subjectWorld.chapters.get(message.focusRegion);
-        const incomingNodes=new Map(message.graph.nodes.map(n=>[n.id,n]));
-        chapter.graph.nodes.forEach(node => {
-          const current = incomingNodes.get(node.id);
-          node.locked = current?.locked === true;
-          node.color = /^#[0-9a-f]{6}$/i.test(current?.color) ? current.color : null;
-          if (current) node.description = current.description;
-        });
-        state.overview=false;state.graph=chapter.graph;state.layout=chapter.layout;
-        const points=chapter.cells.map(c=>c.site);
-        const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
-        state.zoom=Math.min(2,state.width/(right-left+180),state.height/(bottom-top+180));
-        state.panX=state.width/2-(left+right)/2*state.zoom;state.panY=state.height/2-(top+bottom)/2*state.zoom;
-        draw();
-      }
-      window.addEventListener('message', event => {
-        if (event.origin !== window.location.origin || event.source !== window.parent || !event.data || event.data.type !== 'aristotle-knowledge-map') return;
-        if(event.data.regions?.length){showSubjectView(event.data);return;}
-        if (typeof event.data.seed === 'string') seedInput.value = event.data.seed;
-        document.body.classList.add('embedded');
-        state.overview = !!event.data.overview;
-        input.value = JSON.stringify(event.data.graph || sample, null, 2);
-        generate();
-      });
-      canvas.addEventListener('dblclick', fitView); document.getElementById('generate').addEventListener('click', generate); document.getElementById('example').addEventListener('click', () => { input.value = JSON.stringify(sample, null, 2); generate(); }); detailInput.addEventListener('input', () => { detailValue.textContent = detailInput.value; }); cellCountRange.addEventListener('input', () => { cellCountInput.value = cellCountRange.value; }); cellCountInput.addEventListener('input', () => { const value = clamp(Number(cellCountInput.value) || 100, +cellCountInput.min, +cellCountInput.max); cellCountRange.value = clamp(value, +cellCountRange.min, +cellCountRange.max); }); window.addEventListener('resize', resize); resize(); generate();
-    })();
-  </script>
-</body>
+                const { clamp, parseGraph, renderWorld } = MapEngine;
 
+                // 画布尺寸与地形初始化
+                function resize() {
+                    const rect = canvas.getBoundingClientRect();
+                    if (!rect.width || !rect.height) return;
+                    const dpr = Math.min(2, window.devicePixelRatio || 1);
+                    if (rect.width === state.width && rect.height === state.height && dpr === state.dpr) return;
+                    const densityChanged = dpr !== state.dpr;
+                    state.dpr = dpr;
+                    state.width = rect.width;
+                    state.height = rect.height;
+                    canvas.width = Math.round(rect.width * dpr);
+                    canvas.height = Math.round(rect.height * dpr);
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    if (densityChanged && lastSubject) return showSubjectView(lastSubject);
+                    if (state.graph) fitView();
+                }
+
+                let terrainLayer;
+
+                function generateWorld(graph, cells) {
+                    terrainLayer = document.createElement("canvas");
+                    const world = renderWorld(
+                        {
+                            graph,
+                            seed: seedInput.value,
+                            detail: +detailInput.value,
+                            cells,
+                            dpr: state.dpr,
+                            overview: state.overview,
+                        },
+                        terrainLayer,
+                    );
+                    state.layout = world.layout;
+                    state.recommendation = message.recommendation;
+                    state.terrain = world.sites;
+                }
+
+                function worldPoint(x, y) {
+                    return { x: (x - state.panX) / state.zoom, y: (y - state.panY) / state.zoom };
+                }
+
+                const dragLayer = document.createElement("canvas");
+                const dragMargin = 128;
+                let cachedView = null;
+
+                // 底图绘制与拖动预览
+                function paintMap(target) {
+                    target.save();
+                    target.translate(state.panX, state.panY);
+                    target.scale(state.zoom, state.zoom);
+                    target.drawImage(terrainLayer, 0, 0, state.layout.width, state.layout.height);
+                    drawRoads(target);
+                    drawNodes(target);
+                    target.restore();
+                }
+
+                function paintDragLayer() {
+                    if (
+                        !cachedView ||
+                        cachedView.layout !== state.layout ||
+                        cachedView.zoom !== state.zoom ||
+                        cachedView.width !== canvas.width ||
+                        cachedView.height !== canvas.height ||
+                        Math.abs(state.panX - cachedView.x) > dragMargin ||
+                        Math.abs(state.panY - cachedView.y) > dragMargin
+                    ) {
+                        const padding = Math.ceil(dragMargin * state.dpr);
+                        dragLayer.width = canvas.width + 2 * padding;
+                        dragLayer.height = canvas.height + 2 * padding;
+                        const layer = dragLayer.getContext("2d");
+                        layer.setTransform(state.dpr, 0, 0, state.dpr, padding, padding);
+                        paintMap(layer);
+                        cachedView = {
+                            layout: state.layout,
+                            zoom: state.zoom,
+                            x: state.panX,
+                            y: state.panY,
+                            width: canvas.width,
+                            height: canvas.height,
+                            margin: padding / state.dpr,
+                        };
+                    }
+                    ctx.drawImage(
+                        dragLayer,
+                        state.panX - cachedView.x - cachedView.margin,
+                        state.panY - cachedView.y - cachedView.margin,
+                        dragLayer.width / state.dpr,
+                        dragLayer.height / state.dpr,
+                    );
+                }
+
+                function draw() {
+                    if (!state.graph || !state.layout || !state.terrain) return;
+                    // The sea fills the viewport independently of the island's pan and zoom.
+                    const sea = ctx.createLinearGradient(0, 0, state.width, state.height);
+                    sea.addColorStop(0, "#173e4b");
+                    sea.addColorStop(0.5, "#245762");
+                    sea.addColorStop(1, "#102f40");
+                    ctx.fillStyle = sea;
+                    ctx.fillRect(0, 0, state.width, state.height);
+                    if (state.dragging && state.moved) paintDragLayer();
+                    else paintMap(ctx);
+                    if (state.hover && state.hover.screen)
+                        drawTooltip(state.hover.screen.x, state.hover.screen.y, state.hover.node);
+                }
+
+                const labelOffsets = new WeakMap();
+                const labelScale = () => (state.width < 500 ? 0.75 : 1);
+
+                // 箭头避让与道路绘制
+                function arrowObstacles(ctx) {
+                    const unit = document.body.classList.contains("embedded") ? 1 / state.zoom : 1;
+                    const margin = (11 * labelScale()) / state.zoom;
+                    const flags = [],
+                        labels = [],
+                        occupied = [];
+                    state.graph.nodes.forEach((node) => {
+                        const { x, y } = state.layout.pos.get(node.id);
+                        const label = measureLabel(ctx, node);
+                        const half = (label.width * labelScale() * unit) / 2 + margin;
+                        occupied.push({
+                            left: x / unit - 12,
+                            right: x / unit + 22,
+                            top: y / unit - 30,
+                            bottom: y / unit + 12,
+                        });
+                        flags.push({
+                            left: x - 10 * unit - margin,
+                            right: x + 10 * unit + margin,
+                            top: y - 10 * unit - margin,
+                            bottom: y + 10 * unit + margin,
+                        });
+                        flags.push({
+                            left: x - unit - margin,
+                            right: x + 21 * unit + margin,
+                            top: y - 28 * unit - margin,
+                            bottom: y - 12 * unit + margin,
+                        });
+                        labels.push({
+                            left: x - half,
+                            right: x + half,
+                            top: y + 20 * unit - margin,
+                            bottom: y + (20 + label.height * labelScale()) * unit + margin,
+                        });
+                    });
+                    return { flags, all: flags.concat(labels), occupied, unit, padding: margin / unit };
+                }
+
+                function arrangeLabels({ occupied, unit }) {
+                    const scale = labelScale();
+                    for (const node of state.graph.nodes) {
+                        const { x, y } = state.layout.pos.get(node.id);
+                        const { width, height } = labelMetrics.get(node);
+                        const offset = MapRoadLayout.placeLabel(
+                            { x: x / unit, y: y / unit },
+                            { width: width * scale, height: height * scale },
+                            occupied,
+                        );
+                        labelOffsets.set(node, offset);
+                    }
+                }
+
+                const arrowHead = new Path2D("M 9 0 L -7 7 L -4 0 L -7 -7 Z");
+
+                function drawArrow(ctx, marker, color) {
+                    ctx.save();
+                    ctx.translate(marker.x, marker.y);
+                    ctx.rotate(marker.angle);
+                    const scale = labelScale() / state.zoom;
+                    ctx.scale(scale, scale);
+                    ctx.lineJoin = "round";
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = state.selected ? "#183c36" : "#fff4ce";
+                    ctx.fillStyle = state.selected ? color : "#17493f";
+                    ctx.stroke(arrowHead);
+                    ctx.fill(arrowHead);
+                    ctx.restore();
+                }
+
+                function drawRoads(ctx) {
+                    state.graph.nodes.forEach((node) => labelOffsets.delete(node));
+                    const pos = state.layout.pos,
+                        selected = state.selected;
+                    const edges = selected
+                        ? state.graph.edges.filter(([a, b]) => a === selected.id || b === selected.id)
+                        : state.layout.overviewEdges;
+                    if (!edges.length) return;
+                    const obstacles = arrowObstacles(ctx);
+                    const cacheKey = selected?.id || "__overview";
+                    state.layout.roadCache ||= new Map();
+                    if (!state.layout.roadCache.has(cacheKey))
+                        state.layout.roadCache.set(cacheKey, MapRoadLayout.build(edges, pos));
+                    const roadLayout = state.layout.roadCache.get(cacheKey);
+                    edges.forEach(([a, b]) => {
+                        const route = roadLayout.routes.get(a + ">" + b);
+                        if (!route) return;
+                        const color = selected ? (b === selected.id ? "#a5e1e6" : "#f2ca79") : "#e9d9ae";
+                        ctx.save();
+                        ctx.lineCap = "round";
+                        ctx.lineJoin = "round";
+                        const path = new Path2D();
+                        route.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
+                        ctx.strokeStyle = "rgba(53,59,43,.25)";
+                        ctx.lineWidth = 7;
+                        ctx.stroke(path);
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = selected ? 3.5 : 2.5;
+                        ctx.stroke(path);
+                        ctx.strokeStyle = "rgba(91,76,51,.45)";
+                        ctx.lineWidth = 0.8;
+                        ctx.setLineDash([3, 7]);
+                        ctx.stroke(path);
+                        ctx.restore();
+                        const marker =
+                            MapRoadLayout.arrow(route, obstacles.all) ?? MapRoadLayout.arrow(route, obstacles.flags);
+                        if (!marker) return;
+                        const x = marker.x / obstacles.unit,
+                            y = marker.y / obstacles.unit;
+                        const margin = obstacles.padding;
+                        obstacles.occupied.push({
+                            left: x - margin,
+                            right: x + margin,
+                            top: y - margin,
+                            bottom: y + margin,
+                        });
+                        drawArrow(ctx, marker, color);
+                    });
+                    arrangeLabels(obstacles);
+                }
+
+                const labelMetrics = new WeakMap();
+                const labelFont = "600 16px system-ui, sans-serif";
+
+                // 旗帜、名称与提示
+                function measureLabel(ctx, node) {
+                    let label = labelMetrics.get(node);
+                    if (!label) {
+                        ctx.font = labelFont;
+                        const lines = node.label.match(/.{1,10}/gu) || [node.label];
+                        const width = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 18;
+                        label = { lines, width, height: lines.length * 22 + 8 };
+                        labelMetrics.set(node, label);
+                    }
+                    return label;
+                }
+
+                function drawFlagLabel(ctx, node) {
+                    const offset = labelOffsets.get(node);
+                    if (offset === null) return;
+                    ctx.translate(offset?.dx ?? 0, offset?.dy ?? 20);
+                    ctx.scale(labelScale(), labelScale());
+                    ctx.font = labelFont;
+                    const label = measureLabel(ctx, node);
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "top";
+                    ctx.fillStyle = "rgba(250,248,237,.94)";
+                    ctx.beginPath();
+                    ctx.roundRect(-label.width / 2, 0, label.width, label.height, 6);
+                    ctx.fill();
+                    ctx.fillStyle = "#253f39";
+                    label.lines.forEach((line, i) => ctx.fillText(line, 0, 4 + i * 22));
+                }
+
+                function drawNodes(ctx) {
+                    const pos = state.layout.pos;
+                    state.graph.nodes.forEach((node) => {
+                        const p = pos.get(node.id);
+                        const active = state.selected && state.selected.id === node.id;
+                        const near = state.hover && state.hover.node.id === node.id;
+                        ctx.save();
+                        ctx.translate(p.x, p.y);
+                        if (node.type === "章节区域") {
+                            ctx.scale(1 / state.zoom, 1 / state.zoom);
+                            ctx.textAlign = "center";
+                            ctx.textBaseline = "middle";
+                            ctx.shadowColor = "rgba(16,39,31,.8)";
+                            ctx.shadowBlur = 6;
+                            ctx.font = "600 " + (state.width < 500 ? 15 : 20) + 'px Georgia, "Songti SC", serif';
+                            ctx.fillStyle = "#fff9e6";
+                            ctx.fillText(node.label, 0, 0);
+                            ctx.font = "600 13px system-ui";
+                            if (state.recommendation?.id === node.id) {
+                                const text = state.recommendation.label;
+                                const width = ctx.measureText(text).width + 20;
+                                ctx.fillStyle = "#ffe29b";
+                                ctx.beginPath();
+                                ctx.roundRect(-width / 2, 15, width, 23, 12);
+                                ctx.fill();
+                                ctx.shadowBlur = 0;
+                                ctx.fillStyle = "#403413";
+                                ctx.fillText(text, 0, 27);
+                            } else {
+                                ctx.fillStyle = "#f5f2db";
+                                ctx.fillText(node.description, 0, 30);
+                            }
+                            ctx.restore();
+                            return;
+                        }
+                        if (document.body.classList.contains("embedded")) ctx.scale(1 / state.zoom, 1 / state.zoom);
+                        if (state.recommendation?.id === node.id) {
+                            ctx.beginPath();
+                            ctx.arc(0, 0, 13, 0, TAU);
+                            ctx.strokeStyle = "#ffdb82";
+                            ctx.lineWidth = 4;
+                            ctx.stroke();
+                        }
+                        if (node.locked) ctx.globalAlpha = 0.85;
+                        if (!node.locked && (active || near)) {
+                            ctx.fillStyle = active ? "rgba(246, 201, 103, .28)" : "rgba(244, 250, 246, .2)";
+                            ctx.beginPath();
+                            ctx.arc(0, 0, 13, 0, TAU);
+                            ctx.fill();
+                        }
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 9, 0, TAU);
+                        ctx.fillStyle = "#f5e9c9";
+                        ctx.fill();
+                        ctx.strokeStyle = "#66765d";
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                        ctx.lineCap = "round";
+                        ctx.strokeStyle = active ? "#7d4b15" : "#173f39";
+                        ctx.lineWidth = active ? 3.5 : 3;
+                        ctx.beginPath();
+                        ctx.moveTo(0, 4);
+                        ctx.lineTo(0, -27);
+                        ctx.stroke();
+                        ctx.fillStyle = node.color || (active ? "#f6c967" : near ? "#fff0bf" : "#f4faf6");
+                        ctx.strokeStyle = active ? "#7d4b15" : "#215b51";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(1, -27);
+                        ctx.lineTo(20, -21);
+                        ctx.lineTo(1, -14);
+                        ctx.closePath();
+                        ctx.fill();
+                        if (node.locked) ctx.setLineDash([3, 2]);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        drawFlagLabel(ctx, node);
+                        ctx.restore();
+                    });
+                }
+
+                function drawTooltip(x, y, node) {
+                    const text = node.label + " · " + node.type;
+                    ctx.save();
+                    ctx.font = "12px system-ui";
+                    const width = ctx.measureText(text).width + 20;
+                    const tx = clamp(x + 14, 8, state.width - width - 8),
+                        ty = clamp(y - 40, 8, state.height - 35);
+                    ctx.fillStyle = "rgba(5, 19, 18, .93)";
+                    ctx.strokeStyle = "rgba(246, 201, 103, .5)";
+                    ctx.beginPath();
+                    ctx.roundRect(tx, ty, width, 27, 7);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = "#f4dda1";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(text, tx + 10, ty + 14);
+                    ctx.restore();
+                }
+
+                // 节点选择与关联路径
+                function connected(start, links) {
+                    const found = new Set([start]),
+                        pending = [start];
+                    while (pending.length) {
+                        for (const next of links.get(pending.pop())) {
+                            if (!found.has(next)) {
+                                found.add(next);
+                                pending.push(next);
+                            }
+                        }
+                    }
+                    return found;
+                }
+
+                function highlightNode(node) {
+                    const ancestors = connected(node.id, state.graph.incoming);
+                    const reachable = connected(node.id, state.graph.out);
+                    state.selected = { ...node, ancestors, reachable };
+                }
+
+                function selectNode(node) {
+                    highlightNode(node);
+                    const { ancestors, reachable } = state.selected;
+                    window.parent.postMessage(
+                        { type: "knowledge-map-node-selected", id: node.id },
+                        window.location.origin,
+                    );
+                    const title = document.createElement("strong"),
+                        info = document.createElement("p");
+                    title.textContent = node.label;
+                    info.textContent =
+                        node.description +
+                        " · 前置知识点 " +
+                        (ancestors.size - 1) +
+                        " 个（蓝线），后续知识点 " +
+                        (reachable.size - 1) +
+                        " 个（金线） · " +
+                        node.type +
+                        " · 难度 " +
+                        node.difficulty +
+                        "/5";
+                    selectedEl.replaceChildren(title, info);
+                    [...nodeList.children].forEach((b) => b.classList.toggle("active", b.dataset.id === node.id));
+                    draw();
+                }
+
+                let movement;
+                let destination;
+
+                // 平移、缩放与视野复位
+                function stopCamera() {
+                    movement?.stop();
+                    movement = destination = undefined;
+                    canvas.removeAttribute("data-moving");
+                }
+
+                function applyCamera(view) {
+                    Object.assign(state, view);
+                    draw();
+                }
+
+                function moveCamera(to, smooth) {
+                    stopCamera();
+                    const { zoom, panX, panY } = state;
+                    const same = zoom === to.zoom && panX === to.panX && panY === to.panY;
+                    if (
+                        same ||
+                        !smooth ||
+                        !window.popmotion ||
+                        matchMedia("(prefers-reduced-motion: reduce)").matches
+                    ) {
+                        applyCamera(to);
+                        return;
+                    }
+                    destination = to;
+                    canvas.setAttribute("data-moving", "");
+                    movement = popmotion.animate({
+                        from: { zoom, panX, panY },
+                        to,
+                        duration: 280,
+                        ease: popmotion.easeInOut,
+                        onUpdate: applyCamera,
+                        onComplete() {
+                            movement = destination = undefined;
+                            canvas.removeAttribute("data-moving");
+                        },
+                    });
+                }
+
+                function zoomAt(x, y, factor, minimum) {
+                    if (!state.layout) return;
+                    const base = destination || state;
+                    const zoom = clamp(base.zoom * factor, minimum, 2.8);
+                    const panX = x - ((x - base.panX) * zoom) / base.zoom;
+                    const panY = y - ((y - base.panY) * zoom) / base.zoom;
+                    moveCamera({ zoom, panX, panY }, true);
+                }
+
+                function adjustView(action) {
+                    if (!state.layout || document.body.hasAttribute("aria-busy")) return;
+                    if (action === "reset") return fitView(true);
+                    if (action !== "in" && action !== "out") return;
+                    zoomAt(state.width / 2, state.height / 2, action === "in" ? 1.3 : 1 / 1.3, 0.1);
+                }
+
+                function fitView(smooth = false) {
+                    if (!state.layout) return;
+                    if (state.graph?.nodes.length && document.body.classList.contains("embedded")) {
+                        const coordinates = [...state.layout.pos.values()];
+                        const xs = coordinates.map((p) => p.x),
+                            ys = coordinates.map((p) => p.y);
+                        const dx = Math.max(...xs) - Math.min(...xs),
+                            dy = Math.max(...ys) - Math.min(...ys);
+                        const compact = !state.overview && state.width < 500;
+                        const scale = Math.min(
+                            (state.width - 150) / Math.max(dx, 1),
+                            (state.height - (compact ? 148 : 130)) / Math.max(dy, 1),
+                        );
+                        const zoom = clamp(scale, 0.1, state.overview ? 0.85 : 1.35);
+                        const focus = state.layout.pos.get(state.selected?.id);
+                        // Keep the whole path in view when centering the selected flag.
+                        const centerX = state.width / 2,
+                            centerY = state.height / 2 - (compact ? 15 : 14);
+                        const shiftX = centerX - (focus?.x ?? Math.min(...xs) + dx / 2) * zoom;
+                        const shiftY = centerY - (focus?.y ?? Math.min(...ys) + dy / 2) * zoom;
+                        const panX = focus
+                            ? clamp(shiftX, 75 - Math.min(...xs) * zoom, state.width - 75 - Math.max(...xs) * zoom)
+                            : shiftX;
+                        const panY = focus
+                            ? clamp(shiftY, 42 - Math.min(...ys) * zoom, state.height - 85 - Math.max(...ys) * zoom)
+                            : shiftY;
+                        return moveCamera({ zoom, panX, panY }, smooth);
+                    }
+                    const zoom = Math.max(
+                        0.8,
+                        Math.min(1, state.width / state.layout.width, state.height / state.layout.height),
+                    );
+                    const panX = (state.width - state.layout.width * zoom) / 2;
+                    const panY = (state.height - state.layout.height * zoom) / 2;
+                    moveCamera({ zoom, panX, panY }, smooth);
+                }
+
+                // 独立预览的节点列表与地图生成
+                function renderNodeList() {
+                    nodeList.innerHTML = "";
+                    state.graph.nodes.forEach((n) => {
+                        const b = document.createElement("button");
+                        b.type = "button";
+                        b.textContent = n.label;
+                        b.dataset.id = n.id;
+                        b.addEventListener("click", () => selectNode(n));
+                        nodeList.appendChild(b);
+                    });
+                }
+
+                function generate() {
+                    try {
+                        const graph = parseGraph(input.value);
+                        const requestedCellCount = clamp(Number(cellCountInput.value) || 1160, 100, 22000);
+                        cellCountInput.value = requestedCellCount;
+                        cellCountRange.value = clamp(requestedCellCount, +cellCountRange.min, +cellCountRange.max);
+                        state.graph = graph;
+                        generateWorld(graph, requestedCellCount);
+                        state.selected = null;
+                        state.hover = null;
+                        document.getElementById("nodeCount").textContent = graph.nodes.length;
+                        document.getElementById("edgeCount").textContent = graph.edges.length;
+                        document.getElementById("layerCount").textContent = state.layout.layers.length;
+                        selectedEl.innerHTML =
+                            "<strong>拖动探索地图 · 滚轮缩放</strong><p>总览仅显示无交叉道路；选择节点查看全部直接前后驱，依赖数据完整保留。</p>";
+                        status.textContent = "生成成功 · " + requestedCellCount + " 个 Voronoi 单元已完成。";
+                        status.className = "status ok";
+                        renderNodeList();
+                        fitView();
+                    } catch (e) {
+                        status.textContent = e.message || "JSON 解析失败。";
+                        status.className = "status";
+                    }
+                }
+
+                // 命中检测与绘制调度
+                function nodeAt(x, y) {
+                    if (!state.layout) return null;
+                    const point = worldPoint(x, y);
+                    return state.graph.nodes.find((node) => {
+                        const position = state.layout.pos.get(node.id);
+                        const radius = (node.type === "章节区域" ? 64 : 33) / state.zoom;
+                        const offset = labelOffsets.get(node);
+                        const label = offset !== null && labelMetrics.get(node);
+                        const scale = document.body.classList.contains("embedded") ? state.zoom : 1;
+                        const dx = (point.x - position.x) * scale - (offset?.dx ?? 0);
+                        const dy = (point.y - position.y) * scale - (offset?.dy ?? 20);
+                        if (
+                            label &&
+                            Math.abs(dx) < (label.width * labelScale()) / 2 &&
+                            dy >= 0 &&
+                            dy <= label.height * labelScale()
+                        )
+                            return true;
+                        return Math.hypot(point.x - position.x, point.y - position.y) < radius;
+                    });
+                }
+
+                let pendingFrame = 0;
+
+                function scheduleDraw() {
+                    if (pendingFrame) return;
+                    pendingFrame = requestAnimationFrame(() => {
+                        pendingFrame = 0;
+                        draw();
+                    });
+                }
+
+                let dragOrigin;
+                canvas.addEventListener("pointerdown", (e) => {
+                    if (state.dragging) return;
+                    stopCamera();
+                    canvas.setPointerCapture(e.pointerId);
+                    dragOrigin = { x: e.offsetX, y: e.offsetY, panX: state.panX, panY: state.panY, id: e.pointerId };
+                    cachedView = null;
+                    state.dragging = true;
+                    state.moved = false;
+                });
+                canvas.addEventListener("pointermove", (e) => {
+                    if (state.dragging) {
+                        if (e.pointerId !== dragOrigin.id) return;
+                        const dx = e.offsetX - dragOrigin.x,
+                            dy = e.offsetY - dragOrigin.y;
+                        if (!state.moved && Math.abs(dx) + Math.abs(dy) <= 2) return;
+                        state.moved = true;
+                        state.panX = dragOrigin.panX + dx;
+                        state.panY = dragOrigin.panY + dy;
+                        state.hover = null;
+                        canvas.style.cursor = "grabbing";
+                    } else {
+                        const node = nodeAt(e.offsetX, e.offsetY);
+                        if (!node && !state.hover) return;
+                        state.hover = node ? { node, screen: { x: e.offsetX, y: e.offsetY } } : null;
+                        canvas.style.cursor = node ? "pointer" : "grab";
+                    }
+                    scheduleDraw();
+                });
+                canvas.addEventListener("pointerup", (e) => {
+                    if (!state.dragging || e.pointerId !== dragOrigin.id) return;
+                    state.dragging = false;
+                    canvas.style.cursor = "grab";
+                    const node = !state.moved && nodeAt(e.offsetX, e.offsetY);
+                    if (node) selectNode(node);
+                });
+                canvas.addEventListener("lostpointercapture", (e) => {
+                    if (dragOrigin?.id === e.pointerId) {
+                        state.dragging = false;
+                        if (cachedView) {
+                            cachedView = null;
+                            dragLayer.width = dragLayer.height = 0;
+                            scheduleDraw();
+                        }
+                        canvas.style.cursor = "grab";
+                    }
+                });
+                canvas.addEventListener("pointerleave", () => {
+                    if (state.hover) {
+                        state.hover = null;
+                        scheduleDraw();
+                    }
+                });
+                canvas.addEventListener(
+                    "wheel",
+                    (e) => {
+                        if (!state.layout) return;
+                        e.preventDefault();
+                        const min = Math.min(
+                            0.55,
+                            state.width / state.layout.width,
+                            state.height / state.layout.height,
+                        );
+                        zoomAt(e.offsetX, e.offsetY, e.deltaY > 0 ? 0.9 : 1.1, min);
+                    },
+                    { passive: false },
+                );
+                window.addEventListener("pagehide", stopCamera);
+                const worlds = MapWorlds.create();
+                let subjectWorld, lastSubject;
+
+                // 科目数据与地形缓存
+                function subjectInput({ regions, seed }) {
+                    const graph = parseGraph(JSON.stringify({ nodes: regions, edges: [] }));
+                    return {
+                        graph,
+                        seed,
+                        detail: +detailInput.value,
+                        cells: +cellCountInput.value,
+                        dpr: state.dpr,
+                        overview: true,
+                    };
+                }
+
+                function showSubjectView(message) {
+                    lastSubject = message;
+                    const peers = (message.preload ?? []).slice(0, 3).map(subjectInput);
+                    worlds.load(subjectInput(message), (world) => applySubject(message, world), peers);
+                }
+
+                // 章节布局与进度叠加
+                function applySubject(message, world) {
+                    const sameSubject = subjectWorld === world;
+                    subjectWorld = world;
+                    terrainLayer = world.layer;
+                    state.selected = null;
+                    state.hover = null;
+                    state.recommendation = message.recommendation;
+                    state.terrain = world.sites;
+                    if (!message.focusRegion) {
+                        state.overview = true;
+                        state.graph = subjectWorld.graph;
+                        state.layout = subjectWorld.layout;
+                        fitView(sameSubject);
+                        return;
+                    }
+                    const capital = subjectWorld.layout.pos.get(message.focusRegion);
+                    if (!capital) return;
+                    const topology = JSON.stringify([
+                        message.graph.nodes.map((n) => [n.id, n.label]),
+                        message.graph.edges,
+                    ]);
+                    if (subjectWorld.chapters.get(message.focusRegion)?.topology !== topology) {
+                        const graph = parseGraph(JSON.stringify(message.graph));
+                        const [firstCapital, ...otherCapitals] = subjectWorld.layout.pos.entries();
+                        const sites = subjectWorld.sites.filter((site) => {
+                            const distance = ([, point]) => Math.hypot(point.x - site.x, point.y - site.y);
+                            const nearest = otherCapitals.reduce(
+                                (best, item) => (distance(item) < distance(best) ? item : best),
+                                firstCapital,
+                            );
+                            return nearest[0] === message.focusRegion;
+                        });
+                        const positions = new Map();
+                        graph.nodes.forEach((node) => {
+                            let best = null,
+                                score = -Infinity;
+                            sites.forEach((site) => {
+                                const distance = positions.size
+                                    ? Math.min(
+                                          ...[...positions.values()].map((p) =>
+                                              Math.hypot(p.x - site.x, (p.y - site.y) * 1.3),
+                                          ),
+                                      )
+                                    : -Math.hypot(site.x - capital.x, site.y - capital.y);
+                                if (distance > score) {
+                                    score = distance;
+                                    best = site;
+                                }
+                            });
+                            positions.set(node.id, { x: best?.x ?? capital.x, y: best?.y ?? capital.y });
+                        });
+                        const layout = {
+                            pos: positions,
+                            width: world.layout.width,
+                            height: world.layout.height,
+                            overviewEdges: [],
+                        };
+                        const cross = (a, b, c, d) => {
+                            const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+                            return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+                        };
+                        graph.edges.forEach(([a, b]) => {
+                            if (
+                                !layout.overviewEdges.some(
+                                    ([c, d]) =>
+                                        new Set([a, b, c, d]).size === 4 &&
+                                        cross(positions.get(a), positions.get(b), positions.get(c), positions.get(d)),
+                                )
+                            )
+                                layout.overviewEdges.push([a, b]);
+                        });
+                        subjectWorld.chapters.set(message.focusRegion, { graph, layout, topology });
+                    }
+                    const chapter = subjectWorld.chapters.get(message.focusRegion);
+                    const incomingNodes = new Map(message.graph.nodes.map((n) => [n.id, n]));
+                    chapter.graph.nodes.forEach((node) => {
+                        const current = incomingNodes.get(node.id);
+                        node.locked = current?.locked === true;
+                        node.color = /^#[0-9a-f]{6}$/i.test(current?.color) ? current.color : null;
+                        if (current) node.description = current.description;
+                    });
+                    state.overview = false;
+                    state.graph = chapter.graph;
+                    state.layout = chapter.layout;
+                    const focus = chapter.graph.nodes.find((node) => node.id === message.selected);
+                    if (focus) highlightNode(focus);
+                    fitView(sameSubject);
+                }
+
+                window.addEventListener("message", (event) => {
+                    if (event.origin !== window.location.origin || event.source !== window.parent || !event.data)
+                        return;
+                    if (event.data.type === "aristotle-viewport") return adjustView(event.data.action);
+                    if (event.data.type !== "aristotle-knowledge-map") return;
+                    if (event.data.regions?.length) {
+                        showSubjectView(event.data);
+                        return;
+                    }
+                    if (typeof event.data.seed === "string") seedInput.value = event.data.seed;
+                    document.body.classList.add("embedded");
+                    state.overview = !!event.data.overview;
+                    input.value = JSON.stringify(event.data.graph || sample, null, 2);
+                    generate();
+                });
+                canvas.addEventListener("dblclick", () => fitView(true));
+                document.getElementById("generate").addEventListener("click", generate);
+                document.getElementById("example").addEventListener("click", () => {
+                    input.value = JSON.stringify(sample, null, 2);
+                    generate();
+                });
+                detailInput.addEventListener("input", () => {
+                    detailValue.textContent = detailInput.value;
+                });
+                cellCountRange.addEventListener("input", () => {
+                    cellCountInput.value = cellCountRange.value;
+                });
+                cellCountInput.addEventListener("input", () => {
+                    const value = clamp(Number(cellCountInput.value) || 100, +cellCountInput.min, +cellCountInput.max);
+                    cellCountRange.value = clamp(value, +cellCountRange.min, +cellCountRange.max);
+                });
+                window.addEventListener("resize", resize);
+                resize();
+                // Embedded views receive their actual course on iframe load.
+                if (!document.body.classList.contains("embedded")) generate();
+            })();
+        </script>
+    </body>
 </html>

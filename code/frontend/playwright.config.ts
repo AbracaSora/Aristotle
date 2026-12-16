@@ -11,43 +11,46 @@ const uiPort = 15180;
 const uiScript = process.env.ARISTOTLE_E2E_PREVIEW === "1" ? "preview" : "dev";
 
 export default defineConfig({
-  testDir: "./tests/e2e",
-  timeout: 30_000,
-  fullyParallel: false,
-  retries: process.env.CI ? 2 : 0,
-  reporter: "list",
-  use: {
-    baseURL: `http://127.0.0.1:${uiPort}`,
-    trace: "retain-on-failure",
-    ...devices["Desktop Chrome"],
-    ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
-  },
-  webServer: testServers(apiPort, uiPort, uiScript),
+    testDir: "./tests/e2e",
+    timeout: 30_000,
+    fullyParallel: false,
+    retries: process.env.CI ? 2 : 0,
+    reporter: "list",
+    use: {
+        baseURL: `http://127.0.0.1:${uiPort}`,
+        trace: "retain-on-failure",
+        ...devices["Desktop Chrome"],
+        ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+    },
+    webServer: testServers(apiPort, uiPort, uiScript),
 });
 
 export function testServers(
-  apiPort: number, uiPort: number, mode: "dev" | "preview" | "demo",
+    apiPort: number,
+    uiPort: number,
+    mode: "dev" | "preview" | "demo",
 ): PlaywrightTestConfig["webServer"] {
-  const dist = "../../.local/student-demo-client";
-  const serve = mode === "demo"
-    ? `npm run build -- --outDir ${dist} --emptyOutDir && npm run preview -- --outDir ${dist}`
-    : `npm run ${mode} --`;
-  return [
-    {
-      command: `"${uv}" run --locked python code/frontend/tests/e2e/server.py ${apiPort}`,
-      cwd: repoRoot,
-      env: { PYTHON_DOTENV_DISABLED: "1", ARISTOTLE_DELETION_JOURNAL: "" },
-      url: `http://127.0.0.1:${apiPort}/health`,
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: `${serve} --host 127.0.0.1 --port ${uiPort} --strictPort`,
-      cwd: ".",
-      env: { ARISTOTLE_BACKEND_URL: `http://127.0.0.1:${apiPort}`, VITE_API_BASE_URL: "/api/v1" },
-      url: `http://127.0.0.1:${uiPort}`,
-      reuseExistingServer: false,
-      timeout: mode === "demo" ? 120_000 : 30_000,
-    },
-  ];
+    const dist = "../../.local/student-demo-client";
+    const serve =
+        mode === "demo"
+            ? `npm run build -- --outDir ${dist} --emptyOutDir && npm run preview -- --outDir ${dist}`
+            : `npm run ${mode} --`;
+    return [
+        {
+            command: `"${uv}" run --locked python code/frontend/tests/e2e/server.py ${apiPort}`,
+            cwd: repoRoot,
+            env: { PYTHON_DOTENV_DISABLED: "1", ARISTOTLE_DELETION_JOURNAL: "" },
+            url: `http://127.0.0.1:${apiPort}/health`,
+            reuseExistingServer: false,
+            timeout: 60_000,
+        },
+        {
+            command: `${serve} --host 127.0.0.1 --port ${uiPort} --strictPort`,
+            cwd: ".",
+            env: { ARISTOTLE_BACKEND_URL: `http://127.0.0.1:${apiPort}`, VITE_API_BASE_URL: "/api/v1" },
+            url: `http://127.0.0.1:${uiPort}`,
+            reuseExistingServer: false,
+            timeout: mode === "demo" ? 120_000 : 30_000,
+        },
+    ];
 }

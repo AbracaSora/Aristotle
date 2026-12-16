@@ -61,7 +61,7 @@ def main():
                     f"Port {port} is already in use; stop its terminal or choose another port. No process was killed."
                 )
     run(["docker", "compose", "up", "-d", "--wait", "postgres"])
-    run([sys.executable, "-m", "aristotle_backend.migrations"])
+    run([sys.executable, "-m", "aristotle_backend.learning_startup"])
     frontend = PROJECT_ROOT / "code" / "frontend"
     # Never pass model/database secrets into the frontend process environment.
     front_env = {
