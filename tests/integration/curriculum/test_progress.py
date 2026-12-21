@@ -69,7 +69,9 @@ def test_latest_answers_gate_each_completed_predecessor(curriculum, client, logi
             headers=h,
             json={"question_key": q["key"], "selected_option_id": "B", "submission_id": str(uuid4())},
         )
-    assert state(client, h, "child")["unmet_prerequisite_ids"] == ["root"]
+    assert state(client, h)["latest_correct_count"] == 3
+    assert state(client, h)["prerequisite_qualified"]
+    assert state(client, h, "child")["unmet_prerequisite_ids"] == []
     batch = client.get("/api/v1/progress", headers=h).json()
     assert all(v == state(client, h, v["knowledge_id"]) for v in batch)
     assert len(client.get("/api/v1/progress?subject_id=computer-organization", headers=h).json()) == 1
@@ -82,7 +84,7 @@ def test_latest_answers_gate_each_completed_predecessor(curriculum, client, logi
     assert new_test(client, h, "empty").status_code == 409
 
 
-def test_relocked_child_rechecks_issued_tasks_and_papers(curriculum, provider, client, login, app):
+def test_unlocked_child_keeps_issued_tasks_and_papers(curriculum, provider, client, login, app):
     h = login()
     finish(client, h, option="A")
     other = finish(client, h, "other", option="A")
@@ -107,12 +109,13 @@ def test_relocked_child_rechecks_issued_tasks_and_papers(curriculum, provider, c
     repeat = client.post(f"/api/v1/tasks/{other['id']}/retry-preset", headers=h).json()
     for i in range(3):
         assert answer(repeat, i, "B").status_code == 200
-    assert not state(client, h, "child")["unlocked"]
-    assert answer(child_retry, 0, "A").status_code == 409
+    assert state(client, h, "other")["latest_correct_count"] == 0
+    assert state(client, h, "child")["unlocked"]
+    assert answer(child_retry, 0, "A").status_code == 200
     response, sheet = submit_sheet(client, h, paper)
-    assert response.status_code == 409
-    assert state(client, h, "child")["passed_test_id"] is None
-    # Replay an answer saved before the lock without recording another attempt.
+    assert response.status_code == 200 and response.json()["passed"]
+    assert state(client, h, "child")["passed_test_id"] == paper
+    # Replay an earlier answer without recording another attempt.
     assert answer(child, 0, "A").json()["replayed"]
     corrections = client.post(f"/api/v1/tasks/{repeat['id']}/retry-preset", headers=h).json()
     for i in range(2):
@@ -126,7 +129,7 @@ def test_relocked_child_rechecks_issued_tasks_and_papers(curriculum, provider, c
 
 
 @pytest.mark.parametrize("scope_ids", [["root", "other", "child"], ["child"]])
-def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, client, login, scope_ids):
+def test_map_uses_course_gate_after_corrections(curriculum, app, client, login, scope_ids):
     from aristotle_backend.db import DiagnosticRound, LearningScope
 
     h = login()
@@ -153,9 +156,9 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
         )
         db.commit()
     assert client.patch("/api/v1/learning-scope", headers=h, json={"scope_id": "contract"}).status_code == 200
-    if scope_ids == ["child"]:
-        for body in ({}, {"knowledge_id": "root"}):
-            assert client.post("/api/v1/recommendations", headers=h, json=body).status_code == 409
+    path = "/api/v1/tasks"
+    assert client.post(path, headers=h, json={}).status_code == 422
+    assert client.post(path, headers=h, json={"knowledge_id": "child"}).status_code == 409
     finish(client, h, option="A")
     other = finish(client, h, "other", option="B")
     url = f"/api/v1/tasks/{other['id']}/retry-preset"
@@ -170,7 +173,7 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
                 "submission_id": str(uuid4()),
             },
         ).raise_for_status()
-    eligible = client.post("/api/v1/recommendations", headers=h, json={"knowledge_id": "child"})
+    eligible = client.post("/api/v1/tasks", headers=h, json={"knowledge_id": "child"})
     assert eligible.status_code == 201, eligible.text
     active = eligible.json()["id"]
     wrong = client.post(f"/api/v1/tasks/{repeat['id']}/retry-preset", headers=h).json()
@@ -178,23 +181,18 @@ def test_learning_plan_uses_course_gate_after_corrections(curriculum, app, clien
         f"/api/v1/tasks/{wrong['id']}/attempts",
         headers=h,
         json={
-            "question_key": wrong["questions"][0]["key"],
+            "question_key": repeat["questions"][0]["key"],
             "selected_option_id": "B",
             "submission_id": str(uuid4()),
         },
     ).raise_for_status()
-    assert client.get("/api/v1/learning-context", headers=h).json()["current_task"] is None
-    assert (
-        client.post(f"/api/v1/tasks/{active}/actions", headers=h, json={"action": "start"}).status_code == 409
-    )
-    assert (
-        client.post("/api/v1/recommendations", headers=h, json={"knowledge_id": "child"}).status_code == 409
-    )
-    alternative = client.post("/api/v1/recommendations", headers=h, json={})
-    if scope_ids == ["child"]:
-        assert alternative.status_code == 409
-    else:
-        assert alternative.status_code == 201 and alternative.json()["knowledge_id"] in ("root", "other")
+    context = client.get("/api/v1/learning-context", headers=h).json()
+    assert context["current_task"] is None
+    assert context["stage"] == "map"
+    assert client.get(f"/api/v1/tasks/{active}", headers=h).is_success
+    resumed = client.post(path, headers=h, json={"knowledge_id": "child"})
+    assert resumed.status_code == 200 and resumed.json()["id"] == active
+    assert client.post(path, headers=h, json={}).status_code == 422
 
 
 def test_hundred_submissions_survive_response_loss_and_app_restart(
@@ -325,3 +323,66 @@ def test_submission_id_scope_is_user_and_task(curriculum, client, login):
         )
         assert r.status_code == 200, r.text
     assert state(client, h)["completed_count"] == state(client, h, "other")["completed_count"] == 1
+
+
+def test_repractice_shuffles_full_set_and_persists_resume_order(curriculum, app, client, login, monkeypatch):
+    h = login()
+    original = finish(client, h)
+    monkeypatch.setattr("aristotle_backend.task_storage.SystemRandom.shuffle", lambda _, keys: keys.reverse())
+    url = f"/api/v1/tasks/{original['id']}/retry-preset"
+    response = client.post(url, headers=h)
+    assert response.status_code == 201, response.text
+    repeat = response.json()
+    assert repeat["question_keys"] == original["question_keys"][::-1]
+    assert [q["key"] for q in repeat["questions"]] == repeat["question_keys"]
+    restored = client.post(url, headers=h)
+    assert restored.status_code == 200
+    assert restored.json()["question_keys"] == repeat["question_keys"]
+    assert task(client, h)["question_keys"] == repeat["question_keys"]
+    with app.state.sessions() as db:
+        positions = list(
+            db.scalars(
+                select(TaskQuestion.question_key)
+                .where(TaskQuestion.task_id == repeat["id"])
+                .order_by(TaskQuestion.position)
+            )
+        )
+        assert positions == repeat["question_keys"]
+
+
+def test_preset_display_keeps_published_option_ids(curriculum, client, login):
+    h = login()
+    first = task(client, h)
+    options = [q["options"] for q in first["questions"]]
+    assert "option_orders" not in first
+    assert sorted([o["id"] for o in row].index("A") for row in options) in (
+        [0, 0, 0, 1, 1],
+        [0, 0, 1, 1, 1],
+    )
+    q = next(q for q in first["questions"] if q["options"][1]["id"] == "A")
+    assert q["options"][1]["text"] == "正确选项"
+    path = f"/api/v1/tasks/{first['id']}"
+    body = {"question_key": q["key"], "selected_option_id": "A", "submission_id": "stable-option"}
+    result = client.post(path + "/attempts", headers=h, json=body).json()
+    assert result["correct"] and result["answer"] == {"option_id": "A"}
+    assert client.get(path, headers=h).json()["questions"] == first["questions"]
+
+
+def test_preset_sheet_preserves_option_ids_and_supports_retry(curriculum, client, login):
+    h = login()
+    original = task(client, h)
+    url = f"/api/v1/tasks/{original['id']}/submit"
+    body = {
+        "answers": [
+            {"question_key": q["key"], "selected_option_id": "A", "submission_id": str(uuid4())}
+            for q in original["questions"]
+        ]
+    }
+    response = client.post(url, headers=h, json=body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["next_question_key"] is None
+    assert len(result["attempts"]) == 5
+    assert all(a["selected_option_id"] == "A" for a in result["attempts"])
+    assert client.post(url, headers=h, json=body).json() == result
+    assert state(client, h)["completed_count"] == 5

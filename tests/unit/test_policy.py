@@ -1,5 +1,11 @@
 import pytest
-from aristotle_core.policy import WINDOW_SECONDS, RecommendationEvidence, diagnose, recommend, validate_graph
+from aristotle_core.policy import (
+    WINDOW_SECONDS,
+    PracticeEvidence,
+    assemble_practice,
+    diagnose,
+    validate_graph,
+)
 
 NOW = 2_000_000_000
 NODES = [
@@ -84,18 +90,18 @@ def test_mastery_requires_eighty_percent():
     assert diagnose(NODES, rows[:4], NOW)[0]["status"] == "needs_review"
 
 
-def test_recommendation_cannot_bypass_prerequisites_or_silently_change_label():
+def test_point_practice_cannot_bypass_prerequisites_or_silently_change_label():
     states = diagnose(NODES, [], NOW)
     with pytest.raises(ValueError):
-        recommend(RecommendationEvidence(NODES, states, []), [], knowledge_id="child")
+        assemble_practice(PracticeEvidence(NODES, states, []), [], knowledge_id="child")
     questions = [{"key": "a:v1", "question_id": "a", "knowledge_id": "root", "level": "remember"}]
-    decision = recommend(RecommendationEvidence(NODES, states, []), questions, level="analyze")
+    decision = assemble_practice(PracticeEvidence(NODES, states, []), questions, "root", level="analyze")
     assert decision["target_level"] == "analyze"
     assert decision["question_keys"] == []
     assert decision["warnings"]
 
 
-def test_unseen_questions_are_preferred_and_four_level_inventory_gap_is_recommended():
+def test_practice_respects_explicit_point_even_if_another_has_a_gap():
     rows = [evidence(str(i)) for i in range(3)] + [
         evidence("c" + str(i), kid="child", level="apply") for i in range(3)
     ]
@@ -104,12 +110,12 @@ def test_unseen_questions_are_preferred_and_four_level_inventory_gap_is_recommen
         {"key": "new:v1", "question_id": "new", "knowledge_id": "child", "level": "analyze"},
         {"key": "0:v1", "question_id": "0", "knowledge_id": "root", "level": "remember"},
     ]
-    decision = recommend(RecommendationEvidence(NODES, states, rows), questions)
+    decision = assemble_practice(PracticeEvidence(NODES, states, rows), questions, "child")
     assert decision["knowledge_id"] == "child"
     assert decision["target_level"] == "analyze"
 
 
-def test_recommend_sorts_unseen_then_oldest_using_each_questions_latest_attempt():
+def test_practice_sorts_unseen_then_oldest_using_each_questions_latest_attempt():
     questions = [
         {"key": key, "question_id": key, "knowledge_id": "root", "level": "remember"}
         for key in ("seen-twice", "new-b", "seen-once", "new-a")
@@ -119,6 +125,13 @@ def test_recommend_sorts_unseen_then_oldest_using_each_questions_latest_attempt(
         evidence("seen-once", at=NOW - 2),
         evidence("seen-twice", at=NOW - 3),
     ]
-    decision = recommend(RecommendationEvidence(NODES, diagnose(NODES, rows, NOW), rows), questions)
+    decision = assemble_practice(PracticeEvidence(NODES, diagnose(NODES, rows, NOW), rows), questions, "root")
     assert decision["question_keys"] == ["new-a", "new-b", "seen-once"]
     assert decision["warnings"] == []
+
+
+@pytest.mark.parametrize("point", [None, "", "absent"])
+def test_practice_never_falls_back_to_another_point(point):
+    evidence = PracticeEvidence(NODES, diagnose(NODES, [], NOW), [])
+    with pytest.raises(ValueError, match="请选择当前范围内的知识点"):
+        assemble_practice(evidence, [], point)

@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from aristotle_core.policy import POLICY_VERSION, recommend
+from aristotle_core.policy import POLICY_VERSION, assemble_practice
 from fastapi import Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -11,7 +11,6 @@ from .api_access import current_user, fail, get_db, student, student_session
 from .api_views import active_graph, attempt_view, learning_run, learning_state, owned, task_view
 from .curriculum import (
     assert_unlocked,
-    attempt_timestamp,
     create_preset_task,
     iso,
     lock_user,
@@ -31,9 +30,16 @@ from .db import (
     TaskProgress,
     TaskQuestion,
 )
+from .graph_practice import assert_graph_actionable, complete_graph_round, create_graph_round, graph_progress
+from .option_order import submission_options
+from .practice_sheet import PracticeDraft, PracticeSheet, normalize_selection, pending_answers, save_draft
+from .prerequisites import submission_time
+from .round_selection import require_completed_diagnostic
 from .schemas import (
     AttemptInput,
     AttemptView,
+    CurriculumProgressView,
+    GraphProgressView,
     HistoryView,
     LearningStateView,
     TaskInput,
@@ -42,9 +48,9 @@ from .schemas import (
 from .task_storage import store_task
 from .workflow import (
     assert_task_actionable,
-    create_recommendation,
+    create_point_practice,
     in_learning_scope,
-    recommendation_evidence,
+    practice_evidence,
     selected_scope,
 )
 
@@ -66,43 +72,46 @@ def install_task_routes(app):
             "notice": "这是多题作答的规则摘要，不是学生总体认知等级或经验证的能力测量。",
         }
 
-    @app.get("/api/v1/curriculum-progress", tags=["学习"])
+    @app.get(
+        "/api/v1/curriculum-progress",
+        response_model=dict[str, GraphProgressView | CurriculumProgressView],
+        tags=["学习"],
+    )
     def curriculum_progress(user=Depends(student), db=Depends(get_db)):
         if db.scalar(select(CurriculumPoint.id).limit(1)):
             return {
                 key: {"total": v["preset_total"], "completed": v["preset_completed"]}
                 for key, v in progress_views(db, user.id).items()
             }
-        latest = latest_published(db)
-        answered = set(db.scalars(select(Attempt.question_key).where(Attempt.user_id == user.id)))
-        result: dict[str, dict[str, int]] = {}
-        for q in latest.values():
-            item = result.setdefault(q.knowledge_id, {"total": 0, "completed": 0})
-            item["total"] += 1
-            item["completed"] += int(q.key in answered)
-        return result
+        return graph_progress(db, user.id)
+
+    @app.post(
+        "/api/v1/knowledge-points/{knowledge_id}/reviews",
+        status_code=201,
+        response_model=TaskView,
+        responses={200: {"model": TaskView, "description": "恢复未完成轮次"}},
+        tags=["学习"],
+    )
+    def graph_review(knowledge_id: str, response: Response, ctx=Depends(student_session)):
+        task, created = create_graph_round(ctx.db, ctx.user, knowledge_id, ctx.request.app.state.clock())
+        ctx.db.commit()
+        response.status_code = 201 if created else 200
+        return task_view(ctx.db, task)
 
     @app.post("/api/v1/tasks", status_code=201, response_model=TaskView | PresetTaskView, tags=["学习"])
     def create_task(body: TaskInput, response: Response, ctx=Depends(student_session)):
         now = ctx.request.app.state.clock()
-        if (
-            body.mode == "practice"
-            and body.knowledge_id
-            and ctx.db.scalar(select(CurriculumPoint.id).limit(1))
-        ):
+        if body.mode == "practice" and ctx.db.scalar(select(CurriculumPoint.id).limit(1)):
             task, created = create_preset_task(ctx.db, ctx.user, body.knowledge_id, now)
             ctx.db.commit()
             response.status_code = 201 if created else 200
             return task_view(ctx.db, task)
+        lock_user(ctx.db, ctx.user.id)
         run = learning_run(ctx.db, ctx.user, now)
-        if selected_scope(ctx.db, ctx.user):
+        if scope := selected_scope(ctx.db, ctx.user):
             if body.mode == "diagnostic":
                 fail(409, "请选择诊断流程接口创建独立诊断轮次")
-            task = create_recommendation(
-                run,
-                body.knowledge_id,
-                body.target_level,
-            )
+            task = scoped_practice(run, scope, body)
             ctx.db.commit()
             return task_view(ctx.db, task)
         return legacy_task(ctx, body, run)
@@ -111,28 +120,59 @@ def install_task_routes(app):
     def get_task(task_id: str, user=Depends(student), db=Depends(get_db)):
         return task_view(db, owned(db, Task, task_id, user))
 
+    @app.put("/api/v1/tasks/{task_id}/draft", response_model=TaskView | PresetTaskView, tags=["学习"])
+    def update_draft(task_id: str, body: PracticeDraft, ctx=Depends(student_session)):
+        lock_user(ctx.db, ctx.user.id)
+        task = owned(ctx.db, Task, task_id, ctx.user)
+        save_draft(ctx.db, task, body)
+        ctx.db.commit()
+        return task_view(ctx.db, task)
+
+    @app.post("/api/v1/tasks/{task_id}/submit", response_model=TaskView | PresetTaskView, tags=["学习"])
+    def submit_practice(task_id: str, body: PracticeSheet, ctx=Depends(student_session)):
+        lock_user(ctx.db, ctx.user.id)
+        task = owned(ctx.db, Task, task_id, ctx.user)
+        try:
+            submitted_at = submission_time(ctx.db, ctx.user.id, ctx.request.app.state.clock())
+            for question, item in pending_answers(ctx.db, task, body):
+                record_attempt(ctx.db, task, (question, item), submitted_at)
+            if task.decision.get("policy_version") == "mastery-v4":
+                task.decision = {**task.decision, "draft_answers": {}}
+            ctx.db.flush()
+            if task.decision.get("graph_practice"):
+                complete_graph_round(ctx.db, task, "complete", ctx.request.app.state.clock())
+            result = task_view(ctx.db, task)
+            ctx.db.commit()
+            return result
+        except IntegrityError:
+            ctx.db.rollback()
+            fail(409, "本轮作答已更新，请重新打开练习")
+
     @app.post(
         "/api/v1/tasks/{task_id}/attempts", response_model=AttemptView | QuestionFeedback, tags=["学习"]
     )
     def submit(task_id: str, body: AttemptInput, ctx=Depends(student_session)):
         lock_user(ctx.db, ctx.user.id)
         task = owned(ctx.db, Task, task_id, ctx.user)
+        if task.decision.get("policy_version") == "mastery-v4" and "corrects_attempt_id" not in task.decision:
+            fail(409, "本轮练习须完成整卷后一次交卷")
         q = ctx.db.get(Question, body.question_key)
         if not q or not ctx.db.get(TaskQuestion, (task_id, body.question_key)):
             fail(404, "题目不属于该任务")
 
-        normalize_selection(body, q)
+        options = submission_options(task, q)
+        normalize_selection(body, options)
 
         def result_view(row, replayed):
             if body.selected_option_id is not None:
-                if ctx.db.get(StandardQuestion, q.key):
+                if not task.decision.get("graph_practice") and ctx.db.get(StandardQuestion, q.key):
                     return preset_feedback(ctx.db, row, replayed)
                 return {
                     "attempt_id": row.id,
                     "question_key": q.key,
                     "selected_option_id": body.selected_option_id,
                     "correct": row.correct,
-                    "answer": {"option_id": chr(65 + q.options.index(q.answer))},
+                    "answer": {"option_id": chr(65 + options.index(q.answer))},
                     "explanation": q.explanation,
                     "replayed": replayed,
                     "created_at": iso(row.created_at),
@@ -163,7 +203,8 @@ def install_task_routes(app):
         if existing:
             return result_view(existing, True)
         validate_new_attempt(ctx, task, q, body)
-        row = record_attempt(ctx, task, q, body)
+        submitted_at = submission_time(ctx.db, ctx.user.id, ctx.request.app.state.clock())
+        row = record_attempt(ctx.db, task, (q, body), submitted_at)
         try:
             ctx.db.commit()
         except IntegrityError:
@@ -225,6 +266,7 @@ def link_task_materials(ctx, decision):
             Material.user_id == ctx.user.id,
             Material.deleted.is_(False),
             Material.confirmed.is_(True),
+            Material.rag_target.is_(None),
             Material.knowledge_id == decision["knowledge_id"],
         )
     ).all()
@@ -234,11 +276,34 @@ def link_task_materials(ctx, decision):
     )
 
 
+def scoped_practice(run, scope, body):
+    """Reuse only an unfinished task for the student's explicit point and optional level."""
+    existing = run.db.scalar(
+        select(Task)
+        .join(TaskProgress)
+        .where(
+            Task.user_id == run.user.id,
+            TaskProgress.scope_id == scope.id,
+            TaskProgress.round_id.is_(None),
+            TaskProgress.status.in_(["pending", "accepted", "active"]),
+            Task.decision["knowledge_id"].as_string() == body.knowledge_id,
+        )
+        .order_by(Task.created_at.desc(), Task.id.desc())
+        .limit(1)
+    )
+    if existing:
+        require_completed_diagnostic(run.db, run.user, scope)
+        if body.target_level and existing.decision["target_level"] != body.target_level:
+            fail(409, f"当前任务 {existing.id} 与指定维度不同，请完成或跳过后再申请")
+        return existing
+    return create_point_practice(run, body.knowledge_id, body.target_level)
+
+
 def legacy_task(ctx, body, run):
     candidates = question_candidates(ctx.db)
     try:
-        decision = recommend(
-            recommendation_evidence(run),
+        decision = assemble_practice(
+            practice_evidence(run),
             candidates,
             body.knowledge_id,
             body.target_level,
@@ -260,17 +325,9 @@ def legacy_task(ctx, body, run):
     return task_view(ctx.db, task)
 
 
-def normalize_selection(body, q):
-    # Normalize IDs against the frozen option order, preserving old text clients.
-    if body.selected_option_id is not None:
-        mapping = {chr(65 + i): value for i, value in enumerate(q.options)}
-        selected = mapping.get(body.selected_option_id)
-        if selected is None or (body.selected is not None and selected != body.selected):
-            fail(422, "选项 ID 无效或与答案文本冲突")
-        body.selected = selected
-
-
 def validate_new_attempt(ctx, task, q, body):
+    if task.decision.get("graph_practice"):
+        assert_graph_actionable(ctx.db, task)
     if task.mode == "practice" and ctx.db.get(CurriculumPoint, q.knowledge_id):
         assert_unlocked(ctx.db, ctx.user.id, q.knowledge_id)
     if "corrects_attempt_id" in task.decision:
@@ -289,19 +346,20 @@ def validate_new_attempt(ctx, task, q, body):
         fail(422, "提交答案必须属于题目选项")
 
 
-def record_attempt(ctx, task, q, body):
+def record_attempt(db, task, answer, submitted_at):
+    q, body = answer
     row = Attempt(
         id=str(uuid4()),
-        user_id=ctx.user.id,
+        user_id=task.user_id,
         task_id=task.id,
         question_key=q.key,
         submission_id=body.submission_id,
         selected=body.selected,
         correct=body.selected == q.answer,
-        created_at=attempt_timestamp(ctx.db, ctx.user.id, q.key, ctx.request.app.state.clock()),
+        created_at=submitted_at,
     )
-    progress = ctx.db.get(TaskProgress, task.id)
-    ctx.db.add(row)
+    progress = db.get(TaskProgress, task.id)
+    db.add(row)
     if progress:
         progress.status = "active"
     return row

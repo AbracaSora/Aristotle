@@ -1,5 +1,7 @@
 # Aristotle 测试
 
+[地图自主选点](../code/frontend/tests/e2e/map-journey.spec.ts)覆盖完成后不派题、主动复习及按需查看画像。[接口回归](integration/test_design_flow.py)覆盖撤销旧路由、必传目标及历史记录隔离。
+
 [在 IDE 一键运行与查看 HTML 测试报告](run_checks.md)
 
 在 GitHub 打开 **Code → tests** 即可浏览测试用例文档和后端测试代码。查看某次提交实际执行的检查，打开 [Actions](https://github.com/AbracaSora/Aristotle/actions)，按提交号找到对应运行。已复现的缺陷及修复记录放在 [Issues](https://github.com/AbracaSora/Aristotle/issues)。
@@ -13,16 +15,16 @@
 | 一次修复如何证明有效 | [质量报告](../docs/software/code_quality.md)列出复现与修复后的表现。[评审记录](../docs/software/code_review.md)中 SM-39 至 SM-43 对应跨章先修、课程练习、诊断复测与推荐。 |
 | 外组学生实际使用后的反馈 | [跨组互测任务和记录表](Aristotle_agent_demo_user_test.md)。现场观察、参与者反馈及复测证据待外组填写。 |
 
-[诊断与推荐的边界用例 D01–R01](unit/test_cases.md#诊断证据与推荐顺序) · [智能体运行时护栏 A01–A06](integration/test_cases.md#智能体运行时护栏)
+[诊断与组卷的边界用例 D01–R01](unit/test_cases.md#诊断证据与点内选题) · [智能体运行时护栏 A01–A06](integration/test_cases.md#智能体运行时护栏)
 
 ## 从学习行为找到断言
 
 | 业务问题 | 自动化证据 |
 |---|---|
 | 同一题重复作答能否增加独立证据？三题、十四天和正确率如何影响诊断？ | [规则单测](unit/test_policy.py)。其中 80% 的断言对应诊断状态 `provisional`。 |
-| 后继何时解锁？何时显示课程“已掌握”？ | [先修与进度测试](integration/curriculum/test_progress.py)核对每个直接前驱均完成预设且最近作答至少三分之二正确。[学生端浏览器测试](../code/frontend/tests/e2e/course-progress.spec.ts)从三题全错走到订正解锁，再到最终小测通过。 |
+| 后继何时解锁？何时显示课程“已掌握”？ | [先修与进度测试](integration/curriculum/test_progress.py)核对首次达标与多前驱判定。[不回退测试](integration/curriculum/test_earned_progress.py)覆盖小测通过、整卷提交、历史订正及换版。[学生端浏览器测试](../code/frontend/tests/e2e/course-progress.spec.ts)从三题全错走到订正解锁，再到最终小测通过。 |
 | 跨章先修会否让诊断失败？第三轮会不会把旧题算成新题？ | [资源集成测试](integration/test_resource_seed.py)遍历四科 24 章，再以“栈”的理解和应用题核对各轮新题数和重复提示。 |
-| 做完前六题，第七题会不会被漏掉？ | [推荐集成测试](integration/test_design_flow.py)中的 `test_practice_and_replacement_rank_by_student_history_across_diagnostic_rounds` 核对推荐顺序、换题排除和学生间隔离。 |
+| 做完前六题，第七题会不会被漏掉？ | [点内选题集成测试](integration/test_design_flow.py)中的 `test_practice_and_replacement_rank_by_student_history_across_diagnostic_rounds` 核对推荐顺序、换题排除和学生间隔离。 |
 | 学生能否在浏览器完成诊断、查到授权资料的原页？ | [诊断流程](../code/frontend/tests/e2e/learning-flow.spec.ts)和 [PDF 资料流程](../code/frontend/tests/e2e/material-source.spec.ts)。浏览器测试使用独立临时库和受控模型响应。 |
 
 | 维护者和管理员的操作 | 自动化证据 |
@@ -50,7 +52,7 @@
 | 命令 | 实际执行范围 |
 |---|---|
 | `uv run pytest --collect-only -q` | 列出 Python 用例及参数，供核对收集范围。 |
-| `uv run pytest -q tests/unit` | 诊断和推荐规则、出卷参数、质量护栏等单元测试。 |
+| `uv run pytest -q tests/unit` | 诊断和点内选题规则、出卷参数、质量护栏等单元测试。 |
 | `uv run pytest -q tests/integration` | 课程、账号、资料、模型适配、迁移和部署等集成测试。默认使用临时 SQLite；PostgreSQL 验证使用独立测试库。 |
 | `npm --prefix code/frontend test` | 前端类型检查及 [Vitest](../code/frontend/src/__tests__) 状态、流程和布局测试。 |
 | `npm --prefix code/frontend run test:e2e` | [Playwright](../code/frontend/tests/e2e) 启动前后端并操作浏览器。需要可用的浏览器及本机端口。 |

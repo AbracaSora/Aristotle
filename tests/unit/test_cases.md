@@ -21,7 +21,7 @@
 
 执行 `uv run pytest -q tests/unit/test_final_test_rules.py`。U01–U03、U04–U09、U10–U12 分别对应[测试代码](test_final_test_rules.py)中的三个参数化函数。这里验证出卷配置，实际判卷和学习状态由[集成及浏览器用例](../integration/test_cases.md)覆盖。
 
-## 诊断证据与推荐顺序
+## 诊断证据与点内选题
 
 下列用例按学习规则组织。运行 `uv run pytest -q tests/unit/test_policy.py` 可逐项核对。[规则测试代码](test_policy.py)
 
@@ -29,4 +29,4 @@
 |---|---|---|---|
 | D01 | 同一道题先错后对，第二次来自修订版，另有两道不同题答对。计算诊断状态。 | 有效证据 3 题，正确率 2/3，状态为 `needs_review`。 | `test_first_wrong_answer_cannot_be_erased_by_repetition_or_question_revision` |
 | D02 | 在窗口起点前一秒、恰好窗口起点、未来一秒和窗口内各放一条作答。 | 只有起点和窗口内的两题计入，状态为 `insufficient`。 | `test_window_boundary_and_future_records` |
-| R01 | 同一知识点有两道未做题、两道已做题，其中一道刚重做过。请求三道推荐题。 | 先取两道未做题，第三道取最近一次作答时间较早的题。 | `test_recommend_sorts_unseen_then_oldest_using_each_questions_latest_attempt` |
+| R01 | 同一知识点有两道未做题、两道已做题，其中一道刚重做过。请求本点三道练习题。 | 先取两道未做题，第三道取最近一次作答时间较早的题。 | `test_practice_sorts_unseen_then_oldest_using_each_questions_latest_attempt` |

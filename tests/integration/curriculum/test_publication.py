@@ -40,22 +40,22 @@ def test_publication_rejects_invalid_content(curriculum, client, login, app, cha
     assert state(client, login())["total_count"] == 5
 
 
-def test_new_preset_version_resets_pass_evidence_preserves_history(curriculum, provider, client, login, app):
+def test_new_preset_version_preserves_pass_evidence_and_history(curriculum, provider, client, login, app):
     h = login()
     finish(client, h)
     first = new_test(client, h).json()["test_id"]
     submit_sheet(client, h, first)
     assert state(client, h)["status"] == "mastered"
-    # Same questions, new set version: completion evidence is retained, pass belongs to old snapshot.
+    # The first pass remains bound to its actual paper, even when the set is republished.
     data = copy.deepcopy(curriculum)
     data["knowledge_points"][0]["preset_set"]["version"] = 2
     response = client.post("/api/v1/admin/curriculum", headers=login("editor"), json=data)
     assert response.status_code == 200, response.text
-    assert state(client, h)["status"] == "completed" and state(client, h)["passed_test_id"] is None
+    assert state(client, h)["status"] == "mastered" and state(client, h)["passed_test_id"] == first
     assert client.get(f"/api/v1/ai-tests/{first}", headers=h).json()["result"]["passed"]
     with app.state.sessions() as db:
         assert db.scalar(select(func.count()).select_from(Attempt)) == 5
-    assert new_test(client, h).json()["version"] == 2
+    assert new_test(client, h).status_code == 409
 
 
 def test_question_revision_recalculates_denominator_and_keeps_old_task(curriculum, client, login, app):

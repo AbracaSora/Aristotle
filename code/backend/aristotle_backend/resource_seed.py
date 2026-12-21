@@ -247,7 +247,12 @@ def catalog_point(p, chapter, i, keys):
         "order": i,
         "status": "published",
         "tag_ids": [],
-        "preset_set": {"id": "preset-" + p["id"], "version": 1, "question_keys": keys},
+        "preset_set": {
+            "id": "preset-" + p["id"],
+            "version": p.get("preset_version", 1),
+            "question_keys": keys,
+        },
+        "final_blueprint": p.get("final_blueprint"),
     }
 
 

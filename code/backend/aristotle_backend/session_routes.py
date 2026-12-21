@@ -73,19 +73,20 @@ def install_session_routes(app, *, demo_home=True):
         db.execute(select(1))
         from .providers import ProviderFailure, provider_config
 
-        try:
-            generation_ready = provider_config("generation").configured
-            embedding_ready = provider_config("embedding").configured
-        except ProviderFailure:
-            generation_ready = embedding_ready = False
+        def ready(kind):
+            try:
+                return provider_config(kind, db).configured
+            except ProviderFailure:
+                return False
+
         return {
             "status": "ok",
             "database": app.state.engine.dialect.name,
             "version": "0.1.0",
             "policy_version": POLICY_VERSION,
             "schema_revision": app.state.schema_revision,
-            "external_model": "configured" if generation_ready else "not_configured",
-            "embedding": "configured" if embedding_ready else "not_configured",
+            "external_model": "configured" if ready("generation") else "not_configured",
+            "embedding": "configured" if ready("embedding") else "not_configured",
         }
 
     @app.get("/demo", include_in_schema=False)

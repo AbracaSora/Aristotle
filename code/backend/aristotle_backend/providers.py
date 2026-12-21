@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from .config import PROJECT_ROOT
 from .db import ModelCall, SystemSetting
+from .model_selection import credential, selected_model
 from .vector_type import checked_vector
 
 _budget_lock = Lock()
@@ -39,6 +40,7 @@ class ModelContext:
     db: Session
     user_id: str
     transport: httpx.BaseTransport | None = None
+    expected_namespace: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,21 +96,22 @@ def validate_config(cfg):
     validate_url(cfg.base_url)
 
 
-def provider_config(kind: str) -> ProviderConfig:
+def provider_config(kind: str, db=None) -> ProviderConfig:
     load_dotenv(PROJECT_ROOT / ".env", override=False)
     prefix = "ARISTOTLE_EMBEDDING" if kind == "embedding" else "ARISTOTLE_LLM"
     try:
+        local = os.getenv(prefix + "_LOCAL", "0") == "1"
         cfg = ProviderConfig(
             kind=kind,
             base_url=os.getenv(prefix + "_BASE_URL", "").rstrip("/"),
-            model=os.getenv(prefix + "_MODEL", ""),
-            api_key=os.getenv(prefix + "_API_KEY", ""),
+            model=selected_model(db, prefix),
+            api_key=credential(prefix),
             dimensions=int(os.getenv("ARISTOTLE_EMBEDDING_DIMENSIONS", "0")) if kind == "embedding" else 0,
             timeout=float(os.getenv("ARISTOTLE_MODEL_TIMEOUT", "30")),
             retries=int(os.getenv("ARISTOTLE_MODEL_RETRIES", "0")),
             daily_limit=int(os.getenv("ARISTOTLE_MODEL_DAILY_LIMIT", "200")),
-            proxy=os.getenv("ARISTOTLE_MODEL_PROXY") or None,
-            local=os.getenv(prefix + "_LOCAL", "0") == "1",
+            proxy=None if local else os.getenv("ARISTOTLE_MODEL_PROXY") or None,
+            local=local,
             token_field=os.getenv("ARISTOTLE_LLM_TOKEN_FIELD", "max_tokens"),
         )
         validate_config(cfg)
@@ -174,17 +177,30 @@ def reserve_call(context, purpose, cfg, payload):
         return row
 
 
-def start_task_budget(db, created_at):
+def start_task_budget(db, created_at, *, final=False):
     """One deadline shared by all calls in this task, including queue wait."""
-    cfg = effective_config(db, provider_config("generation"))
+    cfg = effective_config(db, provider_config("generation"), final=final)
     remaining = cfg.total_budget - max(0, time.time() - created_at)
     if remaining <= 0:
         raise ProviderFailure("timeout", "任务含排队时间已超过处理预算，未开始新的外部调用。")
     db.info["model_deadline"] = time.monotonic() + remaining
 
 
-def effective_config(db, cfg):
+def final_config(cfg):
+    try:
+        timeout = float(os.getenv("ARISTOTLE_FINAL_TEST_TIMEOUT", "120"))
+        budget = float(os.getenv("ARISTOTLE_FINAL_TEST_BUDGET", "240"))
+        if not 1 <= timeout <= budget <= 600:
+            raise ValueError()
+        return replace(cfg, timeout=timeout, total_budget=budget)
+    except ValueError:
+        raise ProviderFailure("invalid_config", "小测需满足 1 ≤ 单次超时 ≤ 总预算 ≤ 600 秒") from None
+
+
+def effective_config(db, cfg, *, final=False):
     """Apply non-secret admin limits at the lowest adapter boundary."""
+    if final:
+        cfg = final_config(cfg)
     row = db.get(SystemSetting, "provider")
     if not row:
         return cfg
@@ -193,9 +209,13 @@ def effective_config(db, cfg):
         raise ProviderFailure("disabled", "管理员已禁用模型调用。")
     return replace(
         cfg,
-        timeout=settings.get("timeout_seconds", cfg.timeout),
+        timeout=(settings.get("final_timeout_seconds") or cfg.timeout)
+        if final
+        else settings.get("timeout_seconds", cfg.timeout),
         retries=settings.get("retries", cfg.retries),
-        total_budget=settings.get("total_budget_seconds", cfg.total_budget),
+        total_budget=(settings.get("final_budget_seconds") or cfg.total_budget)
+        if final
+        else settings.get("total_budget_seconds", cfg.total_budget),
         annotation_limit=settings.get("daily_annotation_limit", cfg.annotation_limit),
     )
 
@@ -204,6 +224,8 @@ def response_body(response):
     if response.status_code == 429 or response.status_code >= 500:
         code = "rate_limited" if response.status_code == 429 else "unavailable"
         raise ProviderFailure(code, "模型服务暂时繁忙，请稍后重试。", True)
+    if response.status_code == 403 and b"free quota exhausted" in response.content.lower():
+        raise ProviderFailure("provider_quota_exhausted", "模型服务的免费额度已用完，请联系管理员。")
     if not response.is_success:
         raise ProviderFailure("request_rejected", "模型服务拒绝了请求，请管理员核对模型名、鉴权和接口格式。")
     body = response.json()
@@ -290,7 +312,7 @@ def request_attempts(client, cfg, row, request):
 
 def request_model(context, purpose, cfg, request):
     db, transport = context.db, context.transport
-    cfg = effective_config(db, cfg)
+    cfg = effective_config(db, cfg, final=purpose == "final_test_generation")
     deadline = db.info.get("model_deadline")
     if deadline is not None:
         remaining = deadline - time.monotonic()
@@ -346,7 +368,9 @@ def embed(context, texts, *, validate_sources=None):
 
 
 def generate(context, prompt, decode, *, validate_sources=None):
-    cfg = provider_config("generation")
+    cfg = provider_config("generation", context.db)
+    if context.expected_namespace and cfg.namespace != context.expected_namespace:
+        raise ProviderFailure("settings_changed", "模型配置已更换，请重新发起任务。")
 
     def parse(body):
         value = body["choices"][0]["message"]["content"]

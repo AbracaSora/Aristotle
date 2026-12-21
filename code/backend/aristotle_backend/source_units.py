@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import LearningResource, Material, SourceChunk
+from .material_targets import matching_targets, material_targets
 from .providers import ProviderFailure, fingerprint
 
 
@@ -22,10 +23,14 @@ class SourceUnit:
     chunk_id: str | None = None
     owner_id: str | None = None
     external_allowed: bool = True
+    target: str | None = None
+    revision: int = 0
+    embedding_allowed: bool = True
+    practice_allowed: bool = False
 
     @property
     def content_hash(self):
-        return fingerprint([self.text, self.location, self.knowledge_id, self.title])
+        return fingerprint([self.text, self.location, self.target or self.knowledge_id, self.title])
 
     def view(self):
         return {
@@ -34,6 +39,7 @@ class SourceUnit:
             "text": self.text,
             "location": self.location,
             "knowledge_id": self.knowledge_id,
+            "target": self.target,
             "source_type": "personal" if self.material_id else "public",
             "material_id": self.material_id,
             "external_processing_allowed": self.external_allowed,
@@ -50,13 +56,20 @@ def public_sources(db, knowledge_id):
         )
 
 
-def private_sources(db, user_id, knowledge_id, lock):
+@dataclass(frozen=True)
+class SourceFilter:
+    lock: bool = False
+    material_id: str | None = None
+
+
+def private_sources(db, user_id, knowledge_id, options):
     # A material with chunks must never fall back to its unconfirmed whole text.
     whole = SourceChunk.id.is_(None)
     confirmed = SourceChunk.status == "confirmed"
     if knowledge_id:
         whole = whole & (Material.knowledge_id == knowledge_id)
         confirmed = confirmed & (SourceChunk.knowledge_id == knowledge_id)
+    manual = Material.rag_target.is_not(None) | Material.rag_targets[0].as_string().is_not(None)
     query = (
         select(Material, SourceChunk)
         .outerjoin(SourceChunk, SourceChunk.material_id == Material.id)
@@ -64,22 +77,32 @@ def private_sources(db, user_id, knowledge_id, lock):
             Material.user_id == user_id,
             Material.deleted.is_(False),
             Material.confirmed.is_(True),
-            whole | confirmed,
+            (Material.rag_target.is_(None) & (whole | confirmed))
+            | (manual & (SourceChunk.status == "confirmed")),
         )
         .order_by(Material.id, SourceChunk.id)
         .execution_options(populate_existing=True)
     )
-    if lock:
+    if options.material_id:
+        query = query.where(Material.id == options.material_id)
+    if options.lock:
         query = query.with_for_update(of=Material)
+    matching = set(matching_targets(db, knowledge_id))
     for material, chunk in db.execute(query):
+        targets = material_targets(material)
+        if targets and not set(targets).intersection(matching):
+            continue
         yield private_unit(material, chunk)
 
 
 def private_unit(material, chunk):
     ownership = dict(
+        embedding_allowed=material.embedding_allowed or material.external_processing_allowed,
+        practice_allowed=material.practice_allowed,
+        revision=material.processing_revision,
         material_id=material.id,
         owner_id=material.user_id,
-        external_allowed=material.external_processing_allowed,
+        external_allowed=material.external_processing_allowed or material.explanation_allowed,
     )
     if chunk is None:
         return SourceUnit(
@@ -96,6 +119,7 @@ def private_unit(material, chunk):
         chunk.text,
         chunk.location,
         chunk.knowledge_id,
+        target="|".join(material_targets(material)) or None,
         chunk_id=chunk.id,
         **ownership,
     )
@@ -117,7 +141,9 @@ def segments(source):
 
 
 def source_units(db, user_id, knowledge_id=None, lock=False):
-    sources = chain(public_sources(db, knowledge_id), private_sources(db, user_id, knowledge_id, lock))
+    options = lock if isinstance(lock, SourceFilter) else SourceFilter(lock=lock)
+    public = [] if options.material_id else public_sources(db, knowledge_id)
+    sources = chain(public, private_sources(db, user_id, knowledge_id, options))
     return [segment for source in sources for segment in segments(source)]
 
 
@@ -126,13 +152,18 @@ class SourceScope:
     db: Session
     user_id: str
     knowledge_id: str | None
+    purpose: str = "explanation"
+    material_id: str | None = None
 
     def authorized(self, lock=False):
         with self.db.no_autoflush:
             return {
                 u.key: u
-                for u in source_units(self.db, self.user_id, self.knowledge_id, lock)
-                if u.external_allowed
+                for u in source_units(
+                    self.db, self.user_id, self.knowledge_id, SourceFilter(lock, self.material_id)
+                )
+                if permitted(u, self.purpose)
+                and (self.material_id is None or u.material_id == self.material_id)
             }
 
     def require_current(self, expected):
@@ -143,4 +174,12 @@ class SourceScope:
 
 def unchanged(unit, current):
     latest = current.get(unit.key)
-    return latest is not None and latest.content_hash == unit.content_hash
+    return (
+        latest is not None and latest.content_hash == unit.content_hash and latest.revision == unit.revision
+    )
+
+
+def permitted(unit, purpose):
+    if not unit.material_id:
+        return True
+    return unit.external_allowed if purpose == "explanation" else getattr(unit, purpose + "_allowed")

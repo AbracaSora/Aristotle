@@ -19,31 +19,35 @@ from .api_access import (
     student_session,
 )
 from .db import Attempt, Audit, Material, ModelCall, Question, ServiceJob
+from .material_permissions import apply_consent, consent_view
+from .material_targets import RetrievalKey, require_target
 from .model_jobs import REAL_JOBS, _question_content, create_job, ensure_enabled, run_job
 from .providers import ProviderFailure, fingerprint, provider_config
-from .retrieval import invalidate_material_index, keyword_search, semantic_search, source_units
-from .schemas import Identifier, Input
+from .retrieval import keyword_search, semantic_search, source_units
+from .schemas import Input
+from .source_units import permitted
 
 
 class SearchInput(Input):
     query: str = Field(default="", max_length=500)
-    knowledge_id: Identifier | None = None
+    knowledge_id: RetrievalKey | None = None
     mode: Literal["keyword", "semantic", "hybrid"] = "keyword"
     allow_external_query: bool = False
     limit: int = Field(default=6, ge=1, le=12)
 
 
 class IndexInput(Input):
-    knowledge_id: Identifier | None = None
+    knowledge_id: RetrievalKey | None = None
     allow_external: bool = False
 
 
 class ConsentInput(Input):
     allowed: bool
+    purpose: Literal["embedding", "explanation", "practice"] | None = None
 
 
 class ExplainInput(Input):
-    knowledge_id: Identifier
+    knowledge_id: RetrievalKey
     query: str = Field(default="请解释这个知识点的核心规则与常见误区。", min_length=1, max_length=500)
     source_keys: list[Annotated[str, Field(max_length=200)]] = Field(min_length=1, max_length=6)
     allow_external: bool = False
@@ -66,6 +70,9 @@ def install_assistance_routes(app, services):
         return JSONResponse(status_code=status, content={"error": {"message": str(exc), "code": exc.code}})
 
     def check_knowledge(db, knowledge_id):
+        if knowledge_id and knowledge_id.startswith("chapter:"):
+            require_target(db, knowledge_id)
+            return
         if knowledge_id and knowledge_id not in {n["id"] for n in graph_of(db).nodes}:
             raise HTTPException(422, "知识点不存在")
 
@@ -110,7 +117,7 @@ def install_assistance_routes(app, services):
         result: dict[str, object] = {}
         for kind in ("generation", "embedding"):
             try:
-                cfg = provider_config(kind)
+                cfg = provider_config(kind, db)
                 result[kind] = {
                     "configured": cfg.configured,
                     "model": cfg.model,
@@ -158,15 +165,14 @@ def install_assistance_routes(app, services):
         return result
 
     @app.patch("/api/v1/materials/{material_id}/external-consent", tags=["资料权限"])
-    def consent(material_id: str, body: ConsentInput, user=Depends(student), db=Depends(get_db)):
+    def consent(material_id: str, body: ConsentInput, ctx=Depends(student_session)):
+        db, user = ctx.db, ctx.user
         material = db.scalar(
             select(Material).where(Material.id == material_id, Material.user_id == user.id).with_for_update()
         )
         if not material or material.deleted:
             raise HTTPException(404, "资料不存在")
-        material.external_processing_allowed = body.allowed
-        if not body.allowed:
-            invalidate_material_index(db, material.id)
+        apply_consent(db, material, body)
         db.add(
             Audit(
                 id=str(uuid4()),
@@ -179,7 +185,7 @@ def install_assistance_routes(app, services):
             )
         )
         db.commit()
-        return {"id": material.id, "external_processing_allowed": material.external_processing_allowed}
+        return consent_view(material)
 
     @app.post("/api/v1/explanations", status_code=202, tags=["辅助解释"])
     def explanation(
@@ -293,7 +299,7 @@ def install_assistance_routes(app, services):
 def explanation_sources(ctx, body):
     units = {u.key: u for u in source_units(ctx.db, ctx.user.id, body.knowledge_id)}
     if len(set(body.source_keys)) != len(body.source_keys) or any(
-        key not in units or not units[key].external_allowed for key in body.source_keys
+        key not in units or not permitted(units[key], "explanation") for key in body.source_keys
     ):
         raise ProviderFailure("source_unavailable", "部分来源未确认、已删除或未授权模型处理，请重新选择。")
     return units

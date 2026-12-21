@@ -14,15 +14,16 @@ from .flow_schemas import (
     RoleChange,
 )
 from .flow_support import provider_settings
+from .model_selection import generation_options
 from .providers import ProviderFailure, effective_config, provider_config
 from .workflow import (
     reject,
 )
 
 
-def active_limits(db):
+def active_limits(db, *, final=False):
     try:
-        config = effective_config(db, provider_config("generation"))
+        config = effective_config(db, provider_config("generation", db), final=final)
     except ProviderFailure:
         return None
     return {
@@ -33,6 +34,38 @@ def active_limits(db):
     }
 
 
+def configuration(db):
+    try:
+        cfg = provider_config("generation", db)
+        generation = {"model": cfg.model, "configured": cfg.configured}
+    except ProviderFailure:
+        generation = {
+            "model": None,
+            "configured": False,
+            "error": "生成模型配置无效，请重新选择或检查服务端配置",
+        }
+    limits = active_limits(db)
+    return {
+        "settings": {**provider_settings(db), **(limits or {})},
+        "implementation": "runtime-config",
+        "real_provider": "openai-compatible",
+        "generation": {**generation, "models": generation_options()},
+        "active_limits": limits,
+        "final_test_limits": active_limits(db, final=True),
+    }
+
+
+def merged_settings(db, body):
+    current = {**provider_settings(db), **(active_limits(db) or {})}
+    data = {**current, **body.model_dump(exclude_unset=True), "revision": str(uuid4())}
+    if body.generation_model and body.generation_model not in generation_options():
+        reject(422, "请选择后端已开放的生成模型")
+    timeout, budget = data.get("final_timeout_seconds"), data.get("final_budget_seconds")
+    if timeout and budget and timeout > budget:
+        reject(422, "最终小测单次超时不得超过总预算")
+    return {k: v for k, v in data.items() if v is not None}
+
+
 def install(app, dependencies, services):
     get_db = dependencies.get_db
     administrator = dependencies.administrator
@@ -40,32 +73,25 @@ def install(app, dependencies, services):
 
     @app.get("/api/v1/admin/provider-settings", tags=["系统管理"])
     def get_settings(user=Depends(administrator), db=Depends(get_db)):
-        return {
-            "settings": provider_settings(db),
-            "implementation": "runtime-config",
-            "real_provider": "openai-compatible",
-            "active_limits": active_limits(db),
-        }
+        return configuration(db)
 
     @app.patch("/api/v1/admin/provider-settings", tags=["系统管理"])
     def set_settings(
         body: ProviderSettings, request: Request, user=Depends(administrator), db=Depends(get_db)
     ):
-        data = {**body.model_dump(), "revision": str(uuid4())}
-        row = db.get(SystemSetting, "provider")
+        row = db.get(SystemSetting, "provider", with_for_update=True)
+        data = merged_settings(db, body)
         if row:
             row.data = data
         else:
             db.add(SystemSetting(key="provider", data=data))
         db.add(audit_record(user, "provider_config_changed", data["revision"], request.app.state.clock()))
         db.commit()
-        return {"settings": data, "implementation": "runtime-config", "active_limits": active_limits(db)}
+        return configuration(db)
 
     @app.post("/api/v1/admin/providers/live", tags=["系统管理"])
-    def live_provider_status(user=Depends(administrator)):
-        from .providers import provider_config
-
-        cfg = provider_config("generation")
+    def live_provider_status(user=Depends(administrator), db=Depends(get_db)):
+        cfg = provider_config("generation", db)
         if not cfg.configured:
             reject(501, "真实模型尚未配置，请在后端环境变量中填写地址、模型名和密钥")
         return {

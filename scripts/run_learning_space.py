@@ -67,7 +67,9 @@ def main():
     front_env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("ARISTOTLE_LLM_", "ARISTOTLE_EMBEDDING_", "ARISTOTLE_MODEL_"))
+        if not key.startswith(
+            ("ARISTOTLE_LLM_", "ARISTOTLE_EMBEDDING_", "ARISTOTLE_MODEL_", "ARISTOTLE_MINERU_")
+        )
         and key != "ARISTOTLE_DATABASE_URL"
         and not key.endswith("_API_KEY")
     }

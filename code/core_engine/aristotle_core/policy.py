@@ -100,29 +100,6 @@ def dimension_needs_evidence(dimension):
     return dimension["evidence_status"] == "insufficient" or (dimension["correct_rate"] or 0) < 0.8
 
 
-def eligible_targets(order, states, knowledge_id):
-    if knowledge_id is not None and knowledge_id not in states:
-        raise ValueError("目标知识点不存在")
-    eligible = [key for key in order if key in states and not states[key]["unmet_prerequisites"]]
-    if not eligible:
-        raise ValueError("本章知识点的先修条件尚未满足，请先到学习地图查看待达标先修")
-    if knowledge_id is None:
-        return eligible
-    if knowledge_id not in eligible:
-        raise ValueError("先修证据不足，请先完成先修知识点的诊断或巩固")
-    return [knowledge_id]
-
-
-def ranking_key(key, context):
-    states, questions, attempts, order = context
-    cognitive = {item["level"]: item for item in states[key]["cognitive"]}
-    available = {q["level"] for q in questions if q["knowledge_id"] == key and q["level"] in LEVELS}
-    has_gap = any(dimension_needs_evidence(cognitive[level]) for level in available)
-    recent = max((a["at"] for a in attempts if a["knowledge_id"] == key), default=-1)
-    priority = {"needs_review": 0, "insufficient": 1, "provisional": 2}
-    return priority[states[key]["status"]], not has_gap, recent, order.index(key)
-
-
 def choose_level(cognitive, available, explicit):
     if explicit:
         return explicit
@@ -148,32 +125,37 @@ def select_questions(available, chosen_level, attempts, last_answered=None):
     return candidates[:3]
 
 
-class RecommendationEvidence(NamedTuple):
+class PracticeEvidence(NamedTuple):
     nodes: list
     states: list
     attempts: list
     last_answered: Optional[dict[str, float]] = None
 
 
-def recommend(evidence: RecommendationEvidence, questions, knowledge_id=None, level=None):
-    """Select a recommendation from the supplied versioned evidence."""
-    nodes, states, attempts = evidence.nodes, evidence.states, evidence.attempts
-    state_by_id = {state["knowledge_id"]: state for state in states}
-    order = validate_graph(nodes)
-    eligible = eligible_targets(order, state_by_id, knowledge_id)
-    context = (state_by_id, questions, attempts, order)
-    target = min(eligible, key=lambda key: ranking_key(key, context))
-    available = [q for q in questions if q["knowledge_id"] == target and q["level"] in LEVELS]
-    cognitive = {item["level"]: item for item in state_by_id[target]["cognitive"]}
+def selected_point_state(evidence, knowledge_id):
+    state_by_id = {state["knowledge_id"]: state for state in evidence.states}
+    if knowledge_id not in state_by_id or knowledge_id not in validate_graph(evidence.nodes):
+        raise ValueError("请选择当前范围内的知识点")
+    if state_by_id[knowledge_id]["unmet_prerequisites"]:
+        raise ValueError("先修条件尚未满足，请在学习地图查看先修知识点")
+    return state_by_id[knowledge_id]
+
+
+def assemble_practice(evidence: PracticeEvidence, questions, knowledge_id, level=None):
+    """Choose questions only within the learner's selected knowledge point."""
+    attempts = evidence.attempts
+    state = selected_point_state(evidence, knowledge_id)
+    available = [q for q in questions if q["knowledge_id"] == knowledge_id and q["level"] in LEVELS]
+    cognitive = {item["level"]: item for item in state["cognitive"]}
     chosen_level = choose_level(cognitive, available, level)
     selected = select_questions(available, chosen_level, attempts, evidence.last_answered)
     status_text = {"insufficient": "证据不足", "needs_review": "待巩固", "provisional": "初步掌握"}
     return {
-        "knowledge_id": target,
+        "knowledge_id": knowledge_id,
         "target_level": chosen_level,
         "question_keys": [q["key"] for q in selected],
-        "reason": f"{state_by_id[target]['name']}目前{status_text[state_by_id[target]['status']]}；"
-        f"先修约束已满足，安排 {chosen_level} 任务。该结果是规则基线判断。",
+        "reason": f"{state['name']}目前{status_text[state['status']]}；"
+        f"先修约束已满足，本次练习维度为 {chosen_level}。该结果是规则基线判断。",
         "warnings": (
             [f"目标标签仅有 {len(selected)} 道可用题，未达到 3 道标准关卡"] if len(selected) < 3 else []
         ),

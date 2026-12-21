@@ -3,11 +3,11 @@
 from typing import Any
 from uuid import uuid4
 
-from aristotle_core.policy import LEVELS, RecommendationEvidence, recommend
+from aristotle_core.policy import LEVELS, PracticeEvidence, assemble_practice
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from .curriculum import recommendation_states
+from .curriculum import practice_states
 from .db import (
     Attempt,
     DiagnosticRound,
@@ -24,7 +24,7 @@ from .round_selection import chapter_rounds, requested_selection, require_comple
 from .task_sources import resolve_sources, source_refs
 from .task_storage import store_task
 
-FLOW_VERSION = "learning-flow-0.3"
+FLOW_VERSION = "learning-flow-0.4"
 LEVEL_NAMES = {"remember": "记忆", "understand": "理解", "apply": "应用", "analyze": "分析"}
 LEVEL_TEXT = {
     "remember": "识别概念与事实",
@@ -112,7 +112,7 @@ def assert_task_actionable(db, task):
         if progress.status in ("skipped", "superseded", "completed"):
             reject(409, "任务已经结束，不能新增作答")
         if progress.status not in ("accepted", "active"):
-            reject(409, "请先接受学习安排")
+            reject(409, "请先开始本次练习")
 
 
 def evidence_facts(state):
@@ -137,7 +137,7 @@ def learning_plan(resources, activity, decision):
         if decision["question_keys"]
         else []
     )
-    plan.append({"kind": "feedback", "title": "查看证据与下一步建议", "required": True})
+    plan.append({"kind": "feedback", "title": "查看本次反馈", "required": True})
     return plan
 
 
@@ -160,7 +160,7 @@ def persist_task(run, scope, decision, activity):
             task_id=task.id,
             scope_id=scope.id,
             round_id=activity.round_id,
-            status="recommended",
+            status="pending",
             data={
                 "activity": activity.name,
                 "resource_refs": resources,
@@ -213,7 +213,7 @@ def needs_application(dims, target, questions, level):
     ) and (dims["apply"]["count"] < 3 or (dims["apply"]["correct_rate"] or 0) < 0.8)
 
 
-def recommendation_activity(decision, state, review, refs):
+def practice_activity(decision, state, review, refs):
     activity, resume = "practice", None
     if review and refs:
         resume = decision["target_level"]
@@ -233,16 +233,16 @@ def recommendation_activity(decision, state, review, refs):
     return activity, resume
 
 
-def recommendation_evidence(run):
-    return RecommendationEvidence(
+def practice_evidence(run):
+    return PracticeEvidence(
         run.graph.nodes,
-        recommendation_states(run.db, run.user.id, run.states),
+        practice_states(run.db, run.user.id, run.states),
         run.attempts,
         last_answered_by_question(run.db, run.user.id),
     )
 
 
-def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
+def create_point_practice(run, knowledge_id, level=None, exclude_keys=()):
     db, user = run.db, run.user
     graph, attempts, states = run.graph, run.attempts, run.states
     scope = selected_scope(db, user, True)
@@ -254,9 +254,9 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
         for q in questions
         if q.key not in exclude_keys
     ]
-    evidence = recommendation_evidence(run)
+    evidence = practice_evidence(run)
     try:
-        decision = recommend(evidence, candidates, knowledge_id, level)
+        decision = assemble_practice(evidence, candidates, knowledge_id, level)
     except ValueError as exc:
         reject(409, str(exc))
     target = decision["knowledge_id"]
@@ -264,13 +264,13 @@ def create_recommendation(run, knowledge_id=None, level=None, exclude_keys=()):
     state = next(s for s in states if s["knowledge_id"] == target)
     dims = {c["level"]: c for c in state["cognitive"]}
     if needs_application(dims, target, questions, level):
-        decision = recommend(evidence, candidates, target, "apply")
+        decision = assemble_practice(evidence, candidates, target, "apply")
         decision["reason"] = (
             f"{state['name']}的理解题已有多题支持，应用证据仍需补足，下一步练习按规则执行操作。"
         )
     review = needs_material_review(db, user, target, attempts)
     refs = source_refs(db, user, target)
-    activity, resume = recommendation_activity(decision, state, review, refs)
+    activity, resume = practice_activity(decision, state, review, refs)
     decision["policy_version"] = FLOW_VERSION
     return persist_task(run, scope, decision, Activity(activity, resume_level=resume))
 
@@ -327,9 +327,9 @@ def finish_task(run, task, progress):
         "correct": sum(a.correct for a in rows),
         "message": "已记录资料复习；未增加题目证据或掌握分数，下一步用不同题目检验。"
         if progress.data["activity"] == "material_review"
-        else "作答已保存。请结合知识点及各认知维度证据查看下一步安排，单题不代表能力提升。",
+        else "作答已保存，可在学习记录中查看各认知维度的表现。",
         "state": state,
-        "next_action": "retest" if progress.data["activity"] == "material_review" else "recommend",
+        "next_action": "retest" if progress.data["activity"] == "material_review" else "map",
         "knowledge_id": task.decision["knowledge_id"],
         "target_level": progress.data.get("resume_level") or task.decision["target_level"],
     }

@@ -22,6 +22,7 @@ from .db import (
     SystemSetting,
     TaskProgress,
 )
+from .publication_access import check_open_practice, preserve_access
 
 SUBJECT_IDS = {"data-structures", "computer-organization", "operating-systems", "computer-networks"}
 
@@ -86,18 +87,39 @@ def validate_point_links(p, points, tags):
 
 def validate_preset_revision(db, p):
     preset = p.preset_set
+    frozen = db.get(SystemSetting, f"final-blueprint:{preset.id}:{preset.version}")
+    if frozen and frozen.data.get("blueprint") != p.final_blueprint:
+        raise ValueError("已冻结版本的小测蓝图不可覆盖")
     old = db.get(PresetSet, (preset.id, preset.version))
     if old and ((old.knowledge_id, old.question_keys) != (p.id, preset.question_keys)):
         raise ValueError("已保存的预设集合不可覆盖，请增加版本")
     versions = db.scalars(select(PresetSet).where(PresetSet.id == preset.id)).all()
     if any(v.knowledge_id != p.id for v in versions):
         raise ValueError("预设集合 ID 不可跨知识点复用")
+    validate_current_revision(db, p)
+
+
+def check_blueprint_version(current, point):
+    if current.data.get("final_blueprint") is not None and point.final_blueprint is None:
+        raise ValueError("v4知识点不可回退")
+    old = current.data["preset_set"]
+    if (old["id"], old["version"]) == (point.preset_set.id, point.preset_set.version):
+        if current.data.get("final_blueprint") != point.final_blueprint:
+            raise ValueError("同一预设版本的小测蓝图不可变更")
+
+
+def validate_current_revision(db, p):
+    preset = p.preset_set
     current = db.get(CurriculumPoint, p.id, with_for_update=True)
     if current:
+        check_blueprint_version(current, p)
         previous = current.data["preset_set"]
         if previous["id"] == preset.id and preset.version < previous["version"]:
             raise ValueError("不可回退当前预设集合版本")
-        if (previous["id"], previous["version"]) != (preset.id, preset.version) and db.scalar(
+        if (previous["id"], previous["version"]) == (preset.id, preset.version):
+            return
+        check_open_practice(db, current)
+        if db.scalar(
             select(FinalTest.id)
             .where(FinalTest.knowledge_id == p.id, FinalTest.status.in_(("generating", "ready")))
             .limit(1)
@@ -105,8 +127,21 @@ def validate_preset_revision(db, p):
             raise ValueError("仍有进行中的小测，完成或确认生成失败后才能变更预设集合")
 
 
+def validate_blueprint_bank(point, questions):
+    if point.final_blueprint is None:
+        return
+    selected = [questions[key] for key in point.preset_set.question_keys if key in questions]
+    identities = [q.question_id for q in selected]
+    if len(identities) != len(set(identities)):
+        raise ValueError("预设题不能包含同一题目的多个版本")
+    for level in point.final_blueprint:
+        if sum(q.bloom_level == level for q in selected) < 3:
+            raise ValueError("v4预设题每维至少需要三道不同题库题")
+
+
 def validate_preset_questions(p, catalog):
     preset, questions = p.preset_set, catalog.questions
+    validate_blueprint_bank(p, questions)
     for key in preset.question_keys:
         q = questions.get(key)
         if not q or q.knowledge_id != p.id or q.review_status != "published":
@@ -198,6 +233,9 @@ def persist_snapshots(db, body, catalog):
     points, questions = catalog.points, catalog.questions
     for p in points.values():
         preset = p.preset_set
+        key = f"final-blueprint:{preset.id}:{preset.version}"
+        if not db.get(SystemSetting, key):
+            db.add(SystemSetting(key=key, data={"blueprint": p.final_blueprint}))
         if not db.get(PresetSet, (preset.id, preset.version)):
             db.add(
                 PresetSet(
@@ -239,7 +277,7 @@ def publish_chapter_scopes(db):
             update(TaskProgress)
             .where(
                 TaskProgress.scope_id.in_(changed),
-                TaskProgress.status.in_(["recommended", "accepted", "active"]),
+                TaskProgress.status.in_(["pending", "recommended", "accepted", "active"]),
             )
             .values(status="superseded")
         )
@@ -265,6 +303,7 @@ def persist_catalog(db, body: CurriculumPublication, *, demo=False, now=None):
     now = time.time() if now is None else now
     catalog = catalog_of(body)
     validate_chapters(catalog)
+    preserve_access(db, catalog.points)
     preset_ids = set()
     for point in catalog.points.values():
         validate_point(point, catalog)

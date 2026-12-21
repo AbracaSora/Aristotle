@@ -52,6 +52,7 @@ from .final_tests import (
     test_summary,
 )
 from .practice_sheets import install_practice_routes
+from .publication_access import readiness
 
 
 def install_curriculum_routes(app, get_db, student, maintainer):
@@ -84,23 +85,7 @@ def install_curriculum_routes(app, get_db, student, maintainer):
         row = db.get(SystemSetting, "curriculum-tags")
         return row.data["items"] if row else []
 
-    @app.post("/api/v1/admin/curriculum", tags=["408 内容维护"])
-    def publish(body: CurriculumPublication, request: Request, user=Depends(maintainer), db=Depends(get_db)):
-        try:
-            publish_curriculum(db, body, now=request.app.state.clock())
-        except ValueError as exc:
-            fail(422, str(exc))
-        db.add(
-            Audit(
-                id=str(uuid4()),
-                actor_id=user.id,
-                action="publish_curriculum",
-                target=body.graph_version,
-                at=request.app.state.clock(),
-            )
-        )
-        db.commit()
-        return {"graph_version": body.graph_version, "knowledge_points": len(body.knowledge_points)}
+    install_publication_routes(app, get_db, maintainer)
 
     @app.get("/api/v1/admin/knowledge-points/{knowledge_id}/open-tests", tags=["408 内容维护"])
     def open_tests(knowledge_id: str, ctx=Depends(maintainer_session)):
@@ -254,6 +239,8 @@ def install_final_test_routes(app, get_db, student):
 
 def abandon_paper(ctx, row, reason="学生结束未提交试卷"):
     row = ctx.db.get(FinalTest, row.id, with_for_update=True, populate_existing=True)
+    if not row:
+        fail(409, "生成已结束，不能放弃该任务")
     if row.status == "abandoned":
         return created_view(row)
     if row.status not in ("generating", "ready"):
@@ -271,3 +258,27 @@ def abandon_paper(ctx, row, reason="学生结束未提交试卷"):
     )
     ctx.db.commit()
     return created_view(row)
+
+
+def install_publication_routes(app, get_db, maintainer):
+    @app.get("/api/v1/admin/curriculum/readiness", tags=["408 内容维护"])
+    def catalog_readiness(ctx=Depends(maintainer_session)):
+        return readiness(ctx.db)
+
+    @app.post("/api/v1/admin/curriculum", tags=["408 内容维护"])
+    def publish(body: CurriculumPublication, request: Request, user=Depends(maintainer), db=Depends(get_db)):
+        try:
+            publish_curriculum(db, body, now=request.app.state.clock())
+        except ValueError as exc:
+            fail(422, str(exc))
+        db.add(
+            Audit(
+                id=str(uuid4()),
+                actor_id=user.id,
+                action="publish_curriculum",
+                target=body.graph_version,
+                at=request.app.state.clock(),
+            )
+        )
+        db.commit()
+        return {"graph_version": body.graph_version, "knowledge_points": len(body.knowledge_points)}

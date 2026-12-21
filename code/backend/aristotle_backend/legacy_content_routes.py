@@ -63,6 +63,8 @@ def install_legacy_content_routes(app):
             fail(404, "资源不存在")
         if body.knowledge_id not in {n["id"] for n in active_graph(db).nodes}:
             fail(422, "知识点不存在")
+        if row.rag_target:
+            fail(409, "请使用资料检索范围接口")
         row.knowledge_id, row.confirmed = body.knowledge_id, body.confirmed
         from .retrieval import invalidate_material_index
 
@@ -97,7 +99,11 @@ def install_legacy_content_routes(app):
             fail(422, str(e))
         ids = {n["id"] for n in nodes}
         referenced = set(db.scalars(select(Question.knowledge_id))) | set(
-            db.scalars(select(Material.knowledge_id).where(Material.deleted.is_(False)))
+            db.scalars(
+                select(Material.knowledge_id).where(
+                    Material.deleted.is_(False), Material.rag_target.is_(None)
+                )
+            )
         )
         if not referenced <= ids:
             fail(409, "不能移除已被题目或个人资料引用的知识点")

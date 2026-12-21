@@ -10,7 +10,7 @@ from sqlalchemy import Float, bindparam, cast, delete, or_, select
 
 from .db import SourceEmbedding
 from .providers import ModelContext, ProviderFailure, embed, provider_config
-from .source_units import SourceScope, unchanged
+from .source_units import SourceScope, permitted, unchanged
 from .source_units import SourceUnit as SourceUnit
 from .source_units import source_units as source_units
 from .vector_type import Vector
@@ -18,6 +18,10 @@ from .vector_type import Vector
 
 def invalidate_material_index(db, material_id):
     db.execute(delete(SourceEmbedding).where(SourceEmbedding.material_id == material_id))
+    invalidate_material_explanations(db, material_id)
+
+
+def invalidate_material_explanations(db, material_id):
     # A generated answer may quote a private source. Remove it with the source.
     from .db import ServiceJob
 
@@ -48,11 +52,25 @@ def pending_sources(db, user_id, namespace, allowed):
 def index_sources(db, user_id, knowledge_id=None, transport=None):
     cfg = provider_config("embedding")
     units = source_units(db, user_id, knowledge_id)
-    allowed = [unit for unit in units if unit.external_allowed]
+    allowed = [unit for unit in units if permitted(unit, "embedding")]
     if len(allowed) > 200:
         raise ProviderFailure("scope_too_large", "本次资料超过 200 个片段，请缩小知识点范围。")
     pending = pending_sources(db, user_id, cfg.namespace, allowed)
-    scope = SourceScope(db, user_id, knowledge_id)
+    scope = SourceScope(db, user_id, knowledge_id, purpose="embedding")
+    result = index_pending(scope, cfg, (allowed, pending), transport)
+    return {**result, "skipped_private": len(units) - len(allowed)}
+
+
+def index_document(db, user_id, material_id, transport=None):
+    cfg = provider_config("embedding")
+    scope = SourceScope(db, user_id, None, purpose="embedding", material_id=material_id)
+    allowed = list(scope.authorized().values())
+    pending = pending_sources(db, user_id, cfg.namespace, allowed)
+    return index_pending(scope, cfg, (allowed, pending), transport)
+
+
+def index_pending(scope, cfg, selected, transport):
+    allowed, pending = selected
     calls, written = [], 0
     for start in range(0, len(pending), 8):
         current = scope.authorized()
@@ -60,7 +78,7 @@ def index_sources(db, user_id, knowledge_id=None, transport=None):
         if not batch:
             continue
         vectors, metadata = embed(
-            ModelContext(db, user_id, transport),
+            ModelContext(scope.db, scope.user_id, transport),
             [u.text for u in batch],
             validate_sources=partial(scope.require_current, batch),
         )
@@ -69,7 +87,7 @@ def index_sources(db, user_id, knowledge_id=None, transport=None):
     return {
         "indexed": written,
         "reused": len(allowed) - len(pending),
-        "skipped_private": len(units) - len(allowed),
+        "skipped_private": 0,
         "call_ids": calls,
         "model": cfg.model,
         "namespace": cfg.namespace,
@@ -212,7 +230,7 @@ def semantic_search(db, user_id, search, transport=None):
             "missing_index": 0,
         }
     cfg = semantic_config(search.allow_external_query)
-    lookup = outbound_sources(units)
+    lookup = permission_lookup(db, units, "embedding")
     entries = valid_entries(db, user_id, cfg, lookup)
     if not entries:
         return {
@@ -225,7 +243,7 @@ def semantic_search(db, user_id, search, transport=None):
     vector = vectors[0]
     entries = [row for row in entries if row.dimensions == len(vector)]
     scores = vector_scores(db, entries, vector, search.limit)
-    live = outbound_sources(source_units(db, user_id, search.knowledge_id))
+    live = permission_lookup(db, source_units(db, user_id, search.knowledge_id), "embedding")
     lexical = None
     if search.mode == "hybrid":
         lexical = {item["id"]: item["score"] for item in keyword_search(units, search.query, len(units))}
@@ -238,3 +256,7 @@ def semantic_search(db, user_id, search, transport=None):
         "call_id": metadata["call_id"],
         "notice": "相似度用于检索排序，不表示资料正确性或学生掌握程度。",
     }
+
+
+def permission_lookup(db, units, purpose):
+    return {u.key: u for u in units if permitted(u, purpose)}

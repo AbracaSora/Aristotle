@@ -5,12 +5,14 @@ import time
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.sql.functions import coalesce
 
 from .curriculum import lock_user
 from .db import Graph, LearningScope, ServiceJob, User
 from .material_imports import import_segments, persist_import
+from .material_targets import require_target, require_targets
+from .mineru_client import ENGINE, TIMEOUT
 from .workflow import selected_scope
 
 logger = logging.getLogger(__name__)
@@ -24,7 +26,11 @@ class ImportFailure(Exception):
         self.code = code
 
 
-def enqueue_context(db, user):
+def enqueue_context(db, user, target=None):
+    if target:
+        values = [target] if isinstance(target, str) else target
+        require_targets(db, values)
+        return {"targets": values, "target": values[0]}
     scope = selected_scope(db, user, True)
     graph = db.scalar(select(Graph).order_by(Graph.sequence.desc()).limit(1))
     if not graph or not scope.knowledge_ids:
@@ -51,7 +57,7 @@ def claim_import(sessions, job_id, include_mock):
                 result={
                     "claim_id": token,
                     "started_at": time.time(),
-                    "implementation": "pypdf-text" if job.params["source_type"] == "pdf" else "text-split",
+                    "implementation": job.result.get("implementation", "text-split"),
                 },
             )
         )
@@ -67,6 +73,10 @@ def prepare_import(db, job):
     if not user or user.role != "student":
         raise ImportFailure("role_changed", "账号权限已改变，未导入资料")
     params = job.params
+    if params.get("targets"):
+        return dict(params), [], require_targets(db, params["targets"])
+    if params.get("target"):
+        return dict(params), [], require_target(db, params["target"])
     if "graph_version" not in params:
         params = {**params, **enqueue_context(db, user)}
     return resolve_import_scope(db, params)
@@ -101,19 +111,22 @@ def clear_pdf(job):
         job.params = {key: value for key, value in job.params.items() if key != "pdf_base64"}
 
 
-def record_failure(sessions, claim, error):
-    code = error.code if isinstance(error, ImportFailure) else "internal_error"
-    message, status = "资料导入失败，请检查后重新上传", 500
+def failure_details(error, implementation):
+    if isinstance(error, ImportFailure):
+        return error.code, str(error), 500
     if isinstance(error, HTTPException):
-        status, message = error.status_code, str(error.detail)
-        code = "timeout" if status == 408 else "invalid_pdf"
-    elif isinstance(error, ImportFailure):
-        message = str(error)
-    logger.warning("material_import_failed job_id=%s error_code=%s", claim[0], code)
+        code = "mineru_failed" if implementation == ENGINE else "invalid_pdf"
+        return ("timeout" if error.status_code == 408 else code), str(error.detail), error.status_code
+    return "internal_error", "资料导入失败，请检查后重新上传", 500
+
+
+def record_failure(sessions, claim, error):
     with sessions() as db:
         job = db.scalar(select(ServiceJob).where(ServiceJob.id == claim[0]).with_for_update())
         if job.status != "running" or job.result.get("claim_id") != claim[1]:
             return
+        code, message, status = failure_details(error, job.result.get("implementation"))
+        logger.warning("material_import_failed job_id=%s error_code=%s", claim[0], code)
         simulated = (
             job.params.get("source_type") == "pdf_mock" or job.params.get("scenario", "normal") != "normal"
         )
@@ -142,6 +155,10 @@ def finish_import(sessions, claim, work, parsed):
         prepare_import(db, job)  # Re-check role/scope after extraction, before writing material.
         persist_import(db, job, (work[1], work[2]), parsed)
         clear_pdf(job)
+        from .db import Material
+        from .material_index import queue_material_index
+
+        queue_material_index(db, db.get(Material, job.result["material_id"]))
         db.commit()
         return {"id": job.id, "status": job.status}
 
@@ -166,8 +183,11 @@ def expire_imports(sessions, now=None):
     now = time.time() if now is None else now
     with sessions() as db:
         started = coalesce(ServiceJob.result["started_at"].as_float(), ServiceJob.created_at)
+        ttl = case(
+            (ServiceJob.params["parser"].as_string() == "mineru", TIMEOUT + RUNNING_TTL), else_=RUNNING_TTL
+        )
         overdue = or_(
-            and_(ServiceJob.status == "running", started < now - RUNNING_TTL),
+            and_(ServiceJob.status == "running", started < now - ttl),
             and_(ServiceJob.status == "queued", ServiceJob.created_at < now - QUEUED_TTL),
         )
         query = (
@@ -185,9 +205,7 @@ def expire_imports(sessions, now=None):
                     "error_code": code,
                     "error": "任务中断或过期，请重新上传",
                     "retryable": False,
-                    "implementation": "pypdf-text"
-                    if job.params.get("source_type") == "pdf"
-                    else "text-split",
+                    "implementation": job.result.get("implementation", "text-split"),
                 },
             )
             clear_pdf(job)

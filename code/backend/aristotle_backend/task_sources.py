@@ -6,7 +6,7 @@ from .db import LearningResource, Material, SourceChunk
 
 
 def owned_materials(user_id):
-    return Material.user_id == user_id, Material.deleted.is_(False)
+    return Material.user_id == user_id, Material.deleted.is_(False), Material.rag_target.is_(None)
 
 
 def confirmed_chunks(user_id):

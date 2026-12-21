@@ -10,10 +10,15 @@ from fastapi import HTTPException
 PDF_TIMEOUT = 30
 
 
-def extract_isolated(data):
+def extract_isolated(data, *, inspect_only=False):
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "aristotle_backend.pdf_extract_worker"],
+            [
+                sys.executable,
+                "-m",
+                "aristotle_backend.pdf_extract_worker",
+                *(["--inspect"] if inspect_only else []),
+            ],
             input=data,
             capture_output=True,
             check=False,

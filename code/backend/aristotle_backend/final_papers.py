@@ -7,13 +7,14 @@ from sqlalchemy import func, select
 from .curriculum import POLICY, assert_unlocked, fail, iso, lock_user, progress_views, public_question
 from .db import CurriculumPoint, FinalTest, Question, StandardQuestion
 from .model_jobs import ensure_enabled
+from .paper_lifecycle import failed_paper, recover_expired, retire_variants
 from .providers import ProviderFailure, fingerprint, provider_config
 
 
 def service_ready(db):
     try:
         ensure_enabled(db)
-        cfg = provider_config("generation")
+        cfg = provider_config("generation", db)
         if not cfg.configured:
             raise ProviderFailure("not_configured", "尚未配置 AI 小测生成服务")
         return cfg
@@ -39,7 +40,12 @@ def eligible_point(db, user, knowledge_id):
     point = assert_unlocked(db, user.id, knowledge_id)
     state = progress_views(db, user.id)[knowledge_id]
     if not state["ai_test"]["eligible"]:
-        fail(409, "必须先完成全部预设题，且本期不开放已通过后的重测")
+        fail(
+            409,
+            "请先在同一轮练习中全部答对或完成全部错题的变式订正。已通过后无需重测"
+            if point.data.get("final_blueprint")
+            else "必须先完成全部预设题，且本期不开放已通过后的重测",
+        )
     if db.scalar(
         select(FinalTest.id).where(
             FinalTest.user_id == user.id,
@@ -58,18 +64,69 @@ def next_version(db, user_id, knowledge_id):
     return (db.scalar(query) or 0) + 1
 
 
+def final_context(action, point, cfg, requested):
+    db, user_id = action.db, action.user.id
+    blueprint = point.data.get("final_blueprint")
+    examples = published_examples(db, point.data["preset_set"]["question_keys"])
+    context = {
+        "knowledge_name": point.data["name"],
+        "description": point.data["description"],
+        "examples": examples,
+        "namespace": cfg.namespace,
+        "policy_version": POLICY,
+        "prompt_version": "final-test-v1",
+        "requested_rules": requested,
+    }
+    if blueprint is None:
+        return context
+    by_level = {q["bloom_level"]: q for q in examples}
+    previous = db.scalar(
+        select(FinalTest)
+        .where(
+            FinalTest.user_id == user_id,
+            FinalTest.knowledge_id == point.id,
+            FinalTest.status.in_(("ready", "submitted", "abandoned")),
+            FinalTest.questions[0]["stem"].as_string().is_not(None),
+        )
+        .order_by(FinalTest.version.desc())
+        .limit(1)
+    )
+    context.update(
+        policy_version="mastery-v4",
+        examples=list(by_level.values()),
+        excluded_stems=[q["stem"] for q in previous.questions] if previous else [],
+    )
+    return context
+
+
+def final_rules(point, requested):
+    blueprint = point.data.get("final_blueprint")
+    if blueprint is None:
+        return requested
+    return {
+        **requested,
+        "question_count": sum(blueprint.values()),
+        "pass_score": 1.0,
+        "final_blueprint": blueprint,
+    }
+
+
 def create_test(action, knowledge_id, body):
     db, user, now = action.db, action.user, action.now
     lock_user(db, user.id)
+    recover_expired(db, user.id, knowledge_id, now)
     previous = db.scalar(
         select(FinalTest).where(FinalTest.user_id == user.id, FinalTest.request_id == body.request_id)
     )
-    rules = body.rules.model_dump()
+    previous = previous or failed_paper(db, user.id, request_id=body.request_id)
+    requested = body.rules.model_dump()
     if previous:
-        if previous.knowledge_id != knowledge_id or previous.rules != rules:
+        original = previous.generation_context.get("requested_rules", previous.rules)
+        if previous.knowledge_id != knowledge_id or original != requested:
             fail(409, "同一 request_id 不能对应不同知识点或规则")
         return previous, False
     point = eligible_point(db, user, knowledge_id)
+    rules = final_rules(point, requested)
     cfg = service_ready(db)
     preset = point.data["preset_set"]
     row = FinalTest(
@@ -82,14 +139,7 @@ def create_test(action, knowledge_id, body):
         preset_set_version=preset["version"],
         status="generating",
         rules=rules,
-        generation_context={
-            "knowledge_name": point.data["name"],
-            "description": point.data["description"],
-            "examples": published_examples(db, preset["question_keys"]),
-            "namespace": cfg.namespace,
-            "policy_version": POLICY,
-            "prompt_version": "final-test-v1",
-        },
+        generation_context=final_context(action, point, cfg, requested),
         questions=[],
         client_context={},
         created_at=now,
@@ -130,7 +180,7 @@ def detail_view(row):
 
 
 def own_test(db, user_id, test_id):
-    row = db.get(FinalTest, test_id)
+    row = db.get(FinalTest, test_id) or failed_paper(db, user_id, test_id=test_id)
     if not row or row.user_id != user_id:
         fail(404, "小测不存在")
     return row
@@ -158,7 +208,7 @@ def grade_answers(questions, answers):
 
 def submission_result(row, feedback, now):
     score = sum(f["correct"] for f in feedback) / len(feedback)
-    passed = score >= row.rules["pass_score"]
+    passed = score >= (1.0 if row.rules.get("final_blueprint") else row.rules["pass_score"])
     # No Attempt rows are written: these answers never count as preset completion.
     return {
         "test_id": row.id,
@@ -190,6 +240,7 @@ def submission_result(row, feedback, now):
 def mastery_event(db, row):
     if not row.result["passed"]:
         return []
+    retire_variants(db, row.user_id, row.knowledge_id)
     state = progress_views(db, row.user_id).get(row.knowledge_id)
     if not state or not state["unlocked"] or state["ai_test"]["passed_test_id"] != row.id:
         return []

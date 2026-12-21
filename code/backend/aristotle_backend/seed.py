@@ -230,6 +230,12 @@ def main():
         from .resource_seed import import_resource_demo
 
         result = import_resource_demo(sessions)
+        from .publication_access import readiness
+
+        with sessions() as db:
+            check = readiness(db)
+            result["mastery_v4"] = check["ready_count"]
+            result["legacy_points"] = check["legacy_count"]
         print(json.dumps(result, ensure_ascii=False))
     engine.dispose()
     print(

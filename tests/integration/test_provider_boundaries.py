@@ -178,3 +178,28 @@ def test_generation_fenced_json_and_non_text_output(configured, app):
                 lambda body: body,
             )
         assert caught.value.code == "invalid_output"
+
+
+def test_free_tier_exhaustion_is_distinct_and_redacted():
+    body = {"error": {"message": "Free quota exhausted. Private provider details."}}
+    with pytest.raises(providers.ProviderFailure) as exc:
+        providers.response_body(httpx.Response(403, json=body))
+    assert exc.value.code == "provider_quota_exhausted"
+    assert "免费额度" in str(exc.value)
+    assert "Private" not in str(exc.value)
+    assert not exc.value.retryable
+
+
+def test_local_embeddings_bypass_shared_model_proxy(configured, monkeypatch):
+    proxy = "http://127.0.0.1:7897"
+    monkeypatch.setenv("ARISTOTLE_MODEL_PROXY", proxy)
+    monkeypatch.setenv("ARISTOTLE_LLM_LOCAL", "0")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_LOCAL", "1")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_API_KEY", "")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_MODEL", "bge-m3:latest")
+    local = providers.provider_config("embedding")
+    assert local.configured and local.proxy is None
+    assert providers.provider_config("generation").proxy == proxy
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_MODEL", "another-encoder")
+    assert providers.provider_config("embedding").namespace != local.namespace
