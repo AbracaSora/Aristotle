@@ -7,6 +7,12 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## 可靠性与测试执行复审
+
+- SM-108　SonarCloud `python:S1244`。原来的 1.0 和 0.5 都是固定值，未观察到实际判分偏差。移除从权重反推来源的逻辑，改由 `correction_task_id` 区分变式与个人加练。变式只降权一次，个人加练仅提示后答对降权。增加 [5 组权重组合](../../tests/unit/test_adaptive_selection.py)。不改变资格门槛。
+- SM-109　SonarCloud `typescript:S9011`。资料表单原先依赖浏览器默认行为，现显式声明提交按钮。新增[真实表单回归](../../code/frontend/tests/e2e/material-import.spec.ts)，覆盖导入和默认不授权。[实现](../../code/frontend/src/features/materials/MaterialsWorkspace.vue)
+- SM-110　[远端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50788042749)复现单进程覆盖测试超时。将本机所用的并行测试工具纳入锁文件，统一由[完整护栏](../../scripts/check_guardrails.py)启动。新增[护栏回归](../../tests/unit/test_guardrails.py)检查并行参数、两个覆盖目录和分支统计，保留超时阻断回归。
+
 ## 合并复审
 
 2026-12-21，依据 [联调清单](student_backend_handoff.md) 检查远端 `6ccb785` 与本地改动的组合。以下是 AI 自审与回归，人工互审和教学内容审核仍需团队完成。[完整检查结果](code_quality.md#合并后复验)

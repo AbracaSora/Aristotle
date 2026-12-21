@@ -187,9 +187,11 @@ def hint_weight(correct, key, hinted):
     return 0.5 if correct and key in (hinted or []) else 1.0
 
 
-def generated_items(row, scale):
-    hinted = row.rules.get("hinted_keys", []) if scale == 1.0 else []
-    return [{**item, "hinted": item["question_key"] in hinted} for item in row.submissions]
+def generated_items(row):
+    correction = bool(row.rules.get("correction_task_id"))
+    hinted = [] if correction else row.rules.get("hinted_keys", [])
+    items = [{**item, "hinted": item["question_key"] in hinted} for item in row.submissions]
+    return items, 0.5 if correction else 1.0
 
 
 def point_evidence(db, user_id, point_id, policy):
@@ -204,8 +206,7 @@ def point_evidence(db, user_id, point_id, policy):
                 weight = hint_weight(row.correct, row.question_key, row.hinted_keys)
                 groups[row.level].add((at, row.correct, weight), seconds)
     for row in ai_rows(db, user_id, [point_id]):
-        scale = 0.5 if row.rules.get("correction_task_id") else 1.0
-        items = generated_items(row, scale)
+        items, scale = generated_items(row)
         generated_answers(groups, row.questions, items, (row.created_at, scale, seconds))
     query = select(FinalTest.questions, FinalTest.result["feedback"], FinalTest.submitted_at).where(
         FinalTest.user_id == user_id, FinalTest.knowledge_id == point_id, FinalTest.status == "submitted"

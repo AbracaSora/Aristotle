@@ -1,6 +1,8 @@
 from itertools import product
+from types import SimpleNamespace
 
 import pytest
+from aristotle_backend.adaptive_history import generated_answers, generated_items
 from aristotle_backend.adaptive_selection import (
     LEVELS,
     Evidence,
@@ -67,3 +69,25 @@ def test_config_limits_and_short_bank():
     with pytest.raises(HTTPException) as exc:
         draw([("a", "remember")], {"remember": 2}, set())
     assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("correction", "hinted", "correct", "expected"),
+    [
+        (False, False, True, 1),
+        (False, True, True, 0.5),
+        (False, True, False, 1),
+        (True, True, True, 0.5),
+        (True, False, False, 0.5),
+    ],
+)
+def test_practice_and_correction_never_double_discount(correction, hinted, correct, expected):
+    rules = {"hinted_keys": ["q"] if hinted else []}
+    if correction:
+        rules["correction_task_id"] = "parent"
+    row = SimpleNamespace(rules=rules, submissions=[{"question_key": "q", "correct": correct}])
+    items, scale = generated_items(row)
+    evidence = {"apply": Evidence()}
+    generated_answers(evidence, [{"key": "q", "bloom_level": "apply"}], items, (12, scale, 30))
+    assert evidence["apply"].weight == pytest.approx(expected)
+    assert evidence["apply"].total == 1

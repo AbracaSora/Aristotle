@@ -37,6 +37,7 @@ dev = [
     "detect-secrets>=1.5,<2",
     "diff-cover>=9,<11",
     "httpx2>=2,<3",
+    "pytest-xdist>=3.9,<4",
 ]
 
 [tool.setuptools]

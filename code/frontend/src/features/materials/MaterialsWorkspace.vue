@@ -146,7 +146,7 @@
             /></label>
             <label v-for="p in purposes" :key="p"
                 ><input type="checkbox" v-model="permissions[p]" />{{ labels[p] }}</label
-            ><button :disabled="busy">导入</button>
+            ><button type="submit" :disabled="busy">导入</button>
         </form>
         <h2>我的资料</h2>
         <button @click="run(refresh)" :disabled="busy">刷新资料与任务</button>

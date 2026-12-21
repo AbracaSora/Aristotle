@@ -1,5 +1,13 @@
 # 后端代码质量检查与重构报告
 
+## 合并后的可靠性与并行检查
+
+[首次后端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50788042749)的报告中，74 批重放、静态和依赖检查通过，串行覆盖测试到达 300 秒后以 124 退出。此前本地验证额外安装了并行插件。现在将 pytest-xdist 锁入开发依赖，完整护栏统一用 4 个进程分配全部用例，合并分支覆盖数据。保留单项 300 秒时限和原有覆盖率要求。常规 pytest 和独立 PostgreSQL 检查仍可单独运行。
+
+在仓库根目录执行 `uv sync --locked --python 3.12` 和 `npm ci --prefix tools/quality --ignore-scripts`，再执行 `uv run --locked python scripts/check_guardrails.py --full`。复核这个小补丁可在命令末加 `--base 59f6d9d`。下节和 [74 批评审包](../../quality/backend-review.zip)对应首次合并版本，后续小补丁单独评审。
+
+[首次 SonarCloud 检查](https://github.com/AbracaSora/Aristotle/commit/59f6d9d80ec3d0d61d158bbbf693eafea3756eb6/checks)的新增代码可靠性为 C，要求 A。已针对按钮类型和权重来源追加测试。修复后，9 项配题与证据单测、11 项护栏单测、26 项相关 PostgreSQL 回归、72 项前端单测、前端构建和格式检查通过。新增浏览器用例从用户菜单进入「我的资料」，实际提交一条自编笔记，验证入库后的原文、章节和三项授权默认值。测试使用隔离库，未请求外部模型。[复审记录](code_review.md#可靠性与测试执行复审)
+
 ## 合并后复验
 
 2026-12-21，以远端 `6ccb785` 为基线，保留课程启动、地图和旧库恢复。下表是合并后代码的本地结果。[检查摘要](quality_evidence/merged_checks.json) · [逐批补丁](../../quality/backend-review.zip) · [问题和修复](code_review.md#合并复审) · [交接步骤](student_backend_handoff.md)
