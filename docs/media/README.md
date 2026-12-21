@@ -59,4 +59,4 @@ GIF 用于 GitHub README 自动播放，MP4 用于清晰查看。原始逐帧素
 
 `learning-map-desktop.png` 与 `learning-map-mobile.png` 分别为 1440px 和 390px 宽度的实际 Chrome E2E 截图，源文件未修改。使用独立 SQLite 测试库和自编演示内容：完成“线性结构基础”的三题记忆诊断，进入下一段后关闭弹窗，展示地图与分维度证据。截图不含业务库私人讲义，不表示正式知识空间模型、教学效果或 PostgreSQL 全流程浏览器验收完成。
 
-本轮真实 PostgreSQL/pgvector、模型调用及常驻服务的证据另见 [学习空间实现](../software/learning_space_implementation.md)。原有 GIF/MP4 保留为 2026-10-28 学习流程演示，其界面早于当前地图。
+旧版截图与视频仅反映录制时的界面。当前流程见[学生端交接](../software/student_backend_handoff.md)。

@@ -1,10 +1,6 @@
-# 学生画像设计记录
+# 学生画像与报告
 
-> 2026-12-21 后端验收见[实施清单](../software/backend_implementation_plan.md)。正文中的前端交互仍需客户端联调。
-
-> **2026-12-17 · 学生自主选点**　学生在地图选择已解锁知识点，完成后查看反馈并返回原章节。「当前学习安排」和跨知识点主动推荐已移除。组卷时，画像只影响所选点内的重练和复习配题。学生仍可主动查看报告、请求加练或询问助手。建议不创建任务，不改变先修资格或掌握状态。
-
-2026-12-17 · 两层画像职责与知识点表现计算。
+画像服务于所选知识点的配题、学生主动申请的整体报告和经授权的答疑。学生自主选点，系统不自动派发下一项学习任务。
 
 ## 1. 结构化画像与自然语言画像（已确认）
 
@@ -121,10 +117,10 @@
 | 重试成功生成 B，刷新或换设备查看 | 只显示 B，无历史列表，其他账号不可读，作答记录完整保留 |
 | 两名薄弱项不同的学生参加同一版本的知识点小测 | 题量、维度配比和通过条件一致 |
 
-## 4. 接入状态
+## 4. 接口
 
 [知识点画像](../../code/backend/aristotle_backend/portrait_routes.py)通过 GET /api/v1/knowledge-points/{knowledge_id}/portrait 按当前登录学生实时计算。新卷和此接口共用[作答来源](../../code/backend/aristotle_backend/adaptive_history.py)及[权重与平滑规则](point_practice.md#小样本平滑方向已确认)。字段 total、correct 是实际题数，weight 是用于平滑的衰减后权重和，accuracy 是加权正确率，weak 是薄弱标记。无作答时 accuracy 为空，weak 为假。
 
 普通题只取完整提交的课程卷。个人加练、变式订正以逐题提交时间计算，旧加练缺少时间时用创建时间近似。加练中途结束后已提交的题仍有效。小测按该卷的提交时间和逐题反馈计入。画像不另建进度缓存，重新查询即可读到已提交记录。
 
-原有 /me/learning-portrait 仍为[历史统计快照](../../code/backend/aristotle_backend/learning_portrait.py)，包含不同题目最近作答的相对统计，不能用它替代知识点画像组卷。[前端页面](../../code/frontend/src/features/records/LearningPortrait.vue)仍有本地预览。现有记录保留了提交时间，知识点画像接口只返回汇总值。整体报告已接入跨科目统计与时序摘要。助手和个人加练可按需读取结构化表现。见[报告与答疑](../software/records_implementation.md)。
+按轮次回看使用 `GET /learning-records`，当前点的结构化表现使用 `GET /knowledge-points/{id}/portrait`。历史接口 `/me/learning-portrait` 的统计快照不参与新版配题。[学习记录与报告](../software/backend_api.md#学习记录与整体报告)说明时间范围、分页和异步生成规则。

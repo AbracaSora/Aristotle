@@ -35,26 +35,26 @@
 
 - SM-97　旧助手只拼接上下文，第一次遇到原生工具调用即返回 502。现由模型选择查询，LangGraph 将查询结果交回模型。测试覆盖直接回答、多次查询、同批调用、禁止写操作和越权、循环及额度限制。用户身份和知识点由后端绑定。
 - SM-98　工具返回后的自然语言回答曾被当作非法 JSON。保留结构化兼容，纯文本和 JSON 都经回答长度与未交题选项校验。两条原失败消息离线回放均返回 200。另一次本机模型超时独立记录，未修改预算。
-- SM-99　资料授权和个人统计分开。对话仅限当前题，资料授权在读取、外发及返回阶段复核。浏览器验证取消授权后不再将此前含引用的回答送入新请求。见[答疑复验](records_implementation.md#如何复验)。
+- SM-99　资料授权和个人统计分开。对话仅限当前题，资料授权在读取、外发及返回阶段复核。浏览器验证取消授权后不再将此前含引用的回答送入新请求。见[答疑复验](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/records_implementation.md#如何复验)。
 
 ## 本题助手与平台提示复审
 
 - SM-95　答题页按试卷冻结顺序展示，未交题答疑与提示却按入库顺序组装。现复用 `display_options`，不改变选项编号或判分。复验同时比较选项顺序和内容。
-- SM-96　原测试确认输入未带答案，未覆盖模型直接回复选项的情况。增加绑定未交题的明示选项检查，保留交卷后答疑和普通聊天。范围与剩余风险见[逐项复验](records_implementation.md#本题答疑验收范围)。
+- SM-96　原测试确认输入未带答案，未覆盖模型直接回复选项的情况。增加绑定未交题的明示选项检查，保留交卷后答疑和普通聊天。范围与剩余风险见[逐项复验](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/records_implementation.md#本题答疑验收范围)。
 
 ## 向量服务复审
 
-SM-94　配置本地模型时仍继承共享代理。[边界测试](../../tests/integration/test_provider_boundaries.py)先复现问题，修复后验证本地向量服务直连、其他非本地模型保留原代理、变更模型时索引命名空间随之改变。[本机实测](local_bge.md)覆盖查询许可、账号隔离、撤权及自动补建。
+SM-94　配置本地模型时仍继承共享代理。[边界测试](../../tests/integration/test_provider_boundaries.py)先复现问题，修复后验证本地向量服务直连、其他非本地模型保留原代理、变更模型时索引命名空间随之改变。[本机实测](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/local_bge.md)覆盖查询许可、账号隔离、撤权及自动补建。
 
 ## 本机联调复审
 
 - SM-92　上游明确返回免费额度耗尽，旧提示无法区分原因。补充脱敏识别及[服务边界回归](../../tests/integration/test_provider_boundaries.py)。服务可用性仍取决于额度。
 - SM-93　回看整卷时已答数曾错误显示为零，旧版累计与新版原卷统计的提示也有混淆。回看改读已提交作答，草稿按题键恢复。新增[首练回归](../../code/frontend/tests/mastery/first-round.spec.ts)，旧版重练测试按选项内容应对随机题序。
-- SM-85　[隔离样例](learning_integration_check.md)已通过首练和全部合法配比检查。正式内容仍需逐点配置并审题。
+- SM-85　[隔离样例](student_backend_handoff.md#如何验证新版)已通过首练和全部合法配比检查。正式内容仍需逐点配置并审题。
 
 ## 后端集中复审
 
-本表为本轮后端结论。以下早期条目中的待实现、待联调均保留当时状态。各项依据、真实数据限制和测试路径见[逐项验收](backend_implementation_plan.md)。
+本表为本轮后端结论。以下早期条目中的待实现、待联调均保留当时状态。当前验收范围见[质量报告](code_quality.md#合并后复验)。
 
 | 评审项 | 核对内容 | 结果 |
 |---|---|---|
@@ -65,9 +65,12 @@ SM-94　配置本地模型时仍继承共享代理。[边界测试](../../tests/
 | SM-86、87、89 | 已开放权限、跨设备交卷、题库换版 | 后端回归通过。在途卷保留，拒绝过期提交。 |
 | SM-88、90 | 超时回收、失败重试和旧变式 | 后端回归通过。失败重放保留回执且不占正式卷号。 |
 
+<details>
+<summary>历次问题与复审记录，含前端补交和早期流程</summary>
+
 ## 学生学习全流程审查（实施前）
 
-[隔离回放与验收条件](learning_lifecycle_review.md)覆盖首练、订正、两次小测、复习及异常流程。以下为修复前的本地 AI 自审发现。处理结果见[实施和验收记录](backend_implementation_plan.md)。
+[隔离回放与验收条件](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/learning_lifecycle_review.md)覆盖首练、订正、两次小测、复习及异常流程。以下为修复前的本地 AI 自审发现。处理结果见[实施和验收记录](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/backend_implementation_plan.md)。
 
 - SM-85　自带资源导入后未启用新版规则，需单独核验发布配置。
 - SM-86　新图增加前驱可重新锁住已掌握点。
@@ -97,7 +100,7 @@ SM-80（待实现）　按[加练验收场景](../requirements/point_practice.md
 
 ## 12 月 17 日学习记录设计复核
 
-SM-79（待联调）　用[同一知识点首练和两次小测](../requirements/point_practice.md#学习记录按轮次组织已确认待联调)核对轮次、原卷分数和变式归属。跨页加载与重复提交均不应拆分或复制同一轮记录。
+SM-79（待联调）　用[同一知识点首练和两次小测](../requirements/point_practice.md#学习记录按轮次组织)核对轮次、原卷分数和变式归属。跨页加载与重复提交均不应拆分或复制同一轮记录。
 
 ## 12 月 17 日提示与先修资格设计复核
 
@@ -165,14 +168,14 @@ SM-73（待实现）　交卷前已获得本题提示的正确作答可能被误
 |---|---|---|
 | SM-55 | 原有问答许可仅覆盖指定片段，不能代替外发整份文件的授权。默认本地提取，切换文件、切换范围和发起请求后清空在线解析勾选。API 和 worker 分别校验，禁止通过手动运行接口再次外发。导入成功后问答许可仍关闭。 | [浏览器检查](../../code/frontend/tests/e2e/material-source.spec.ts) · [授权与后台任务](../../tests/integration/test_mineru.py) |
 | SM-56 | 先在受限子进程检查加密和页数，使用匿名文件名，凭据只发给控制接口。签名地址限制主机与 HTTPS，核对随机文件标识，仅从结果包读指定 JSON。超限、超时和格式异常显式失败，清除任务中的 PDF。 | [传输](../../code/backend/aristotle_backend/mineru_client.py) · [结果解析](../../code/backend/aristotle_backend/mineru_content.py) · [恶劣输入与超时](../../tests/integration/test_mineru.py) |
-| SM-57 | 旧任务回收阈值 60 秒，可能早于在线解析的总时限。现仅对在线任务给出 240 秒，验证第 70 秒仍可运行，超过时限后回收并保留解析器标识。公网样例和离线回放均记录了证据边界。 | [任务回收](../../code/backend/aristotle_backend/import_jobs.py) · [解析对照](pdf_retrieval_check.md) |
+| SM-57 | 旧任务回收阈值 60 秒，可能早于在线解析的总时限。现仅对在线任务给出 240 秒，验证第 70 秒仍可运行，超过时限后回收并保留解析器标识。公网样例和离线回放均记录了证据边界。 | [任务回收](../../code/backend/aristotle_backend/import_jobs.py) · [解析对照](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/pdf_retrieval_check.md) |
 
 ## 12 月 15 日个人资料检索复审
 
 | 编号 | 检查结果 | 回归依据 |
 |---|---|---|
 | SM-53 | 旧入口依赖诊断范围。新入口由本人选整章或单点，导入和检索均校验范围。检查章内可见性、兄弟知识点隔离、跨账号读写、改范围清除授权及索引、删除后停止引用。个人资料不进入学习任务。 | [范围与归属](../../tests/integration/curriculum/test_material_rag.py) · [模型输入与授权](../../tests/integration/test_model_assistance.py) · 图谱端流程（旧稿文件 `graph-materials.spec.ts`，当前仓库未收录） |
-| SM-54 | 混合 PDF 中的无文字页曾被静默跳过。导入结果现在列出这些页码，其他页继续保留原编号。抽样发现双栏错序、公式和表格关系丢失，复杂版式的正式支持仍待验证。 | [提取与错误处理](../../tests/integration/test_pdf_import.py) · [上传至删除](../../code/frontend/tests/e2e/material-source.spec.ts) · [版式对照](pdf_retrieval_check.md) |
+| SM-54 | 混合 PDF 中的无文字页曾被静默跳过。导入结果现在列出这些页码，其他页继续保留原编号。抽样发现双栏错序、公式和表格关系丢失，复杂版式的正式支持仍待验证。 | [提取与错误处理](../../tests/integration/test_pdf_import.py) · [上传至删除](../../code/frontend/tests/e2e/material-source.spec.ts) · [版式对照](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/pdf_retrieval_check.md) |
 
 ## 12 月 14 日学生端联调复审
 
@@ -443,6 +446,8 @@ SM-MAP-01 待在允许监听本地端口的环境验证真实浏览器交互，�
 
 复核类型为 AI 代码自审与集成回归。功能修复、严格结构门禁和同学签字分别记录。[PostgreSQL 验证](quality_evidence/mastery_v2/postgresql.txt) · [恢复演练](quality_evidence/mastery_v2/restore.json)
 
+</details>
+
 # 1.关于代码
 
 | 检查项目 | 结果 | 说明 |
@@ -601,7 +606,7 @@ SM-MAP-01 待在允许监听本地端口的环境验证真实浏览器交互，�
 
 ## 已有记录
 
-检查起点为默认分支 `c0d8539`。仓库当时已有 11 月 8 日的设计与需求符合性检查，缺少本周指定的两份文档。GitHub 上已有的 PR #8 是题库资源合并记录，公开的正式评审、行内评论和 PR 讨论均为 0 条。[设计符合性检查](design_compliance_review_20261108.md) · [PR #8](https://github.com/AbracaSora/Aristotle/pull/8)
+检查起点为默认分支 `c0d8539`。仓库当时已有 11 月 8 日的设计与需求符合性检查，缺少本周指定的两份文档。GitHub 上已有的 PR #8 是题库资源合并记录，公开的正式评审、行内评论和 PR 讨论均为 0 条。[设计符合性检查](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/design_compliance_review_20261108.md) · [PR #8](https://github.com/AbracaSora/Aristotle/pull/8)
 
 ## 评审意见与复查
 

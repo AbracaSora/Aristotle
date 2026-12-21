@@ -2,75 +2,41 @@
 
 [团队交接与运行方法](docs/software/student_backend_handoff.md) · [更新日志](CHANGELOG.md) · [接口文档](docs/software/backend_api.md) · [测试与部署](tests/run_checks.md) · [安全对照](docs/software/security_baseline.md)
 
-Aristotle 面向计算机 408 备考学生。学生在地图上选择已解锁的知识点、练习、订正，再用最终小测检验掌握情况。平台按作答证据判分、计算进度和安排本点重练题目。学习助手负责答疑，学生决定下一步学什么。
+Aristotle 408 帮助学生按知识点练习计算机考研四科。学生在地图上自主选点，完成练习、订正与小测，在学习记录中按轮回看作答。学习助手可按授权查阅本人的进度或笔记。
 
-## 学生端当前流程
+## 本地启动
 
-- **选点与续做**　地图与列表共用已发布的课程。进入知识点查看导读，开始练习才创建任务。回到地图会刷新进度并保留章节。学生端已移除章节初诊和主动推荐。
-- **分阶段练习**　已配置新版蓝图的知识点支持首练 12 题、重练 9 题、掌握后复习 6 题。整卷交卷，草稿可恢复。先修达标看同轮独立答对至少三分之二，小测要求普通卷全对或全部错题通过变式订正。最终小测 6～10 题，同一卷一次全对才掌握。后续错答不会撤销已获资格。
-- **加练与记录**　新版普通练习页可申请 AI 加练。加练独立记录，不能替代正式订正。头像菜单可按轮回看试卷、查看统计和主动生成整体报告。
-- **资料与答疑**　从「我的资料」导入文本或 PDF，自选章节或知识点。向量检索、解释、加练分别授权。[LangGraph 学习助手](docs/software/records_implementation.md#答疑工具与查询权限)可以按需查询知识图、本人进度、统计、时序与获授权的笔记，回复显示查询轨迹和出处。
+准备 Python 3.12、uv、Node.js 22 和运行中的 Docker。在仓库根目录执行以下命令。
 
-**首次运行请注意**　原始演示课程的 203 个知识点保留逐题兼容流程。切换到新版本须同时发布四维小测蓝图和充足的普通题目。仓库提供一个 [新版隔离样例及运行指令](docs/software/student_backend_handoff.md#如何验证新版)，不改业务库。
+```bash
+uv sync --locked --python 3.12
+npm ci --prefix code/frontend
+uv run python scripts/run_learning_space.py
+```
 
-## 生成模型设置
+打开 [学习地图](http://127.0.0.1:5180/) 注册学生账号。[模型设置](docs/software/deployment.md#模型服务配置)由后端和管理员管理。已有数据库请先读[迁移说明](docs/software/postgresql_migration.md)。
 
-管理员登录后，在「系统管理 → 模型调用设置」选择模型并保存。清空选择再保存即可跟随后端默认值。切换对整个实例的新请求生效。学生端没有修改入口。
+**先核对课程版本。** 内置四科的 203 个知识点使用旧版逐题流程。新版整卷练习需要为知识点发布四维小测蓝图和充足题目。[用隔离样例验证新版](docs/software/student_backend_handoff.md#如何验证新版)无需修改业务库。
 
-本机使用 Micu，默认 `deepseek-v4.1-flash`，可选 `glm-5.3-flash`。学习助手、提示、个人加练、变式订正、小测、考后反馈、整体报告、资料解释和认知标注共用该设置。判分与资格由平台规则计算。语义检索沿用本地 BGE-M3，PDF 解析单独配置。
+## 团队入口
 
-新环境请按 [服务配置步骤](docs/software/learning_space_implementation.md#模型服务配置) 设置后端地址、密钥和可选模型。示例文件不含凭据。[真实调用与复验记录](docs/software/records_implementation.md#micu-直连验证)
-
-## 历史界面与开发记录
-
-### 学习记录更新（2026-12-16）
-
-[查看全部更新，包括学习地图、预设练习、小测和后端改动](CHANGELOG.md)
-
-统计区去掉了多余的外框，认知分布与正确率并排展示，点击科目可查看章节表现。作答记录仍在统计下方，页首新增带条数的直达入口。题目默认只显示对错图标和一行题干，展开后可查看时间、标签、答案和解析，也可直接反馈问题。
-
-下方是历次开发记录。旧版“当前学习安排”和章节初诊已从学生端移除。
-
-## 课程流程记录（2026-11-26）
-
-**后端进度规则**　完成本点全部预设题并达到三分之二正确率，或通过本点最终小测，就满足这一项先修条件。多个直接前驱分别达标后开放后继。三题全错只计完成，订正两题即可达标。只有最终小测通过才算掌握。后续答错照常记录，已解锁的知识点继续开放，掌握也会保留。地图联调时应读取服务端进度，见[学习状态与数据流](docs/software/learning_state_and_data_flow.md)。
-
-学生可上传文本型 PDF、按原页确认片段并进行关键词检索。使用私人片段生成解释需要逐份资料授权和本次处理同意。模型反馈、阅读记录、诊断证据与课程掌握状态分别保存。[需求和验收清单](docs/requirements/session_requirements.md) · [本轮质量检查](docs/software/code_quality.md) · [未完成的验收](docs/software/remaining_work_20261126.md)
-
-后端实现和测试按功能列在[后端工作索引 #9](https://github.com/AbracaSora/Aristotle/issues/9)，对应的源码差异按依赖拆成了 [57 个评审提交](https://github.com/AbracaSora/Aristotle/compare/feb760c...7b6e1cc)。
-
-## 早期诊断原型（2026-11-08）
-
-主学习界面已改为可拖动、缩放和搜索的先修关系地图，侧栏连接原有诊断、任务、反馈和复测。后端新增 PostgreSQL + pgvector 语义检索、真实模型认知候选标注与有来源的解释；认知候选仍须人工审核，阅读和模型解释不增加学习证据。该阶段的 PDF 抽取和候选关联为模拟实现。当前学生指定资料范围，默认本地提取，也可选择 MinerU 在线解析。正式知识空间模型与质量评测尚未完成。
-
-本机 PostgreSQL 的 66 项集成测试、前端 20 项测试及构建、Chrome 学习流程和 4 次真实模型探测已通过；桌面与手机截图已核对。验证范围见 [学习空间实现记录](docs/software/learning_space_implementation.md)。
-
-本机语义检索可用 [BGE-M3 启动与检索说明](docs/software/local_bge.md)。启动向量服务后再启动后端，生成模型单独配置。
-
-已有本地环境可用 `uv run python scripts/run_learning_space.py` 启动，在 <http://127.0.0.1:5180/> 体验；首次安装、种子和模型配置见实现记录。
-
-![新版学习地图：先修关系、认知维度证据与学习侧栏（隔离测试数据）](docs/media/learning-map-desktop.png)
+| 想了解什么 | 从这里开始 |
+|---|---|
+| 学生怎么练习，怎样取得资格 | [练习、订正与小测](docs/requirements/point_practice.md) · [学生画像](docs/requirements/student_portrait.md) |
+| 前后端怎样对接 | [联调清单](docs/software/student_backend_handoff.md) · [API 契约](docs/software/backend_api.md) · [OpenAPI](docs/software/openapi.json) |
+| 如何启动服务和处理数据 | [后端设计](docs/software/backend_technical_proposal.md) · [部署与回滚](docs/software/deployment.md) |
+| 如何复验 | [测试用例](tests/README.md) · [质量报告](docs/software/code_quality.md) · [代码评审](docs/software/code_review.md) |
 
 ## 实机与测试演示
 
-下方视频和报告包保留 12 月 9 日的演示过程。要看当前的点图练习和复习流程，请运行 [学生实机演示脚本](docs/media/README.md#一键运行学生实机演示)。
+[运行当前学生端演示](docs/media/README.md#一键运行学生实机演示) · [历史演示视频](docs/media/README.md) · [安全与测试报告包](docs/reports/aristotle-security-testing-20261209.zip)
 
-[下载软件安全与测试报告包（ZIP，5.02 MiB）](docs/reports/aristotle-security-testing-20261209.zip)。解压后打开 `打开报告.html`，可离线观看两段演示，查看课堂与完整回归报告、等保差距清单，并找到两个自动化运行入口。
+<details>
+<summary>早期原型演示与学习记录更新</summary>
 
-| 视频 | 可看到的操作 |
-|---|---|
-| [学生实机演示 · 1 分 04 秒](docs/media/student-learning-demo.mp4) | 选择章节初诊、根据应用题表现回看资料、换题复测；在地图上验证三题全错仍锁定、订正两题解锁、通过最终小测才标记掌握。 |
-| [测试与部署验收 · 约 1 分钟](docs/media/test-and-deployment-demo.mp4) | 运行一键测试，展开业务用例与安全回归，查看三级等保对照、PostgreSQL 发布冒烟、浏览器用例和覆盖率。 |
-
-[一键运行学生实机演示](docs/media/README.md#一键运行学生实机演示) · [章节时间与演示数据说明](docs/media/README.md) · [在 IDE 运行同一套验证](tests/run_checks.md)
-
-### 早期原型演示：围绕“栈”的学习闭环
-
-视频中的「学习安排」已于 12 月 17 日移除。约 **66 秒**，录制于 2026-10-28，展示当时原型从理解诊断、应用练习到资料复习和新题复测的实际操作。左侧为真实页面，右侧为对应概念说明；演示使用预设作答，部分等待与重复操作经过剪辑。
+2026 年 10 月的「栈」演示展示如何用不同认知维度的题目观察学习表现。旧版初诊和自动推荐已从当前学生端移除。
 
 [![栈知识点实机演示：诊断、认知目标、反馈调整与新题复测](docs/media/stack-learning-flow.gif)](docs/media/stack-learning-flow.mp4)
-
-[观看清晰版 MP4](docs/media/stack-learning-flow.mp4) · [录制情境与验证记录](docs/media/README.md)
 
 | 教育学概念 | 在这段流程中的作用 |
 | --- | --- |
@@ -79,7 +45,17 @@ Aristotle 面向计算机 408 备考学生。学生在地图上选择已解锁�
 | **基于多题证据的诊断** | 答对一道题仍显示证据不足；理解、应用分别统计，未覆盖的维度保留不确定性。 |
 | **形成性评价的反馈调整思路** | 作答暴露困难 → 提供解析与资料复习 → 用另一组题重新收集证据；阅读完成不直接增加掌握分数。 |
 
-演示题与作答结果用于说明系统行为。诊断阈值仍是初始参数，录制时模型标注/PDF 处理保留 mock 或接口占位；当前模型实现见上文，诊断效度和学习效果仍待正式评测。
+### 学习记录更新（2026-12-16）
+
+[查看全部更新，包括学习地图、预设练习、小测和后端改动](CHANGELOG.md)
+
+统计区去掉了多余的外框，认知分布与正确率并排展示，点击科目可查看章节表现。作答记录仍在统计下方，页首新增带条数的直达入口。题目默认只显示对错图标和一行题干，展开后可查看时间、标签、答案和解析，也可直接反馈问题。
+
+## 课程流程记录（2026-11-26）
+
+旧版流程与验证记录可查[当时的 README](https://github.com/AbracaSora/Aristotle/blob/336ab2b/README.md#课程流程记录2026-11-26)。
+
+</details>
 
 ## 产品定位
 
@@ -93,20 +69,12 @@ Aristotle 面向计算机 408 备考学生。学生在地图上选择已解锁�
 | --- | --- |
 | [问题定义与产品描述](docs/requirements/problem_definition.md) | 目标用户、痛点、方案、评估方式与交付计划 |
 | [功能需求规范](docs/requirements/functional_spec.md) | 系统角色、功能分解、LLM 认知标签规则、用例验收与领域模型 |
-| [会话需求与交付清单](docs/requirements/session_requirements.md) | 整合原始 P0、408 交接、智能体与课程要求，列出验收口径、文档差异和未决项 |
 | [非功能需求规范](docs/requirements/nonfunctional_spec.md) | URPS、安全隐私、标签质量与可测量的验收目标 |
-| [后端技术方案](docs/software/backend_technical_proposal.md) | 技术选择、架构、数据模型、事务与原型边界，待团队评审 |
-| [后端 API 约定](docs/software/backend_api.md) | 前端联调接口、错误与幂等约定 |
-| [PostgreSQL 迁移](docs/software/postgresql_migration.md) | 开发数据库启动、Alembic、旧数据导入、测试和实际验证状态 |
-| [功能补完讨论稿](docs/software/functional_completion_plan.md) | 设计讨论及后续工作，已实现范围见学习空间记录 |
-| [学习空间实现](docs/software/learning_space_implementation.md) | 知识地图、pgvector、模型调用、授权和本轮验证边界 |
-| [设计符合性检查](docs/software/design_compliance_review_20261108.md) | 原始 FR/NFR 对照、已复现偏差、原型缺口与验收边界 |
-| [规则基线](docs/algorithm/baseline.md) | 证据窗口、先修约束与选题逻辑 |
-| [后端原型验证](docs/software/backend_validation.md) | 本地检查证据与未验证范围 |
-| [原设计对齐流程](docs/software/design_aligned_workflow.md) | 完整流程、真实/mock/占位边界、API 和启动方式 |
-| [前后端联调记录](docs/software/frontend_backend_integration.md) | 对接范围、启动方式、自动化与浏览器验证 |
 
-两份需求规范对应 [issue #5](https://github.com/AbracaSora/Aristotle/issues/5)，并纳入 [issue #6](https://github.com/AbracaSora/Aristotle/issues/6) 的认知标签建议。目前为待课程评审的需求分析稿，指标是设计目标，尚无功能或学习效果验证结果。
+以下为立项阶段的目标。两份需求规范对应 [issue #5](https://github.com/AbracaSora/Aristotle/issues/5)，并纳入 [issue #6](https://github.com/AbracaSora/Aristotle/issues/6) 的认知标签建议。目前为待课程评审的需求分析稿，指标是设计目标，尚无功能或学习效果验证结果。
+
+<details>
+<summary>项目原始规划、仓库结构与团队分工</summary>
 
 ## 首版规划
 
@@ -132,7 +100,7 @@ Aristotle 面向计算机 408 备考学生。学生在地图上选择已解锁�
 - **知识空间**：依据知识点及先修关系约束可能的掌握状态，识别当前状态下适合继续学习的内容；不将一次答错直接等同于未掌握。
 - **布鲁姆标签**：描述题目要求的认知活动，不等于难度或学生实际能力。不仅展示标签，还用于设置关卡目标、筛选题目和生成下一步建议；不能凭一次答对就认定学生达到某级认知能力。
 - **个性化练习**由学生主动发起。掌握前重练、掌握后复习都只在本知识点内按薄弱认知维度配题。最终小测使用统一蓝图。
-- **辅导 Agent 只做答疑**。模型按需调用只读工具。认知标注、正式组卷、提示、判分和资格计算由平台独立处理。模型服务需要支持 OpenAI 兼容的函数调用。[接口与验证边界](docs/software/records_implementation.md)
+- **辅导 Agent 只做答疑**。模型按需调用只读工具。认知标注、正式组卷、提示、判分和资格计算由平台独立处理。模型服务需要支持 OpenAI 兼容的函数调用。[接口与验证边界](docs/software/backend_api.md#答疑工具与查询权限)
 
 使用独立测评题检查诊断效果，并记录薄弱点前后测表现、关卡完成情况与用户反馈；另用双人独立标注、分歧裁定后的题集评测 LLM 标签质量。两类评估分开进行：标签一致率高不代表学习收益已成立，关卡进度也不代表掌握程度。具体口径见非功能需求规范。
 
@@ -175,8 +143,4 @@ Aristotle 面向计算机 408 备考学生。学生在地图上选择已解锁�
 
 团队拟按前端体验、后端服务、学习引擎、测试与集成划分工作，具体负责人待在项目管理文档中确认。协作约定为使用 Issue 跟踪任务，通过分支和 Pull Request 提交变更，经评审后合并；功能变更同步更新相关文档和测试。
 
-学习端启动见 [前端说明](code/frontend/README.md)。后端启动、演示账号与 API 工作台见 [后端说明](code/backend/README.md)。开发时分别启动后端和 Vite，前端通过代理调用 API，判分与业务数据由服务端处理。
-
-后端默认使用 **PostgreSQL + psycopg 3 + Alembic**。开发前启动 Compose 数据库并执行结构迁移；旧 SQLite 记录可导入空目标库，步骤和当前验证边界见 [数据库迁移说明](docs/software/postgresql_migration.md)。
-
-后端原型覆盖账号隔离、规则诊断和选题、持久化作答、文字资料及人工审核流程；LLM 标注和有来源解释已接入兼容接口，文本型 PDF 由独立进程使用 pypdf 解析；演示题不代表正式审核题库。开发中使用脱敏或获授权的样例资料，个人讲义、数据库、账号密钥及模型 API 凭据不提交到仓库。
+</details>

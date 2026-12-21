@@ -12,4 +12,4 @@
 | S6 内容维护者希望发布前发现错误和失效标注。 | 环或悬空关系拒绝发布；标注保留题目版本，候选须审核。外部失败可追踪，已审核练习仍可用。 | AC-03、06、09 |
 | S7 学生希望报告错题，维护者希望保留处理记录。 | 提交报告后可查看处置；确认失效的内容停止用于新任务，保留历史。 | AC-08 |
 
-原始验收编号见[功能需求](functional_spec.md)，版本差异见[会话需求](session_requirements.md)和[408 交接对象](../software/backend_handoff_objects_408.md)。执行证据见[集成用例](../../tests/integration/test_cases.md)；此表列出验收目标。
+原始验收编号见[功能需求](functional_spec.md)，版本差异见[学生端交接](../software/student_backend_handoff.md)和[408 交接对象](../software/backend_handoff_objects_408.md)。执行证据见[集成用例](../../tests/integration/test_cases.md)；此表列出验收目标。

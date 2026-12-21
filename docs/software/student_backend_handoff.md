@@ -1,6 +1,6 @@
 # 学生端与后端交接
 
-本次以 [6ccb785](https://github.com/AbracaSora/Aristotle/commit/6ccb785f257d0c197048991b1d4556a87d84cc40) 的地图、导航和课程初始化为基础，合入分阶段练习、学习记录、私人资料和辅导助手。联调先看下表，再查 [接口与错误处理](backend_api.md#学习流程联调注意事项)、[OpenAPI](openapi.json) 和 [验收记录](learning_integration_check.md)。文末保存早期需求和交接记录。
+联调先看下表。字段及错误处理查 [API 契约](backend_api.md#学习流程联调注意事项)和 [OpenAPI](openapi.json)。判定细节查[练习规则](../requirements/point_practice.md)与[学生画像](../requirements/student_portrait.md)。
 
 **先确认数据版本。** 仓库现有四科演示资源有 203 个知识点，均未配置新版小测蓝图。全新开发空库启动后能看到地图，但这些点沿用原有逐题流程。要验收新版，用[独立样例](#如何验证新版)，或由内容维护者发布满足题量条件的版本。数据库迁移保留已有课程和学习记录，不会为旧题自动生成蓝图。
 
@@ -23,8 +23,8 @@
 | 5 | 在结果页或地图打开同一知识点的小测 | 两处按知识点和试卷 ID 读同一份历史。新版由后端覆盖请求中的兼容参数，按该点蓝图生成 6～10 题，四个认知维度的配比固定。以试卷返回的 `rules` 为准。生成失败保留可查询的失败回执，不占新版正式卷号。未通过可重开，小测没有变式订正。 |
 | 6 | 主动申请个人 AI 加练 | 知识点已解锁即可使用，不需先做完普通卷。默认 3 题，可选 1～20 题。逐题反馈，独立记录，参与画像。不会抵扣原卷错题，也不能直接取得任何资格。 |
 | 7 | 退出练习后从头像打开「学习记录」 | `GET /learning-records` 按轮分页，展开后再取明细。对照原始分数、提示、变式、小测和加练。整体报告需手动生成，查询任务成功后刷新最新成功报告。失败时保留旧报告和时间。 |
-| 8 | 上传资料，选择多个章节或知识点，然后逐项授权或撤权 | 「我的资料」接收文本和 PDF。后端不调用生成模型分配范围。向量化、资料解释、加练分别授权。更改实际归属会撤销旧授权并清理相关派生数据。核对 [资料处理与索引](materials_implementation.md)。 |
-| 9 | 练习中先「问助手」，再点「平台提示」 | 聊天按需调用 LangGraph 的只读工具。学生可分别开启学习记录与资料查询。切题清空上下文。助手不会代交卷、写成绩或替学生申请练习。只有平台提示成功才记提示。参见 [助手与报告](records_implementation.md) 和 [提示接口](hints_implementation.md)。 |
+| 8 | 上传资料，选择多个章节或知识点，然后逐项授权或撤权 | 「我的资料」接收文本和 PDF。后端不调用生成模型分配范围。向量化、资料解释、加练分别授权。更改实际归属会撤销旧授权并清理相关派生数据。核对 [资料处理与索引](backend_api.md#个人资料范围与检索)。 |
+| 9 | 练习中先「问助手」，再点「平台提示」 | 聊天按需调用 LangGraph 的只读工具。学生可分别开启学习记录与资料查询。切题清空上下文。助手不会代交卷、写成绩或替学生申请练习。只有平台提示成功才记提示。参见 [助手与报告](backend_api.md#辅导助手与平台的接口边界) 和 [提示接口](backend_api.md#平台提示)。 |
 
 接口路径均以 `/api/v1` 开头。普通卷交卷、变式判分和小测提交之后要刷新进度。页面展示使用 `/progress` 的 `ai_test_eligible`，详情页使用 `/knowledge-points/{id}/progress-detail` 的 `ai_test.eligible`。不要根据地图颜色或最近正确率计算权限。
 
@@ -42,13 +42,12 @@
 
 1. 在仓库根目录运行 `uv sync --locked --python 3.12` 和 `npm ci --prefix code/frontend`。新环境参考 [配置示例](../../.env.example)，已有环境保留原文件。切勿把环境文件、密钥或本机的凭据路径提交到 Git。
 2. 先备份需要保留的库。开发环境使用 `uv run python scripts/run_learning_space.py`，默认前端 5180、后端 8020。脚本启动 PostgreSQL，迁移并核验可学入口，随后启动 API、资料导入、模型任务和小测反馈进程。全新本机开发空库才自动装入演示课程，不创建管理员。已有内容不被覆盖，符合条件的旧演示库可补目录。已有非空库没有可学入口时，先核对数据库与内容发布状态。
-3. 部署时先在备份副本试升级，再运行 `uv run python -m aristotle_backend.migrations`。核对 `GET /health` 中 PostgreSQL 和 `0009_point_access`。迁移 0007、0008、0009 分别增加资料归属、多范围关联及已获开放资格的保存。升级 API、前端和上述工作进程，验证新旧账号、旧卷和授权。回退使用对应代码和同一时间点的备份，详见 [部署文档](deployment.md)。
-4. 生成模型由后端配置 Micu 的服务根地址、凭据和候选名单。管理员从「系统管理 → 模型调用设置」保存或清空选择，作用于实例后续请求。进行中的多轮问答或排队任务遇到模型变化会停止，重新发起即可。默认模型、备用模型、BGE 和 MinerU 的配置范围见 [模型服务配置](learning_space_implementation.md#模型服务配置)。就绪标志只检查配置，调用审计才记录真实请求。
-5. 需要检索时按 [BGE-M3 说明](local_bge.md) 在后端所在主机启动 1024 维向量服务。PDF 默认本地提取文字。MinerU 走独立凭据和单次在线解析同意，当前不做图片语义理解。不要把应用的服务端密钥放入浏览器。
+3. 部署时先在备份副本上试迁移，核对 `GET /health` 的 `schema_revision` 为 `0009_point_access`。按[部署与回滚](deployment.md)升级前端、API 和三个后台进程。
+4. [模型配置](deployment.md#模型服务配置)包括 Micu 选模、BGE-M3 检索和可选的 MinerU 在线解析。查看调用审计可确认实际使用的模型。
 
 ### 如何验证新版
 
-从仓库根目录执行以下检查。浏览器套件使用临时数据库、自编题和受控模型，退出后清理。新版样例只替换 `DS-basics`，为四个维度各提供 6 道题，小测每维 2 道。无需改动业务库。
+从仓库根目录执行以下检查。浏览器套件使用临时数据库、自编题和受控模型，退出后清理。[新版夹具](../../code/frontend/tests/e2e/mastery_fixture.py)只替换 `DS-basics`，为四个维度各提供 6 道题，小测每维 2 道。无需改动业务库。
 
 ```bash
 uv run --locked python -m pytest -q tests/integration/test_learning_startup.py tests/integration/curriculum/test_adaptive_flow.py tests/integration/curriculum/test_tutor_agent.py
@@ -62,7 +61,7 @@ ARISTOTLE_E2E_PREVIEW=1 npx playwright test --config playwright.mastery.config.t
 
 **内容和部署交接**　内容维护者查 `GET /api/v1/admin/curriculum/readiness`。逐点准备四维蓝图与独立题目，每维至少 3 道才能首练，每维至少 6 道才能覆盖所有分配。变更预设或蓝图必须递增版本，先处理在途试卷。发布完整课程包前核对下架范围。部署负责人需在目标环境复核模型、索引和工作进程。生成题、变式等价性及报告结论仍需教研抽检。
 
-[本轮验证与剩余事项](code_quality.md#合并后复验) · [当前变更](../../CHANGELOG.md) · [早期交接原文](https://github.com/AbracaSora/Aristotle/blob/6ccb785/docs/software/student_backend_handoff.md)
+[验证与剩余事项](code_quality.md#合并后复验) · [当前变更](../../CHANGELOG.md) · [早期交接原文](https://github.com/AbracaSora/Aristotle/blob/6ccb785/docs/software/student_backend_handoff.md)
 
 ## 个人资料检索与问答
 
@@ -70,7 +69,10 @@ ARISTOTLE_E2E_PREVIEW=1 npx playwright test --config playwright.mastery.config.t
 2. 在「查看原文与片段」核对提取结果。页面使用本地文字提取。后端保留 MinerU 在线解析，需配置 Token，并显式提供 `parser=mineru`、`allow_mineru=true` 及关联范围。当前学生上传表单不提交这两项在线参数。在线解析会将整份文件发给第三方，不能由后续撤权收回，且不会自动获得另外三项许可。
 3. 在「检索与问答」选择范围和检索方式。关键词走本地。语义或混合检索需要允许这次查询发给向量服务，文件侧的向量化许可另行授予。授权后自动排队索引，索引失败保留原文。选择「全部」仅能检索。
 4. 发起资料问答时先指定章节或知识点，从已授权资料中选择 1～6 条来源，再同意本次外发。通过「刷新资料与任务」核对结果和出处。悬浮助手按授权用关键词查资料，个人加练按加练许可自动选取本点相关片段。两者不依赖手选问答步骤。
-5. 实际修改关联会撤销三种许可。单独撤销某一用途，只清理对应衍生数据。删除后确认该资料无法再检索。后端校验见 [材料与检索](materials_implementation.md)，实测范围见 [模型验证](records_implementation.md#micu-直连验证)。
+5. 实际修改关联会撤销三种许可。单独撤销某一用途，只清理对应衍生数据。删除后确认该资料无法再检索。后端校验见 [材料与检索](backend_api.md#个人资料范围与检索)，实测范围见 [模型验证](code_quality.md#模型与检索验证)。
+
+<details>
+<summary>历史交接原文，仅供旧版本核对</summary>
 
 ## 历史交接范围
 
@@ -170,3 +172,5 @@ ARISTOTLE_E2E_PREVIEW=1 npx playwright test --config playwright.mastery.config.t
 | 小测反馈读取历史 | 仅有上述 6 条作答时，模型输入保留 3 次错误和 3 次订正。若交卷前有 20 次预设作答与此前小测的 2 条记录，则取最近 20 条，含此前小测两题。[后端回归](../../tests/integration/curriculum/test_feedback_window.py) |
 | 生成画像后刷新、换设备或切换账号 | 同一账号可取回同一快照，其他账号无法读取。无样本维度显示“未作答”，不列为弱项。 |
 | 从已答题切到一道未答题并打开助手 | 新题只提供本题提示，上一题的解析和对话不会出现。 |
+
+</details>

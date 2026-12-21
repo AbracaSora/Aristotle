@@ -1,6 +1,6 @@
 # Aristotle 408 技术架构
 
-版本：v0.2，2026-11-12。状态：与当前原型实现对齐的架构说明；未完成项和验证边界以[学习空间实现](learning_space_implementation.md)及[设计符合性检查](design_compliance_review_20261108.md)为准。
+版本：v0.2，2026-11-12。下文保留当时的架构设计。现行[后端数据流](backend_technical_proposal.md)和[部署配置](deployment.md)已随学生端调整。
 
 本文参考 [AI Agent 常见工作流模式](https://github.com/bettermorn/AIAgent/blob/main/docs/AIAgentConcept.md#常见agent工作流模式)，并结合 Aristotle 408 的实际需求设计。参考资料中的架构图和技术栈是通用示例，不是本项目必须采用的实现指令；本项目优先遵守已有需求、接口和安全边界。
 
@@ -12,7 +12,7 @@
 
 「获取提示」属于平台练习功能。平台独立调用模型并记录成功提供的提示。学生在自由对话中发送相同的文字，也只产生聊天回复。平台不扫描聊天内容来判断学生是否借助提示。
 
-下文保留早期工作流设计。其中的 Agent 编排层描述平台内部业务流程，不能据此为辅导助手授予写操作权限。旧诊断和主动推荐流程以最新[需求清单](../requirements/session_requirements.md)为准。
+下文保留早期工作流设计。其中的 Agent 编排层描述平台内部业务流程，不能据此为辅导助手授予写操作权限。学生端已移除初诊和自动推荐，见[现行交接](student_backend_handoff.md)。
 
 ## 1. 架构目标与约束
 
@@ -270,7 +270,7 @@ Vue/Vite 前端 → FastAPI/Uvicorn 单进程 → SQLAlchemy → PostgreSQL + pg
 2. 真实模型的模型/提示版本、成本配额、个人资料外传同意和区域合规要求；
 3. 资料关联的人工确认责任、双人审核范围和标签质量评估集；
 4. 任务并发、备份恢复、删除重放和安全测试结果；
-5. 观察[答疑循环](records_implementation.md#答疑工具与查询权限)的查询次数和端到端时延。其他业务流程保持现有实现。
+5. 观察[答疑循环](backend_api.md#答疑工具与查询权限)的查询次数和端到端时延。其他业务流程保持现有实现。
 
 本文件描述的是可演进的技术边界，不替代功能需求、非功能需求、API 契约或正式验收报告。
 
@@ -278,7 +278,7 @@ Vue/Vite 前端 → FastAPI/Uvicorn 单进程 → SQLAlchemy → PostgreSQL + pg
 
 - [AI Agent 常见工作流模式](https://github.com/bettermorn/AIAgent/blob/main/docs/AIAgentConcept.md#常见agent工作流模式)
 - [后端技术方案](backend_technical_proposal.md)
-- [原设计对齐流程](design_aligned_workflow.md)
+- [练习与小测](../requirements/point_practice.md)
 - [功能需求规范](../requirements/functional_spec.md)
 - [非功能需求规范](../requirements/nonfunctional_spec.md)
 - [规则基线](../algorithm/baseline.md)
