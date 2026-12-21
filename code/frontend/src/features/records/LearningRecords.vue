@@ -1,0 +1,232 @@
+<script setup lang="ts">
+    import { onMounted, onUnmounted, ref } from "vue";
+    import { NButton, NAlert } from "naive-ui";
+    import { createRequestId } from "../../requestId";
+    import { sourceLabel, reportReader } from "./roundPresentation";
+    import type { CourseCall } from "../map/course";
+    import RoundQuestion from "./RoundQuestion.vue";
+    import type { Round, RoundQuestionData } from "./roundTypes";
+    const props = defineProps<{ call: CourseCall }>();
+    const emit = defineEmits<{
+        report: [value: { round: Round; question: RoundQuestionData }];
+        counts: [value: { total: number; attempt_count: number }];
+    }>();
+    const rows = ref<Round[]>([]),
+        total = ref(0),
+        attempts = ref(0),
+        offset = ref(0);
+    const error = ref(""),
+        busy = ref(false),
+        details = ref<Record<string, Round>>({});
+    const expanded = ref(""),
+        detailError = ref("");
+    const report = ref<{ report: string; generated_at: number; data_cutoff: number } | null>(null);
+    const reportError = ref(""),
+        generating = ref(false);
+    let active = true,
+        sequence = 0,
+        timer: ReturnType<typeof setTimeout> | undefined;
+    let requestId = "";
+    function message(e: unknown) {
+        return e instanceof Error ? e.message : "请求失败，请重试";
+    }
+    async function load(page = offset.value) {
+        const token = ++sequence;
+        busy.value = true;
+        error.value = "";
+        try {
+            const data = await props.call<{ items: Round[]; total: number; attempt_count: number }>(
+                `/learning-records?offset=${page}&limit=20`,
+            );
+            if (!active || token !== sequence) return;
+            rows.value = data.items;
+            total.value = data.total;
+            attempts.value = data.attempt_count;
+            offset.value = page;
+            emit("counts", { total: data.total, attempt_count: data.attempt_count });
+        } catch (e) {
+            if (active && token === sequence) error.value = message(e);
+        } finally {
+            if (active && token === sequence) busy.value = false;
+        }
+    }
+    async function expand(row: Round) {
+        expanded.value = row.id;
+        detailError.value = "";
+        if (details.value[row.id]) return;
+        try {
+            const data = await props.call<Round>("/learning-records/" + encodeURIComponent(row.id));
+            if (active) details.value[row.id] = data;
+        } catch (e) {
+            if (active) detailError.value = message(e);
+        }
+    }
+    const reading = reportReader();
+    async function readReport() {
+        const isLatest = reading();
+        try {
+            const data = await props.call<{ report: typeof report.value }>("/me/learning-report");
+            if (active && isLatest()) report.value = data.report;
+        } catch (e) {
+            if (active && isLatest()) reportError.value = message(e);
+        }
+    }
+    async function poll(id: string) {
+        try {
+            const job = await props.call<{ status: string; error_code?: string }>(
+                "/me/learning-report/jobs/" + encodeURIComponent(id),
+            );
+            if (!active) return;
+            if (job.status === "queued" || job.status === "running") {
+                timer = setTimeout(() => void poll(id), 2000);
+                return;
+            }
+            generating.value = false;
+            requestId = "";
+            if (job.status === "succeeded") await readReport();
+            else
+                reportError.value =
+                    job.error_code === "provider_quota_exhausted"
+                        ? "模型服务的免费额度已用完。已有报告仍可查看。"
+                        : `生成失败（${job.error_code || job.status}），可重新生成。`;
+        } catch (e) {
+            if (active) {
+                generating.value = false;
+                reportError.value = message(e);
+            }
+        }
+    }
+    async function generate() {
+        if (generating.value) return;
+        generating.value = true;
+        reportError.value = "";
+        requestId ||= createRequestId();
+        try {
+            const job = await props.call<{ id: string }>("/me/learning-report", "POST", { request_id: requestId });
+            if (active) await poll(job.id);
+        } catch (e) {
+            if (active) {
+                generating.value = false;
+                reportError.value = message(e);
+            }
+        }
+    }
+    onMounted(() => {
+        void load();
+        void readReport();
+    });
+    onUnmounted(() => {
+        active = false;
+        sequence++;
+        clearTimeout(timer);
+    });
+</script>
+<template>
+    <div class="round-records">
+        <section class="report-panel">
+            <h2>整体学习报告</h2>
+            <p v-if="report" class="report-text">{{ report.report }}</p>
+            <p v-else>暂无已生成报告</p>
+            <small v-if="report"
+                >生成于 {{ new Date(report.generated_at * 1000).toLocaleString() }} · 数据截至
+                {{ new Date(report.data_cutoff * 1000).toLocaleString() }}</small
+            >
+            <NAlert v-if="reportError" type="error">{{ reportError }}</NAlert>
+            <NButton :loading="generating" :disabled="generating" @click="generate">{{
+                generating ? "报告生成中" : "生成 / 更新整体报告"
+            }}</NButton>
+            <NButton v-if="reportError" @click="readReport">重新读取已有报告</NButton>
+        </section>
+        <slot name="statistics" />
+        <section class="round-panel">
+            <h2 id="rounds-heading" tabindex="-1">分轮学习记录</h2>
+            <p>共 {{ total }} 轮 · {{ attempts }} 次实际作答（含变式）</p>
+            <NAlert v-if="error" type="error">{{ error }} <NButton @click="load()">重试</NButton></NAlert>
+            <p v-if="busy">加载中…</p>
+            <template v-if="!busy && !error">
+                <slot v-if="!total" name="legacy"><p>暂无分轮记录</p></slot>
+                <article v-for="row in rows" :key="row.id">
+                    <button
+                        class="round-toggle"
+                        :aria-expanded="expanded === row.id"
+                        @click="expanded === row.id ? (expanded = '') : expand(row)"
+                    >
+                        <strong
+                            >{{ row.knowledge_name }} · {{ sourceLabel(row.source) }} · {{ row.correct }}/{{
+                                row.total
+                            }}
+                            · {{ new Date(row.submitted_at * 1000).toLocaleString("zh-CN") }}</strong
+                        ><span>{{ expanded === row.id ? "收起" : "查看题目" }}</span>
+                    </button>
+                    <p>
+                        独立结果 {{ row.corrections.independent_correct }}/{{ row.total }} · 必需订正
+                        {{ row.corrections.corrected }}/{{ row.corrections.required }} · 提示补证
+                        {{ row.corrections.hint_supplemented }}/{{ row.corrections.optional_hint_total }}
+                    </p>
+                    <div v-if="expanded === row.id">
+                        <NAlert v-if="detailError" type="error"
+                            >{{ detailError }} <NButton @click="expand(row)">重试详情</NButton></NAlert
+                        >
+                        <p v-else-if="!details[row.id]">正在读取题目…</p>
+                        <RoundQuestion
+                            v-for="q in details[row.id]?.questions || []"
+                            :key="q.question_key"
+                            :question="q"
+                            @report="emit('report', { round: row, question: $event })"
+                        />
+                    </div>
+                </article>
+            </template>
+            <NButton :disabled="busy || offset === 0" @click="load(offset - 20)">上一页</NButton>
+            <NButton :disabled="busy || offset + 20 >= total" @click="load(offset + 20)">下一页</NButton>
+        </section>
+    </div>
+</template>
+<style scoped>
+    .round-toggle {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        width: 100%;
+        cursor: pointer;
+        padding: 0;
+    }
+    .round-toggle strong {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .round-toggle span {
+        flex-shrink: 0;
+        color: var(--pine);
+    }
+    .report-panel,
+    .round-panel {
+        background: white;
+        border: 1px solid var(--edge);
+        border-radius: 18px;
+        padding: 20px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .round-records {
+        display: grid;
+        gap: 20px;
+    }
+    article {
+        padding: 18px 0;
+        border-bottom: 1px solid #e7eeeb;
+    }
+    .report-text {
+        white-space: pre-wrap;
+        line-height: 1.8;
+    }
+    small {
+        display: block;
+        color: #667870;
+        margin-bottom: 12px;
+    }
+</style>

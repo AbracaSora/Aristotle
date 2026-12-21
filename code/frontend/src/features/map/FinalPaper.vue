@@ -169,6 +169,7 @@
 
     // 生成请求重试沿用请求编号。拿到试卷 ID 后只刷新该卷。
     const submission = ref("");
+    let submittedAnswers: { question_key: string; selected_option_id: string }[] | undefined;
     const createId = ref("");
     let createdId = "";
     async function generate() {
@@ -187,7 +188,7 @@
         });
         if (!alive) return;
         const previous = props.entry?.previousVersion ?? sheets.value[0]?.version ?? 0;
-        if (!row.test_id || !(row.version > previous) || row.status === "submitted") {
+        if (!row.test_id || row.version < previous || row.status === "submitted") {
             createId.value = "";
             throw new Error("未取得新试卷，请返回地图刷新后再试。");
         }
@@ -201,15 +202,16 @@
         if (!current || current.questions.some((q) => !draft.value[q.key])) return;
         await run(async () => {
             submission.value ||= createRequestId();
+            submittedAnswers ||= current.questions.map((q) => ({
+                question_key: q.key,
+                selected_option_id: draft.value[q.key],
+            }));
             const result = await props.call<NonNullable<Paper["result"]>>(
                 "/ai-tests/" + current.test_id + "/submit",
                 "POST",
                 {
                     submission_id: submission.value,
-                    answers: current.questions.map((q) => ({
-                        question_key: q.key,
-                        selected_option_id: draft.value[q.key],
-                    })),
+                    answers: submittedAnswers,
                 },
             );
             clear(current);
@@ -217,9 +219,19 @@
             current.status = "submitted";
             justPassed.value = result.passed;
             submission.value = "";
+            submittedAnswers = undefined;
             emit("changed");
             await read(current.test_id);
         });
+    }
+    async function abandon() {
+        if (!paper.value || submission.value) return;
+        await props.call(`/ai-tests/${paper.value.test_id}/abandon`, "POST");
+        clear(paper.value);
+        paper.value = undefined;
+        await listPapers();
+        emit("changed");
+        await generate();
     }
     onMounted(() => run(load));
     onBeforeUnmount(() => {
@@ -232,9 +244,12 @@
         <header v-if="!opened" class="paper-heading">
             <div>
                 <h4 id="paper-title" tabindex="-1">最终小测</h4>
-                <p v-if="!eligible && !sheets.length">完成全部预设题后可参加小测</p>
+                <p v-if="!eligible && !sheets.length">达到本知识点的小测资格后可参加</p>
                 <p v-else-if="paper?.result">{{ label(paper) }} · {{ paper.result.passed ? "已通过" : "未通过" }}</p>
-                <p v-else>共 5 题，答对 4 题即可通过</p>
+                <p v-else-if="paper?.rules">
+                    共 {{ paper.rules.question_count }} 题，通过线 {{ Math.round(paper.rules.pass_score * 100) }}%
+                </p>
+                <p v-else>按本知识点试卷规则作答，交卷后查看成绩</p>
             </div>
             <div class="paper-actions">
                 <NButton
@@ -292,6 +307,9 @@
             <span>{{ paper.error?.message || "此卷没有可作答的题目。" }}</span>
         </NAlert>
         <NAlert v-if="warning && opened" type="warning">{{ warning }}</NAlert>
+        <NButton v-if="opened && paper?.status === 'ready'" :disabled="busy || !!submission" @click="run(abandon)"
+            >放弃本卷并重开</NButton
+        >
         <FinalPaperPage
             v-if="opened && paper && (paper.status === 'ready' || paper.result)"
             :paper="paper"

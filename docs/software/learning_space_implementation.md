@@ -1,10 +1,8 @@
 # 知识地图学习空间、语义检索与真实模型接入
 
-更新：2026-11-08。本文说明本轮实现、使用方式与验证边界。学习内容仍为原有的少量自编演示内容，PDF 抽取及知识点候选关联仍保留 mock；不把界面或接口完成当作教学效果验证。
+当前管理员使用下方 [模型服务配置](#模型服务配置) 切换生成模型。学生端流程、正式资料导入和各用途授权分别见 [团队交接](student_backend_handoff.md)、[资料实现](materials_implementation.md) 和 [Micu 直连验证](records_implementation.md#micu-直连验证)。下列界面沿革和最初的探测结果保留 2026-11-08 的背景，不能用来判断当前页面或供应商。
 
-后续对照原始需求发现：真实模型配置与管理页面尚未统一，配额时区/数值、标注输入字段、整个任务的统一截止时间仍有偏差。本文的接口连通与样例验证不表示这些条目已满足；逐项证据见 [设计符合性检查](design_compliance_review_20261108.md)。
-
-## 主学习界面
+## 主学习界面（早期版本）
 
 学生登录后进入“学习地图”。节点为已发布知识点，带箭头的边为已维护的先修关系；布局只读取这些关系，不用 embedding 相似度生成先修边。节点叠加当前学生的证据状态，当前任务另有目标标记。
 
@@ -17,33 +15,39 @@
 - 公共资料来自 `learning_resources`；私人资料需属于当前用户、未删除且知识关联已确认。
 - 阅读/关键词检索留在服务端；语义检索需发送本次查询到 embedding 服务，界面要求明确确认。
 - 私人资料默认不允许模型处理。在“我的资料”逐份授权后，已确认片段才可参与外部 embedding 或解释；撤销关联、授权或删除会清理相关向量和已保存解释。
-- 长文本以 1200 字符片段、150 字符重叠处理，保留原页码/段落和字符位置。每批最多 8 个片段，每次索引最多 200 个片段；过大范围明确失败。
+- 长文本以 1200 字符片段、150 字符重叠处理，保留原页码/段落和字符位置。每批最多 8 个片段，手动范围索引最多 200 个片段。授权后的单文件自动索引分批执行，允许超过 200 个片段。
 - 索引同时记录来源身份、内容 hash、模型服务/模型/维度 namespace。文本改变或模型改变后，旧向量不能作为当前索引使用。
 - PostgreSQL 使用 pgvector 的实际 `vector` 类型和 `<=>` 余弦距离运算；SQLite 的 JSON/本地余弦只供隔离测试。当前采用小库精确搜索，尚未建立近似索引或完成检索质量评测。
 - 关键词、语义、混合三种模式明确区分；无服务、无有效索引或来源不可用时不把关键词结果伪装成语义命中。混合排序在向量候选中加入关键词权重，阈值仍是原型参数。
 
 ## 模型服务配置
 
-根 `.env`（Git 忽略）中分别配置：
+根目录的 [环境变量示例](../../.env.example) 提供了 Micu 和本机 BGE-M3 的组合。复制到 Git 忽略的 `.env`，为后端设置一份有效的生成服务密钥。可直接填写 `ARISTOTLE_LLM_API_KEY`，或在 `ARISTOTLE_LLM_API_KEY_FILE` 填写仅含密钥的本机文件路径。直接填写的非空值优先。地址和密钥不放进前端。
 
 ```dotenv
-ARISTOTLE_LLM_BASE_URL=https://<workspace>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
-ARISTOTLE_LLM_MODEL=qwen3.8-flash
-ARISTOTLE_LLM_API_KEY=<仅在本地填写>
-ARISTOTLE_EMBEDDING_BASE_URL=https://<workspace>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
-ARISTOTLE_EMBEDDING_MODEL=qwen3.7-text-embedding-flash
-ARISTOTLE_EMBEDDING_API_KEY=<仅在本地填写>
+ARISTOTLE_LLM_BASE_URL=https://www.micuapi.ai/v1
+ARISTOTLE_LLM_LOCAL=0
+ARISTOTLE_LLM_MODEL=deepseek-v4.1-flash
+ARISTOTLE_LLM_MODELS=deepseek-v4.1-flash,glm-5.3-flash
+ARISTOTLE_LLM_API_KEY=
+ARISTOTLE_LLM_API_KEY_FILE=
+ARISTOTLE_EMBEDDING_LOCAL=1
+ARISTOTLE_EMBEDDING_BASE_URL=http://127.0.0.1:11435/v1
+ARISTOTLE_EMBEDDING_MODEL=bge-m3:latest
+ARISTOTLE_EMBEDDING_API_KEY=
 ARISTOTLE_EMBEDDING_DIMENSIONS=1024
 ARISTOTLE_MODEL_TIMEOUT=30
 ARISTOTLE_MODEL_RETRIES=0
 ARISTOTLE_MODEL_DAILY_LIMIT=200
 ```
 
-地址须为服务根路径，适配器追加 `/chat/completions` 或 `/embeddings`。通用兼容请求使用 `max_tokens`；供应商要求不同字段时可设 `ARISTOTLE_LLM_TOKEN_FIELD=max_completion_tokens`。维度配置用于校验返回长度，不擅自发送供应商未必支持的降维参数。换模型或修改已加载变量后重启后端。
+地址须为服务根路径，适配器追加 `/chat/completions` 或 `/embeddings`。通用兼容请求使用 `max_tokens`，供应商要求不同字段时可设 `ARISTOTLE_LLM_TOKEN_FIELD=max_completion_tokens`。维度配置用于校验返回长度。修改环境变量后重启 API 和工作进程，确保二者使用相同配置。向量服务另见 [BGE-M3 启动步骤](local_bge.md)。
+
+管理员登录「系统管理 → 模型调用设置」，从默认模型和逗号分隔的候选中选择，点「保存配置」即可生效，无需重启。清空选择并保存后跟随默认值。模型名必须属于同一服务和凭据可访问的范围，答疑需要原生函数调用。若已保存的模型被移出候选，生成服务会报告配置无效，管理员需重新选择。页面显示的就绪状态只检查配置，调用历史可用于核实真实请求、用量和错误。
 
 必要时设置后端专用 `ARISTOTLE_MODEL_PROXY`；不改系统或 Git 代理。无鉴权的本地服务可显式设置对应 `ARISTOTLE_LLM_LOCAL=1` / `ARISTOTLE_EMBEDDING_LOCAL=1`，但私人资料的授权要求不变。前端仅获取就绪状态和模型名，不获取服务密钥。
 
-适配器使用兼容协议的真实 HTTP 调用。返回结果经 Pydantic 与业务校验；错误响应和日志不回传鉴权头或原始私人输入。调用记录保留输入 hash、模型、namespace、状态、预留请求数、实际请求数、供应商返回的用量和耗时，不保存提示正文。配额在 PostgreSQL 事务锁下预留：全局默认为每日 200 次、每用户最多 60 次（UTC 日）；失败和重试预留仍占额度，重试默认关闭、上限 1 次。此配额是实现保护，不是供应商账单核对或费用承诺。
+适配器使用兼容协议的真实 HTTP 调用。返回结果经 Pydantic 与业务校验，错误响应和日志不回传鉴权头或原始私人输入。调用记录保留输入 hash、模型、namespace、状态、预留请求数、实际请求数、供应商返回的用量和耗时，不保存提示正文。配额在 PostgreSQL 事务锁下预留，按北京时间自然日计算。全局默认每日 200 次，每用户最多 100 次。失败和重试预留仍占额度，重试默认关闭、上限 1 次。实际费用以服务商账单为准。
 
 ### 标注
 

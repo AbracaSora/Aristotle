@@ -9,8 +9,6 @@ from tempfile import TemporaryDirectory
 
 import httpx
 import uvicorn
-from sqlalchemy import select
-
 from aristotle_backend.app import active_graph, create_app
 from aristotle_backend.curriculum_publication import SUBJECT_IDS, publish_curriculum
 from aristotle_backend.curriculum_schemas import CurriculumPublication
@@ -18,6 +16,7 @@ from aristotle_backend.db import Question, User
 from aristotle_backend.design_seed import seed_design_flow
 from aristotle_backend.migrations import upgrade_database
 from aristotle_backend.seed import seed_demo
+from sqlalchemy import select
 
 
 def course_fixture(db):
@@ -81,7 +80,30 @@ def course_fixture(db):
 def fixture_response(request):
     payload = json.loads(request.content)
     content = json.loads(payload["messages"][-1]["content"])
-    if "question_count" in content:
+    names = {t["function"]["name"] for t in payload.get("tools", [])}
+    if payload["messages"][-1]["role"] == "tool":
+        result = {"answer": "请先区分物理表示和逻辑关系。"}
+        if "items" in content:
+            result["answer"] = content["items"][0]["text"] if content["items"] else "未找到对应资料"
+    elif "search_materials" in names and "笔记" in content.get("message", ""):
+        call = {
+            "type": "function",
+            "id": "materials",
+            "function": {"name": "search_materials", "arguments": json.dumps({"query": "逻辑结构"})},
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})
+    elif "learning_statistics" in names:
+        call = {
+            "type": "function",
+            "id": "stats",
+            "function": {"name": "learning_statistics", "arguments": "{}"},
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})
+    elif "data_cutoff" in content and "statistics" in content:
+        result = {"report": "根据有效提交生成的整体报告"}
+    elif "message" in content:
+        result = {"answer": "请先区分物理表示和逻辑关系。"}
+    elif "question_count" in content:
         result = {
             "questions": [
                 {
@@ -112,11 +134,14 @@ if __name__ == "__main__":
         ARISTOTLE_ENV="test",
         ARISTOTLE_LLM_LOCAL="1",
         ARISTOTLE_LLM_MODEL="browser-fixture",
+        ARISTOTLE_LLM_MODELS="browser-fixture,second-fixture",
+        ARISTOTLE_LLM_API_KEY_FILE="",
         ARISTOTLE_LLM_BASE_URL="http://127.0.0.1",
         ARISTOTLE_LLM_API_KEY="",
         ARISTOTLE_EMBEDDING_BASE_URL="",
         ARISTOTLE_EMBEDDING_API_KEY="",
         ARISTOTLE_MODEL_PROXY="",
+        ARISTOTLE_MODEL_RETRIES="0",
         ARISTOTLE_INLINE_WORKER="1",
     )
     with TemporaryDirectory() as directory:
@@ -128,9 +153,14 @@ if __name__ == "__main__":
         seed_design_flow(app.state.sessions)
         with app.state.sessions() as db:
             demo_user = db.get(User, "student2")
-            for name in ("pdf-reader", "review-learner"):
+            for name in ("pdf-reader", "review-learner", "map-check"):
                 db.add(User(id=name, username=name, role="student", password_hash=demo_user.password_hash))
-            course_fixture(db)
+            if os.getenv("ARISTOTLE_E2E_MASTERY") == "1":
+                from mastery_fixture import mastery_fixture
+
+                mastery_fixture(db)
+            else:
+                course_fixture(db)
         worker = subprocess.Popen(
             [sys.executable, "-m", "aristotle_backend.import_worker"],
             env={**os.environ, "ARISTOTLE_DATABASE_URL": url},

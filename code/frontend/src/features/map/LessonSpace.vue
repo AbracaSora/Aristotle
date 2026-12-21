@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { questionContext } from "./masterySheet";
     import { ref, onBeforeUnmount, onMounted, watch } from "vue";
     import { ArrowLeft, ChevronDown, CircleCheck, LockKeyhole } from "lucide-vue-next";
     import { courseLabel, type CourseCall, type CourseProgress } from "./course";
@@ -23,9 +24,11 @@
         openPaper();
     });
     watch(paperOpen, (open) => {
+        questionContext(null);
         if (directId && !open) emit("back");
     });
 
+    const adaptive = ref(false);
     const progress = ref(props.lesson.before[point.id]);
     // 只在尚未作答时介绍知识点，确认后再挂载预设练习。
     const introducing = ref(!directId && progress.value.completed_count === 0);
@@ -65,7 +68,10 @@
         }
     }
 
-    onBeforeUnmount(() => ticket++);
+    onBeforeUnmount(() => {
+        ticket++;
+        questionContext(null);
+    });
 </script>
 <template>
     <section class="lesson" aria-label="知识点答题">
@@ -106,6 +112,7 @@
                 :syncing="syncing || !!error"
                 @back="$emit('back')"
                 @changed="refresh"
+                @adaptive="adaptive = $event"
                 @results="showingResults = $event"
             />
             <details v-if="showingResults" v-show="!paperOpen" class="milestone">
@@ -116,7 +123,10 @@
                 </summary>
                 <div>
                     <h3>课程进度 · {{ courseLabel(progress) }}</h3>
-                    <span>各题最近一次答对 {{ progress.latest_correct_count }} 道</span>
+                    <span
+                        >{{ adaptive ? "本轮原题答对" : "各题最近一次答对" }}
+                        {{ progress.latest_correct_count }} 道</span
+                    >
                 </div>
             </details>
             <KeepAlive>

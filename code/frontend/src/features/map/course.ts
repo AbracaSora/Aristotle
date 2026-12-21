@@ -89,6 +89,10 @@ export interface CourseFeedback {
 }
 
 export interface PresetTask {
+    policy_version?: string;
+    stage?: string | null;
+    draft_answers?: Record<string, string>;
+    draft_revision?: number;
     id: string;
     questions: CourseQuestion[];
     attempts: CourseFeedback[];
@@ -105,8 +109,8 @@ export async function openPreset(call: CourseCall, knowledgeId: string, previous
     if (!task.questions.length || !("next_question_key" in task)) {
         throw new Error("当前知识点暂无预设练习，请返回地图刷新课程。");
     }
-    if (task.next_question_key) return { task, review: false };
-    const retry = await call<PresetTask>("/tasks/" + task.id + "/retry-preset", "POST");
+    if (task.policy_version === "mastery-v4" || task.next_question_key) return { task, review: false };
+    const retry = await retryPreset(call, task.id);
     return { task: retry, review: true };
 }
 
@@ -129,4 +133,8 @@ export interface Paper extends PaperRef {
         events: { event_id: string; type: "ai_test_submitted" | "knowledge_mastered"; occurred_at: string }[];
         learning_feedback: { summary: string; suggestions: string[]; source: "ai" | "rule" };
     } | null;
+}
+
+export function retryPreset(call: CourseCall, taskId: string) {
+    return call<PresetTask>("/tasks/" + taskId + "/retry-preset", "POST");
 }

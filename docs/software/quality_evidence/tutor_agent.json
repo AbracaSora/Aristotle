@@ -1,0 +1,164 @@
+{
+  "scope": "Local working tree. Synthetic questions and notes. No remote CI or live deployment result.",
+  "langgraph": "1.3.5",
+  "before": {
+    "tool_call": "1 failed in 0.74s",
+    "plain_reply": "2 failed, 20 deselected in 1.32s"
+  },
+  "codex_session": {
+    "transport": "Current Codex conversation via manual relay to TestClient in an isolated PostgreSQL schema. The model decisions are supplied by this conversation, not an application API credential. Elapsed times include relay time.",
+    "fixture": "Synthetic 栈 in a five-question legacy test fixture. Not the published question bank.",
+    "cases": [
+      {
+        "message": "查一下这个知识点的直接后继是什么？只写名称。",
+        "status": 200,
+        "response": {
+          "answer": "栈的应用",
+          "sources": [
+            "knowledge",
+            "knowledge_graph"
+          ],
+          "tool_trace": [
+            "knowledge_graph"
+          ],
+          "references": []
+        },
+        "seconds": 6.1
+      },
+      {
+        "message": "我的笔记里用什么东西来解释后进先出？请查阅笔记，回答20字左右。",
+        "status": 200,
+        "response": {
+          "answer": "《栈的笔记》第 1 段用蓝色餐盘架举例。",
+          "sources": [
+            "knowledge",
+            "search_materials"
+          ],
+          "tool_trace": [
+            "search_materials"
+          ],
+          "references": [
+            {
+              "title": "栈的笔记",
+              "location": "第 1 段 · 字符 1–31"
+            }
+          ]
+        },
+        "seconds": 6.7
+      },
+      {
+        "message": "我现在能参加这个知识点的小测吗？请先查进度，若还没解锁小测，再看看我的笔记用什么例子解释后进先出。简短回答。",
+        "status": 200,
+        "response": {
+          "answer": "还不能参加小测，目前完成了 0/5 题。《栈的笔记》第 1 段用蓝色餐盘架举例，最后放上去的盘子最先拿走。",
+          "sources": [
+            "knowledge",
+            "progress",
+            "search_materials"
+          ],
+          "tool_trace": [
+            "learning_progress",
+            "search_materials"
+          ],
+          "references": [
+            {
+              "title": "栈的笔记",
+              "location": "第 1 段 · 字符 1–31"
+            }
+          ]
+        },
+        "seconds": 11.8
+      }
+    ],
+    "tools_observed": [
+      {
+        "role": "tool",
+        "tool_call_id": "q1",
+        "content": "{\"prerequisites\": [], \"successors\": [\"栈的应用\"]}"
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "q2",
+        "content": "{\"mode\": \"keyword\", \"items\": [{\"title\": \"栈的笔记\", \"location\": \"第 1 段 · 字符 1–31\", \"text\": \"课堂例子是蓝色餐盘架。最后放上去的盘子最先拿走，称为后进先出。\"}]}"
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "q3",
+        "content": "{\"mastery_status\": \"new\", \"unlocked\": true, \"prerequisite_qualified\": false, \"required_correct_count\": 4, \"preset_completed\": 0, \"preset_total\": 5, \"quiz_eligible\": false}"
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "q4",
+        "content": "{\"mode\": \"keyword\", \"items\": [{\"title\": \"栈的笔记\", \"location\": \"第 1 段 · 字符 1–31\", \"text\": \"课堂例子是蓝色餐盘架。最后放上去的盘子最先拿走，称为后进先出。\"}]}"
+      }
+    ],
+    "tables_compared_excluding_model_calls": 30,
+    "tables_changed": [],
+    "successful_audits": 7,
+    "initial_relay_timeout": {
+      "error": {
+        "message": "模型响应读取超过任务预算。"
+      }
+    }
+  },
+  "prior_local_model": {
+    "provider": "Existing local Qwen2.5 14B, CPU only. Stopped. No repeat live request.",
+    "pre_fix_failures": [
+      {
+        "status": 502,
+        "error": "模型返回格式或内容校验失败，未写入学习或发布状态。"
+      },
+      {
+        "status": 502,
+        "error": "模型返回格式或内容校验失败，未写入学习或发布状态。"
+      },
+      {
+        "status": 502,
+        "error": "无法在时间预算内连接模型服务。"
+      }
+    ],
+    "post_fix_offline_message_replay": [
+      200,
+      200
+    ],
+    "scope": "Replayed only the two tool calls with completed text replies. The third upstream request timed out, with no response to replay."
+  },
+  "controlled_tests": {
+    "backend": "450 passed, 1 skipped in 235.77s (0:03:55)",
+    "postgresql_related": "36 passed in 67.00s (0:01:06)",
+    "postgresql_schema_isolation": "1 passed in 0.42s",
+    "ui": "Tests  72 passed (72)",
+    "browser": [
+      "✓  1 tests/mastery/first-round.spec.ts:3:1 › 知识点首练保存两道草稿、续做、整卷提交并回看 (7.5s)",
+      "✓  2 tests/mastery/tutor.spec.ts:3:1 › 本题答疑绑定当前题，换题清空聊天与统计选择，不提交答案或记为平台提示 (5.0s)",
+      "✓  3 tests/mastery/tutor.spec.ts:60:1 › 助手显示本人授权资料的实际出处，撤权后不重发旧引文 (3.8s)",
+      "3 passed (25.1s)"
+    ],
+    "model": "Scripted OpenAI-compatible responses. LangGraph, application tools, authorization and database queries run normally."
+  },
+  "guardrails": true,
+  "review": {
+    "passed": true,
+    "base": "4b492927e1bca0e312079774ec434b8627719f72",
+    "batches": 64,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 4200
+  },
+  "changed": {
+    "changed_executable": 2214,
+    "covered": 2141,
+    "percent": 96.70280036133694
+  },
+  "agent_branch_coverage": {
+    "record_chat.py": 90.91,
+    "tutor_agent.py": 90.0,
+    "tutor_tools.py": 90.0
+  },
+  "security": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  },
+  "dependency_scan": "No known vulnerabilities found"
+}

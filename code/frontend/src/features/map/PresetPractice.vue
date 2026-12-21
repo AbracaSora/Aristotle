@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import MasteryPractice from "./MasteryPractice.vue";
     import { changeView } from "./viewChange";
     import { usePresetAnswers } from "./usePresetAnswers";
     import QuestionAssistant from "../../components/QuestionAssistant.vue";
@@ -16,7 +17,7 @@
         unlocked?: string[];
         syncing?: boolean;
     }>();
-    const emit = defineEmits<{ changed: []; back: []; results: [visible: boolean] }>();
+    const emit = defineEmits<{ adaptive: [value: boolean]; changed: []; back: []; results: [visible: boolean] }>();
 
     // 当前练习与答题状态
     const { task, question, selected, feedback, pendingId, reset, commit } = usePresetAnswers(props.call);
@@ -70,6 +71,7 @@
         await run(async () => {
             const result = await openPreset(props.call, props.knowledgeId, repeat ? task.value : undefined);
             reset(result.task);
+            emit("adaptive", result.task.policy_version === "mastery-v4");
             emit("results", false);
             if (result.review) message.info("本次为复习模式", { duration: 2500 });
         });
@@ -93,6 +95,15 @@
             <NSkeleton :repeat="4" height="48px" :sharp="false" style="margin-top: 12px" />
         </div>
         <NButton v-else-if="!task" @click="open(false)">重新加载题目</NButton>
+        <MasteryPractice
+            v-else-if="task.policy_version === 'mastery-v4'"
+            :initial="task"
+            :call="call"
+            :knowledge-id="knowledgeId"
+            @changed="emit('changed')"
+            @results="emit('results', $event)"
+            @back="emit('back')"
+        />
         <template v-else>
             <div v-if="question" class="practice-session" :key="task.id + question.key">
                 <form id="preset-answer" @submit.prevent="submit">

@@ -1,5 +1,7 @@
 # 原设计对齐：端到端流程原型
 
+> 本文保留当时的评审记录。2026-12-17 已撤销主动推荐，现行学习流程见[学生端交接](student_backend_handoff.md)。
+
 2026-11-08 学习空间更新：交互地图、pgvector、真实模型标注/解释及持久化 worker 已实现；PDF 抽取仍为 mock。下文保留阶段方案，当前边界与验收证据见 [学习空间实现](learning_space_implementation.md)。
 
 更新：2026-10-28。依据仓库原有 [功能需求规范](../requirements/functional_spec.md)、[问题定义](../requirements/problem_definition.md) 和 [非功能需求](../requirements/nonfunctional_spec.md)。本次实现覆盖流程和持久化，不修改原需求，不代表正式功能或非功能验收通过。

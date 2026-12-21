@@ -13,7 +13,7 @@ test("地图细分滑块可按名称操作并同步数量", async ({ page }) => 
 });
 
 test("学生在地图直接练习、请求 AI 提示和加练并返回原章节", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
 
     await page.getByRole("textbox", { name: "账号" }).fill("student1");
     await page.getByRole("textbox", { name: "密码" }).fill("demo-password");
@@ -66,7 +66,11 @@ test("学生在地图直接练习、请求 AI 提示和加练并返回原章节"
     for (let question = 0; question < 3; question += 1) {
         await expect(practice.locator("legend")).toContainText(`第 ${question + 1} 题`);
         const stem = await practice.locator("legend").innerText();
-        await practice.getByRole("radio").first().check();
+        await practice
+            .locator(".option-row")
+            .filter({ has: page.getByText(["一对一", "0", "连续存储空间"][question], { exact: true }) })
+            .getByRole("radio")
+            .check();
         await practice.getByRole("button", { name: "提交本题" }).click();
         await expect(practice.getByText(`本轮已答 ${question + 1} / 3 题`)).toBeVisible();
         await expect(practice.getByRole("status")).toContainText("正确选项");
@@ -117,7 +121,7 @@ test("仅有旧图谱时提示等待课程发布，不回退到诊断", async ({
     for (const path of ["subjects", "progress"]) {
         await page.route("**/api/v1/" + path, (route) => route.fulfill({ json: [] }));
     }
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: /进入学习空间/ }).click();
     await expect(page.getByText(/暂无已发布课程/)).toBeVisible();
     expect(calls).toEqual([]);
@@ -135,7 +139,7 @@ test("有图谱和已发布课程时只创建预设任务，断网重试和返�
             calls.push(r.url());
         if (r.method() === "POST" && r.url().endsWith("/tasks")) tasks.push(r.postDataJSON());
     });
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByLabel("账号", { exact: true }).fill(username);
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: /进入学习空间/ }).click();
@@ -180,7 +184,7 @@ test("地图用雾蓝和松绿色区分做完有错和全部正确", async ({ pa
         }
         await route.fulfill({ response, json: rows });
     });
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "进入学习空间", exact: true }).click();
     await page.getByRole("button", { name: "数据结构", exact: true }).click();
     await page.getByRole("button", { name: "线性结构与栈", exact: true }).click();
@@ -203,7 +207,7 @@ test("地图用雾蓝和松绿色区分做完有错和全部正确", async ({ pa
 
 test("手机列表与地图切换，键盘作答后从地图继续未完成练习", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.getByRole("link", { name: "注册学生账号" }).click();
     const password = crypto.randomUUID();
@@ -268,7 +272,7 @@ test("手机列表与地图切换，键盘作答后从地图继续未完成练�
 });
 
 test("调整窗口后科目指示条仍对准选中的科目", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "进入学习空间", exact: true }).click();
     const subjects = page.getByRole("navigation", { name: "科目" });
     await subjects.getByRole("button", { name: "数据结构" }).waitFor();

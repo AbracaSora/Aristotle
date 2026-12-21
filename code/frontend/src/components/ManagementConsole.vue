@@ -69,10 +69,22 @@
     interface ProviderSnapshot {
         settings: Record<string, unknown> & { mode: string };
         active_limits: typeof activeLimits.value;
+        generation: { models: string[]; model: string | null; configured: boolean; error?: string };
     }
+    const generation = ref<ProviderSnapshot["generation"] | null>(null);
 
     function showSettings(snapshot: ProviderSnapshot) {
-        settings.value = { ...snapshot.settings, mode: snapshot.settings.mode === "disabled" ? "disabled" : "live" };
+        settings.value = {
+            generation_model: null,
+            ...snapshot.settings,
+            mode: snapshot.settings.mode === "disabled" ? "disabled" : "live",
+        };
+        generation.value = snapshot.generation;
+        modelStatus.value = {
+            ...modelStatus.value,
+            generation: snapshot.generation,
+            enabled: snapshot.settings.mode !== "disabled",
+        };
         activeLimits.value = snapshot.active_limits;
     }
 
@@ -213,7 +225,7 @@
             }}
             · {{ modelStatus.enabled ? "允许显式调用" : "管理员已禁用" }}
         </p>
-        <p class="muted">服务地址、模型名和密钥由后端环境配置。</p>
+        <p class="muted">管理员可以切换生成模型。服务地址、密钥和向量模型由后端配置。</p>
         <details v-if="user.role === 'admin'">
             <summary>模型调用记录（不含问题或私人正文）</summary>
             <p v-for="c in modelCalls" :key="c.id">
@@ -404,6 +416,23 @@
     <template v-else-if="settings">
         <section class="panel">
             <h2>模型调用设置</h2>
+            <template v-if="generation">
+                <p>生成模型 · 当前配置为 {{ generation.model || "未选择" }}</p>
+                <NSelect
+                    data-testid="generation-model"
+                    v-model:value="settings.generation_model"
+                    :options="generation.models.map((model) => ({ label: model, value: model }))"
+                    :disabled="busy || !generation.models.length"
+                    clearable
+                    placeholder="跟随后端默认模型"
+                />
+                <p class="muted">
+                    保存后，答疑、提示、加练、变式订正、小测、考后反馈、学习报告、资料解释和认知标注共用所选模型。清空选择并保存可恢复默认。
+                </p>
+                <NAlert v-if="!generation.configured" type="warning">
+                    {{ generation.error || "生成服务尚未就绪，请检查后端的模型、服务地址和密钥配置。" }}
+                </NAlert>
+            </template>
             <NSelect
                 v-model:value="settings.mode"
                 :options="[

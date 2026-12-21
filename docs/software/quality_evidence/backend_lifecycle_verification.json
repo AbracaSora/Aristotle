@@ -1,0 +1,117 @@
+{
+  "recorded_at": "2026-12-21T02:57:00.444914+00:00",
+  "head": "4b492927e1bca0e312079774ec434b8627719f72",
+  "working_tree": true,
+  "scope": [
+    "code/backend/aristotle_backend",
+    "code/core_engine/aristotle_core"
+  ],
+  "source_sha256_sorted_path_space_sha256_lf": "86d8a083854d61304c8236bf44c9166c38296155b15bfc2b16480e77c9bbeb04",
+  "openapi_sha256": "b52d83c32a06acfc13e75289ba6a7c5ee40aa685bb390e2e9c50cc069c7aeac5",
+  "review_bundle_sha256": "2a4449b6f9d1379edf804f25d5ce51bf63748d2a8e125d511c8846f05da64a64",
+  "tool_versions": {
+    "pylint": "4.1.4",
+    "radon": "6.0.1",
+    "bandit": "1.9.4",
+    "coverage": "7.17.5",
+    "jscpd": "5.4.3",
+    "pytest-xdist": "3.9.0"
+  },
+  "passed": true,
+  "command_exit_codes": {
+    "compile": 0,
+    "ruff": 0,
+    "format": 0,
+    "types": 0,
+    "scans": 0,
+    "tests": 0,
+    "dependencies": 0
+  },
+  "sqlite": {
+    "pytest_addopts": "-n 3 --dist=load",
+    "summary": "426 passed, 1 skipped in 175.95s (0:02:55)"
+  },
+  "postgresql": {
+    "isolation": "test database, one schema per test",
+    "summary": "84 passed in 118.60s (0:01:58)",
+    "tests": [
+      "tests/integration/curriculum/test_lifecycle_connections.py",
+      "tests/integration/curriculum/test_lifecycle_integrity.py",
+      "tests/integration/curriculum/test_material_scopes.py",
+      "tests/integration/curriculum/test_adaptive_flow.py",
+      "tests/integration/curriculum/test_platform_hints.py",
+      "tests/integration/test_learning_records.py",
+      "tests/integration/test_database_migration.py",
+      "tests/integration/test_pgvector_schema_isolation.py",
+      "tests/integration/test_mineru.py"
+    ]
+  },
+  "model_transport": "simulated",
+  "resource_demo": {
+    "graph_version": "resource-demo-ed5b5bec955a",
+    "ready_count": 0,
+    "total": 203,
+    "legacy_count": 203
+  },
+  "coverage": {
+    "changed": {
+      "changed_executable": 2005,
+      "covered": 1933,
+      "percent": 96.40897755610973
+    },
+    "core_branches": [
+      {
+        "file": "code/core_engine/aristotle_core/policy.py",
+        "percent": 100.0,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/curriculum.py",
+        "percent": 85.29411764705883,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/curriculum_publication.py",
+        "percent": 86.84210526315789,
+        "branches": 114
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_tests.py",
+        "percent": 84.61538461538461,
+        "branches": 26
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_generation.py",
+        "percent": 91.17647058823529,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_papers.py",
+        "percent": 89.47368421052632,
+        "branches": 38
+      },
+      {
+        "file": "code/backend/aristotle_backend/providers.py",
+        "percent": 89.65517241379311,
+        "branches": 58
+      }
+    ]
+  },
+  "review": {
+    "passed": true,
+    "base": "4b492927e1bca0e312079774ec434b8627719f72",
+    "batches": 62,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 3876
+  },
+  "structure_findings": 0,
+  "cycles": 0,
+  "duplicate_blocks": 0,
+  "bandit": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  },
+  "unresolved_secret_findings": 0
+}

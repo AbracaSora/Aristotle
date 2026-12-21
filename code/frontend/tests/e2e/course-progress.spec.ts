@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { explain, readStep } from "./fixtures/student-demo";
 
 test("全部答错仍锁定，订正两题解锁，最终小测通过才显示掌握", async ({ page }) => {
+    if (!test.info().config.metadata.studentDemo) test.setTimeout(75_000);
     await page.goto("/");
     await page.getByRole("textbox", { name: "账号" }).fill("student2");
     await page.getByRole("textbox", { name: "密码" }).fill("demo-password");
@@ -73,15 +74,21 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     const practice = entry.getByRole("region", { name: "课程预设练习" });
     await expect(practice.locator("legend")).toBeVisible();
     expect(tasks).toHaveLength(1);
-    const correctIds: string[] = [];
+    const correctTexts = ["一对一", "0", "连续存储空间"];
+    const wrongTexts = ["一对多", "1", "必须不连续"];
     for (let i = 0; i < 3; i++) {
-        // The published three baseline linear questions all have A as their correct option.
+        // Select by frozen option text; displayed option order may change per task.
         await expect(practice.locator("legend")).toContainText(`第 ${i + 1} 题`);
         await readStep(practice.locator("legend"), "question");
-        await practice.getByRole("radio").nth(1).check();
+        await practice
+            .locator(".option-row")
+            .filter({ has: page.getByText(wrongTexts[i], { exact: true }) })
+            .getByRole("radio")
+            .check();
         await practice.getByRole("button", { name: "提交本题" }).click();
         await expect(practice.getByRole("status")).toContainText("答错了");
-        await expect(practice.getByRole("status")).toContainText("你选了 B，正确选项 A");
+        await expect(practice.getByRole("status")).toContainText("你选了");
+        await expect(practice.locator(".right .option-text")).toHaveText(correctTexts[i]);
         await expect(practice.locator(".wrong")).toContainText("你的选择");
         await expect(practice.locator(".right")).toContainText("正确答案");
         await expect(practice.getByRole("status")).not.toContainText("本题考查");
@@ -99,7 +106,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
         await readStep(practice.getByRole("status"), "feedback");
         const match = (await practice.getByRole("status").innerText()).match(/正确选项 ([A-H])/);
         expect(match).toBeTruthy();
-        correctIds.push(match![1]);
+
         await practice.getByRole("button", { name: i < 2 ? "下一题" : "查看本轮结果" }).click();
     }
     const progressDetails = entry.locator(".milestone summary");
@@ -122,12 +129,13 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await root.getByRole("button", { name: "订正练习" }).click();
     await expect(page.getByText("本次为复习模式", { exact: true })).toBeVisible();
     await expect(practice.getByText("本轮已答 0 / 3 题")).toBeVisible();
-    for (const [i, id] of correctIds.slice(0, 2).entries()) {
+    for (let i = 0; i < 2; i++) {
         await expect(practice.locator("legend")).toContainText(`第 ${i + 1} 题`);
         await readStep(practice.locator("legend"), "question");
         await practice
+            .locator(".option-row")
+            .filter({ has: page.getByText(/^(一对一|0|连续存储空间)$/) })
             .getByRole("radio")
-            .nth(id.charCodeAt(0) - 65)
             .check();
         await practice.getByRole("button", { name: "提交本题" }).click();
         await expect(practice.getByText(`本轮已答 ${i + 1} / 3 题`)).toBeVisible();
@@ -136,7 +144,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     }
     await map();
     await expect(child.getByRole("button", { name: "开始学习" })).toBeEnabled();
-    await expect(child).toContainText("推荐下一步");
+    await expect(child).not.toContainText(/推荐起点|推荐下一步/);
     await expect(child.locator(".prerequisites")).toBeHidden();
     const toggle = child.locator(".point-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -152,7 +160,11 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     const paper = entry.getByRole("region", { name: "最终小测" });
     await expect(entry.locator(".milestone")).toHaveCount(0);
     await expect(paper).toHaveCount(0);
-    await practice.getByRole("radio").nth(1).check();
+    await practice
+        .locator(".option-row")
+        .filter({ has: page.getByText(/^(一对多|1|必须不连续)$/) })
+        .getByRole("radio")
+        .check();
     await practice.getByRole("button", { name: "提交本题" }).click();
     const results = practice.getByRole("button", { name: "查看本轮结果" });
     await expect(results).toBeVisible();
@@ -175,7 +187,10 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     const previous = paper.getByRole("button", { name: "上一题" });
     const next = paper.getByRole("button", { name: "下一题" });
     const handIn = paper.getByRole("button", { name: "提交整卷" });
-    const first = paper.getByRole("radio").first();
+    const first = paper
+        .locator(".option-row")
+        .filter({ has: page.getByText("栈顶", { exact: true }) })
+        .getByRole("radio");
     const submissions: string[][] = [];
     page.on("request", (request) => {
         if (request.url().endsWith("/submit") && request.method() === "POST") {
@@ -188,7 +203,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     });
     await expect(previous).toBeDisabled();
     await expect(handIn).toHaveCount(0);
-    await paper.getByRole("radio").last().check();
+    await paper.locator(".option-row").filter({ hasText: "栈底" }).getByRole("radio").check();
     await next.click();
     await expect(paper.locator("legend")).toContainText("第 2 题");
     await expect(first).not.toBeChecked();
@@ -198,7 +213,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await paper.getByRole("button", { name: "继续小测" }).click();
     await expect(paper.locator("legend")).toContainText("第 2 题");
     await previous.click();
-    await expect(paper.getByRole("radio").last()).toBeChecked();
+    await expect(paper.locator(".option-row").filter({ hasText: "栈底" }).getByRole("radio")).toBeChecked();
     await first.check();
     await next.click();
     await next.click();

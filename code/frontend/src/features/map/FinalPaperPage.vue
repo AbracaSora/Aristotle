@@ -1,10 +1,10 @@
 <script setup lang="ts">
-    import { computed, ref, onMounted, watch } from "vue";
+    import { computed, ref, onMounted, onBeforeUnmount, watch } from "vue";
     import { ArrowLeft, ArrowRight } from "lucide-vue-next";
     import { NButton, NModal } from "naive-ui";
     import type { CourseCall, Paper } from "./course";
     import PracticeQuestion from "./PracticeQuestion.vue";
-    import QuestionAssistant from "../../components/QuestionAssistant.vue";
+    import { questionContext } from "./masterySheet";
     import ReviewDisclosure from "../../components/ReviewDisclosure.vue";
     const props = defineProps<{
         paper: Paper;
@@ -55,9 +55,8 @@
     const assistantQuestion = computed(
         () => props.paper.questions.find((q) => q.key === focusedKey.value) ?? props.paper.questions[0],
     );
-    const feedback = computed(() =>
-        props.paper.result?.feedback.find((f) => f.question_key === assistantQuestion.value?.key),
-    );
+    watch([index, focusedKey, () => props.paper.test_id], () => questionContext(null));
+    onBeforeUnmount(() => questionContext(null));
     const events = computed(() =>
         Array.from(new Map((props.paper?.result?.events ?? []).map((e) => [e.event_id, e])).values()),
     );
@@ -67,19 +66,9 @@
         <h2 ref="title" tabindex="-1">
             小测结果<span v-if="displayNumber"> · 第 {{ displayNumber }} 卷</span>
         </h2>
-        <QuestionAssistant
-            inline
-            v-if="assistantQuestion"
-            trigger-label="追问解析"
-            :key="assistantQuestion.key"
-            :chosen="assistantQuestion.options.find((o) => o.id === feedback?.selected_option_id)?.text"
-            :stem="assistantQuestion.stem"
-            :knowledge-id="knowledgeId"
-            :options="assistantQuestion.options.map((o) => o.text)"
-            :call="call"
-            :correct="feedback?.correct"
-            :explanation="feedback?.explanation"
-        />
+        <NButton v-if="assistantQuestion" @click="questionContext('final:' + paper.test_id, assistantQuestion.key)"
+            >追问解析</NButton
+        >
     </header>
     <div v-if="paper.status === 'ready' && current" ref="stage" tabindex="-1" class="practice-stage">
         <div class="practice-session">

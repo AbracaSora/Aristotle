@@ -7,12 +7,29 @@ export class ApiError extends Error {
     }
 }
 
+export function requestTimeout(path: string, method: string, upload = false) {
+    if (upload) return 120000;
+    if (
+        method === "POST" &&
+        (path === "/learning-assistant" ||
+            path === "/retrieval/search" ||
+            path.includes("/hints/") ||
+            path.endsWith("/submit") ||
+            /\/ai-(tests|practices)$/.test(path))
+    )
+        return 75000;
+    return 15000;
+}
+
 export function createApiClient(token = "", base = import.meta.env.VITE_API_BASE_URL || "/api/v1") {
     return {
         async request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
             let response: Response;
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), path === "/retrieval/search" ? 65000 : 15000);
+            const timeout = setTimeout(
+                () => controller.abort(),
+                requestTimeout(path, method, body instanceof FormData),
+            );
             const form = body instanceof FormData;
             try {
                 response = await fetch(base + path, {

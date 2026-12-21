@@ -5,18 +5,22 @@ async function openMap(page: Page) {
     const account = { username: "motion_" + Date.now(), password: crypto.randomUUID() };
     const response = await page.request.post("/api/v1/auth/register", { data: account });
     expect(response.ok()).toBeTruthy();
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByLabel("账号", { exact: true }).fill(account.username);
     await page.getByLabel("密码", { exact: true }).fill(account.password);
     await page.getByRole("button", { name: "进入学习空间", exact: true }).click();
+    await expect(page.getByRole("region", { name: "408 课程地图" })).toBeVisible({ timeout: 15000 });
     const canvas = page.frameLocator("iframe").getByRole("img");
+    await expect(canvas).toBeVisible();
     await expect
-        .poll(() =>
-            canvas.evaluate((node) => {
-                const image = node as HTMLCanvasElement;
-                const pixel = image.getContext("2d")!.getImageData(0, 0, 1, 1);
-                return pixel.data[3];
-            }),
+        .poll(
+            () =>
+                canvas.evaluate((node) => {
+                    const image = node as HTMLCanvasElement;
+                    const pixel = image.getContext("2d")!.getImageData(0, 0, 1, 1);
+                    return pixel.data[3];
+                }),
+            { timeout: 15000 },
         )
         .toBe(255);
     return canvas;
@@ -102,8 +106,9 @@ test("桌面换题按新题号更新，过渡期间操作区和题目分别由�
     expect(position!.y - last!.y - last!.height).toBeCloseTo(40, 0);
     await expect(quiz).toHaveCSS("box-shadow", "none");
     await expect(rows.first()).toHaveCSS("border-radius", "0px");
-    await rows.first().locator(".option-text").click();
-    await expect(quiz.getByRole("radio").first()).toBeChecked();
+    const correct = rows.filter({ has: page.getByText("一对一", { exact: true }) }).getByRole("radio");
+    await correct.check();
+    await expect(correct).toBeChecked();
     await expect.poll(() => submit.boundingBox()).toEqual(position);
     await submit.click();
     await expect(quiz.getByRole("status")).toContainText("答对了");
@@ -147,7 +152,11 @@ test("窄屏答错后解析完整显示在操作栏上方", async ({ page }) => 
     await openMap(page);
     const quiz = await enterLinear(page);
     await page.setViewportSize({ width: 320, height: 568 });
-    await quiz.getByRole("radio").nth(1).check();
+    await quiz
+        .locator(".option-row")
+        .filter({ has: page.getByText("一对多", { exact: true }) })
+        .getByRole("radio")
+        .check();
     await quiz.getByRole("button", { name: "提交本题" }).click();
     const verdict = quiz.getByRole("status");
     await expect(verdict).toBeFocused();
@@ -171,7 +180,7 @@ test("地图指南可跳过和重开，跨章解锁只定位可练的先修点",
     await openMap(page);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("数据结构").click();
-    await expect(button("线性结构与栈")).toContainText("推荐起点");
+    await expect(button("线性结构与栈")).not.toContainText(/推荐起点|推荐下一步/);
     await expect(button("栈操作")).toContainText("待解锁");
     const guide = button("地图指南");
     await expect(guide).toHaveAttribute("aria-expanded", "true");

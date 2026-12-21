@@ -27,15 +27,7 @@
     } from "lucide-vue-next";
     import MapPaperEntry from "./MapPaperEntry.vue";
     import MapGuide from "./MapGuide.vue";
-    import {
-        chapterEdges,
-        marker,
-        practiceAction,
-        practiceHint,
-        prerequisiteTags,
-        reachablePrerequisite,
-        recommend,
-    } from "./mapGuidance";
+    import { chapterEdges, practiceAction, practiceHint, prerequisiteTags, reachablePrerequisite } from "./mapGuidance";
     import TerrainMap from "./TerrainMap.vue";
     import {
         canPractice,
@@ -70,19 +62,19 @@
         () => subjectPoints.value.filter((p) => progress.value[p.id]?.status === "mastered").length,
     );
 
-    // 最近学习与推荐
+    // 最近学习与目录浏览
     const recent = ref("");
     const storageKey = "aristotle:last-point:" + props.account;
     const beginner = computed(() => !Object.values(progress.value).some((row) => row.completed_count));
     const suggested = computed(() =>
-        recommend(chapter.value ? points.value : subjectPoints.value, progress.value, recent.value),
+        (chapter.value ? points.value : subjectPoints.value).find((p) => p.id === recent.value),
     );
     const lastChapter = computed(() => locations.value.get(recent.value)?.chapter.id);
     const recommendation = computed(() => {
         const point = suggested.value;
         if (!point) return;
         const id = chapter.value ? point.id : locations.value.get(point.id)?.chapter.id;
-        if (id) return { id, label: marker(point.id, progress.value, recent.value) };
+        if (id) return { id, label: "上次学习" };
     });
 
     // 章节与知识点卡片
@@ -316,12 +308,7 @@
             /* Storage is optional. */
         }
         if (!locations.value.has(recent.value) || !canPractice(progress.value[recent.value])) recent.value = "";
-        const fallback = recommend(
-            [...locations.value.values()].map((item) => item.point),
-            progress.value,
-            "",
-        );
-        const resume = locations.value.get(recent.value || fallback?.id || "");
+        const resume = locations.value.get(recent.value);
         return resume?.subject ?? subjects.value.find((s) => s.chapters.length) ?? subjects.value[0];
     }
 

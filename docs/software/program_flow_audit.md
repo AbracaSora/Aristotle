@@ -1,5 +1,7 @@
 # Aristotle 全程序流程核查 · 2026-12-08
 
+> 本文保留当时的评审记录。2026-12-17 已撤销主动推荐，现行学习流程见[学生端交接](student_backend_handoff.md)。
+
 核查对象是本地 master 的 d26cf8d 加当前工作区的章节初诊调整。本文用学生要完成的事串联页面、服务端、数据库和后续反馈。后半部列出可独立认领的修改项、验收动作和逐接口索引。
 
 [学生路径](#学生路径) · [状态与计算](#状态与计算) · [资料与模型](#资料与模型) · [维护与运行](#维护与运行) · [缺口及验收清单](#缺口及验收清单) · [验证记录](#验证记录) · [接口索引](#接口索引)
@@ -41,7 +43,7 @@
 | 验证是否掌握，查看往次试卷 | 已解锁且做完非空预设集后 → FinalPaper 创建个人小测 → 轮询 → 学生选完整卷后一次提交 → 获取逐题反馈、总分、事件；历史按版本翻页 | 页面当前传 5 题、通过线 0.8。生成时保存规则和示例快照；失败可新建版本；未通过可重测，通过后关闭新建。重放不重复记分。未交的选项只在页面内存，详见 08。 |
 | 回看做题记录、追问解释、举报错误 | HistoryList 按页取 history；已交作答可关联资料解释；选题目问题类型并提交 content-reports → 维护者处置 → 学生查看结果 | 公共题已退役时，历史保留版本和停用原因。任务轨迹按 TaskProgress 查询，最终小测另存个人卷历史。不同历史入口的边界见 07、10。 |
 
-实现入口：[页面编排](../../code/frontend/src/App.vue) · [章节和推荐的前端调用](../../code/frontend/src/useWorkflow.ts) · [地图与前驱导航](../../code/frontend/src/features/map/CurriculumMap.vue) · [学习流程路由](../../code/backend/aristotle_backend/learning_routes.py) · [课程路由](../../code/backend/aristotle_backend/curriculum_routes.py)。
+实现入口：[页面编排](../../code/frontend/src/App.vue) · [章节和推荐的前端调用（历史版本）](https://github.com/AbracaSora/Aristotle/blob/d26cf8d194809e00158e0df169408e945aeb4c0f/code/frontend/src/useWorkflow.ts) · [地图与前驱导航](../../code/frontend/src/features/map/CurriculumMap.vue) · [学习流程路由](../../code/backend/aristotle_backend/learning_routes.py) · [课程路由](../../code/backend/aristotle_backend/curriculum_routes.py)。
 
 ## 状态与计算
 
@@ -51,8 +53,8 @@
 | 是否做过章节初诊？ | 用户 × 章节 × 轮次；DiagnosticRound.selection、blueprint、status 和各段进度 | active → completed 或 superseded。当前章节成员与已完成初诊匹配才通过门槛。点的 retest 不填充章节初诊标志。切章、系统重建和题目退役应分别处理。 |
 | 系统对能力有什么证据？ | 用户 × 知识点，细分记忆、理解、应用、分析；使用已发布题目的有效 Attempt | 最近 14 天、每个稳定题号首次有效作答；对应轮次可截短窗口。点上少于 3 个不同题号为证据不足；达到 3 题、正确率至少 80% 且先修均为初步掌握才给 provisional，否则待巩固。维度有自己的题数、正确率和最后作答时间；维度够 3 题表示有多题证据。 |
 | 课程知识点学到哪里？ | 用户 × 知识点 × 当前预设集合及其版本 | 0 题完成为 new，部分为 learning，全做完为 covered；该集合有已通过的最终小测且仍满足完成条件为 mastered。空集合不算完成。地图摘要同时折叠出 locked、available、completed、mastered，页面结合已做题数显示练习中。 |
-| 哪些后继能进入？ | 每个直接前驱分别按当前集合的题目版本，取各题最近有效结果 | 全集非空、已全做、最近答对数 ≥ 向上取整(2×总题数÷3)。所有直接前驱均达标才开放。3 题全错是已完成但不达标，改对其中 2 题即可解锁；最近一次改错也会让后继重新锁定。前驱通过最终小测不是解锁条件。 |
-| 最近正确率与累计正确率为何不同？ | progress-detail 汇总当前预设题所有有效提交，同时统计每个版本的最近结果 | 累计准确率 = 历次答对数÷历次提交数，用于统计；最近答对的不同题数用于解锁。诊断窗口内首次有效结果用于学习证据。诊断若答的是当前预设题，也可计入预设完成；最终 AI 卷的答案保存在 FinalTest，不进入预设分母。 |
+| 哪些后继能进入？ | 每个直接前驱分别检查历史达标和小测通过记录 | 每个直接前驱各自曾经完成非空题集且当时按各题最近一次有效作答达到至少 2/3，或已通过该前驱最终小测。所有前驱分别达标后，后继永久解锁。 3 题首次全错只算完成。订正两题后取得资格，随后再次答错不撤销。 |
+| 最近正确率与累计正确率为何不同？ | progress-detail 汇总当前预设题所有有效提交，同时统计每个版本的最近结果 | 累计准确率 = 历次答对数÷历次提交数，用于统计；首次达标时按各题最近一次结果判断，之后正确数仍如实统计。诊断窗口内首次有效结果用于学习证据。诊断若答的是当前预设题，也可计入预设完成；最终 AI 卷的答案保存在 FinalTest，不进入预设分母。 |
 | 下一项安排怎样选？ | 章节内目标、可用认知题、近期作答、课程前驱门槛及个人资料 | 优先需要巩固，再补证据，再复习；同类目标考虑有题的维度缺口、近期练习和拓扑顺序。理解有多题支持而应用不足可转应用；连续应用困难且有合适来源可转阅读理解材料。选择结果随任务保存，不能凭一份阅读记录增加能力证据。 |
 | 为什么小测重试没有重复发卷或重复判分？ | FinalTest 固定用户、知识点、集合版本、卷版本、request_id、规则、题目和答案快照 | generating → ready 或 generation_failed，ready → submitted。创建和提交分别有幂等 ID。服务端按正确题数÷总题数与本卷阈值比较，先保存判分，再生成辅助评语；模型反馈失败保留规则建议及分数。 |
 | 一个“完成”会写哪些地方？ | 普通提交写 Attempt；分段完成写 TaskProgress、必要时更新 DiagnosticRound；小测写 FinalTest.result；资料阅读只动任务 | 课程进度和诊断状态从对应记录计算。UI 刷新地图、任务或历史是重新读取，不是第二次记分。注销、切章、退役、集合换版与新开复测各有独立的失效范围。 |
@@ -93,16 +95,16 @@
 |---|---|---|---|
 | 01 阻断 · 复测无题 | 已完成章初诊，开启“栈·应用”复测，在该维度题目全部下架后重建返回 409；请求推荐也返回 409，本章一直显示复测中 | [重建与推荐](../../code/backend/aristotle_backend/learning_routes.py#L145)共享活动轮次门槛。重建失败回滚，原轮次仍 active，界面只有重建。 | 让缺题的复测能安全终止并返回已有章计划。用“所有题退役、有替代题、另一章仍可用”三种情况验证，保留已交记录。 |
 | 02 状态口径 · 未答先降 | 栈应用初诊 3/3，点击开始复测，一题未答就从“3 题支持”变成“0 题、证据不足”；历史仍有原来的 9 次提交 | [证据窗口](../../code/backend/aristotle_backend/workflow.py#L57)从 active 轮次创建时刻切断旧证据，学习状态展示只读当前窗口。 | 分开展示“上次已完成评估”和“本轮收集进度”；验证开卷、答一题、退出、重建和交卷的前后值。何时用新证据更新正式展示是产品决策。 |
-| 03 功能差额 · 学生主动 AI 练习 | 学生想选“栈”，让系统再出几道新题并给反馈。当前只有固定预设练习和达标后的最终卷 | [408 交接稿](backend_handoff_objects_408.md#L152)提到日常 AI 变式练习，并规定它不能直接赋予 mastered。[节点组件](../../code/frontend/src/components/KnowledgeAiTestEntry.vue)只有两个出入口。 | 为日常变式明确发起时机、目标、题量、反馈、历史和失败重试；做完练习不会因这张练习卷取得最终小测的通过事件。是否影响诊断证据须有独立规则。 |
+| 03 功能差额 · 学生主动 AI 练习 | 学生想选“栈”，让系统再出几道新题并给反馈。当前只有固定预设练习和达标后的最终卷 | [408 交接稿](backend_handoff_objects_408.md#L152)提到日常 AI 变式练习，并规定它不能直接赋予 mastered。[节点组件（历史版本）](https://github.com/AbracaSora/Aristotle/blob/d26cf8d194809e00158e0df169408e945aeb4c0f/code/frontend/src/components/KnowledgeAiTestEntry.vue)只有两个出入口。 | 为日常变式明确发起时机、目标、题量、反馈、历史和失败重试；做完练习不会因这张练习卷取得最终小测的通过事件。是否影响诊断证据须有独立规则。 |
 | 04 功能差额 · 定位订正题 | 后继提示具体哪个前驱待达标，进入前驱只看到完成数、答对数和整组重练。历史可逐条翻，节点页不能直接列出“当前需订正的题” | [用户故事 S2](../requirements/user_stories.md#L8)明确说到“应订正哪几题”。[预设界面](../../code/frontend/src/features/map/PresetPractice.vue#L53)只处理下一题和整组重练。 | 前驱 3 题全错，能从锁定理由定位至这 3 题；订正 2 题后剩余列表和后继状态同步刷新，再次答错也能看见变化。 |
 | 05 接口错位 · 指定目标被忽略 | 同一学生同一章，先请求“线性结构·理解”，再明确请求“栈·应用”，两次均返回 201、同一任务 ID、线性结构·理解 | [推荐路由](../../code/backend/aristotle_backend/learning_routes.py#L165)先复用本章待处理任务，只核验该旧任务仍解锁。普通页面目前请求下一项通用推荐，针对知识点或认知目标的调用方会收到错目标。 | 对无目标的“继续”保持幂等。显式指定不同目标时，响应匹配新目标，或明确返回旧任务冲突并提供处理动作。分别验证换知识点、只换认知维度。 |
 | 06 运营阻断 · 学生弃卷阻止换版 | 学生卷为 ready、一直未交，维护者给该点发布新版预设集合返回 422；同一包在学生交卷后返回 200 | [发布校验](../../code/backend/aristotle_backend/curriculum_publication.py#L87)保护在途卷；ready 卷没有放弃、过期或管理员结单入口。单个学生可延迟该知识点换版。 | 在保留旧卷、分数与归属的前提下，明确弃卷或换版策略；验证旧卷未交、多人持卷、正常交卷、旧卷历史可查。 |
 | 07 功能差额 · AI 错题无法进入纠错流程 | 学生交完个人最终卷想报告某题答案问题。个人卷详情能看解析，统一历史仍只有原先的 5 条预设作答；用本人刚交的卷题报告返回 404 | [报告服务](../../code/backend/aristotle_backend/content_routes.py#L85)只认公共题 Attempt；[卷内判分](../../code/backend/aristotle_backend/final_papers.py#L138)存 FinalTest.result。卷页没有报告入口。 | 从已交卷逐题反馈提交问题，记录试卷版本和题键，让维护者可处理。保持私人试卷可见边界及冻结成绩，明确纠正后是否重新计分。 |
 | 08 体验改进 · 最终卷未交答案无法续填 | 同一学生刷新能找回原卷；已选但未交的选项会清空 | [FinalPaper](../../code/frontend/src/features/map/FinalPaper.vue#L12)只将 choices 保存在组件内，整卷交完才持久化。 | 若需要续答，同一用户同一卷刷新后恢复草稿；切用户、切卷不串答案，草稿不参与判分。 |
 | 09 功能差额 · 标签与学习统计只接了一部分 | 节点展示预设完成数、最近答对数和认知维度；课程标签字典、当前集合累计尝试数与累计准确率没有在该详情消费 | [交接分工](backend_handoff_objects_408.md#L288)要求前端统计与标签映射。[课程接口](../../code/backend/aristotle_backend/curriculum_routes.py#L69)提供 tags 和 progress-detail，节点组件只拿批量摘要。最终卷页面也没有展示每题的 AI 来源、审核标志和 Bloom 字段。 | 用三题多次订正的账号验证“累计正确率”和“最近答对数”并列且分母明确；用带内容标签、Bloom 标签的题核对中文标签和题源。 |
-| 10 显示差错 · 轨迹计数大于条目数 | 学生看到“最近 N 项”，展开后至多显示 12 项，无法继续查看这份轨迹中的第 13 项 | [接口](../../code/backend/aristotle_backend/learning_routes.py#L218)取最近 100 项，[页面](../../code/frontend/src/components/WorkflowWorkspace.vue#L218)显示数组总数但只渲染前 12 项。普通作答历史有自己的分页。 | 至少构造 13 个任务，对齐计数、列表和翻页，保留任务与单题作答的区别。 |
+| 10 显示差错 · 轨迹计数大于条目数 | 学生看到“最近 N 项”，展开后至多显示 12 项，无法继续查看这份轨迹中的第 13 项 | [接口](../../code/backend/aristotle_backend/learning_routes.py#L218)取最近 100 项，[页面（历史版本）](https://github.com/AbracaSora/Aristotle/blob/d26cf8d194809e00158e0df169408e945aeb4c0f/code/frontend/src/components/WorkflowWorkspace.vue#L218)显示数组总数但只渲染前 12 项。普通作答历史有自己的分页。 | 至少构造 13 个任务，对齐计数、列表和翻页，保留任务与单题作答的区别。 |
 | 11 会话状态 · 纠错草稿 | 在同一页面切换登录账号时，父组件重置答题弹层、地图目标等字段，未一并清除报告题键、类别和说明草稿 | [App 会话切换](../../code/frontend/src/App.vue#L170)与[报告表单](../../code/frontend/src/App.vue#L351)。这是浏览器表单局部状态；服务端另行校验报告归属。 | 清除或按用户隔离尚未提交的报告。验证退出、会话过期、切换账号及本人发出报告后的表单。 |
-| 12 接口交接差错 · 解释和 PDF 能力说明 | 从公开契约读到“PDF 仍为占位”；按旧的任务解释地址调用会得到 501，而学生页面的资料解释使用另一条已实现的接口 | [应用描述](../../code/backend/aristotle_backend/app.py#L81)、[旧路由](../../code/backend/aristotle_backend/learning_routes.py#L211)、[现行入口](../../code/frontend/src/components/SourceExplorer.vue#L66)。capabilities 的静态文案同样不能用来判定实际内容发布和恢复演练情况。 | 契约标出旧接口的用途和替代地址；按发布说明能走通真实文本 PDF → 确认来源 → 创建解释任务。 |
+| 12 接口交接差错 · 解释和 PDF 能力说明 | 从公开契约读到“PDF 仍为占位”；按旧的任务解释地址调用会得到 501，而学生页面的资料解释使用另一条已实现的接口 | [应用描述](../../code/backend/aristotle_backend/app.py#L81)、[旧路由](../../code/backend/aristotle_backend/learning_routes.py#L211)、[现行入口（历史版本）](https://github.com/AbracaSora/Aristotle/blob/d26cf8d194809e00158e0df169408e945aeb4c0f/code/frontend/src/components/SourceExplorer.vue#L66)。capabilities 的静态文案同样不能用来判定实际内容发布和恢复演练情况。 | 契约标出旧接口的用途和替代地址；按发布说明能走通真实文本 PDF → 确认来源 → 创建解释任务。 |
 | 13 验收环境 · 408 知识结构与题库 | 本机配置指向的业务库已到 0004，包含 19 个学习题版本、18 次作答、2 个开放范围。408 科目、章节、知识点、标准题和个人最终小测表均为 0 行 | 本轮在只读事务查库。仓库资源包可显式导入演示内容；[资源导入](../../code/backend/aristotle_backend/resource_seed.py#L124)把来源标为本地演示、未完成人工审核。自动化测试另外加载了一套科目、章节、知识点和题目样例。 | 试用环境先发布审核通过的 408 章节、知识点和预设题，并启动后台任务进程；用全新账号走完地图、前驱解锁和最终卷。分别验收数据库迁移和学习内容发布。 |
 | 14 内容差额 · 长初诊仍缺证据 | 24 个章节的随仓资源按当前蓝图组卷，每章 10–54 题。“网络层”18 个知识点、54 题，72 个维度组合中仍有 31 个零题，达到 3 题的组合数为 0 | 见下节实算。当前按“知识点 × 维度”各取最多三题，扩章会增加总题数；大量组合各有一两题，整卷长和单维度证据足是两个指标。 | 内容维护清单同时显示章节总题数、零题组合、1–2 题组合和达到 3 题组合；按试用章节补内容。若要限制首次时长，应另定先测哪些维度及后续补测流程。 |
 | 15 持续验证 · 浏览器回归未纳入前端 CI | 前端工作流执行类型检查、单测和构建。登录、PDF、解锁、发布、卷历史等 11 个浏览器场景需要另外执行 | [前端 CI](../../.github/workflows/frontend.yml)和[浏览器用例](../../code/frontend/tests/e2e)。本次在独立 Linux Chromium 中执行全部场景。 | 发布检查能给出端到端结果，失败保留场景、版本和 trace；核心路径另按需求覆盖移动视口、Safari、Edge 和键盘操作。 |
@@ -130,7 +132,7 @@
 | AC-01 首次学习 | 注册 → 选范围 → 无讲义做初诊 → 完成关卡 → 看下一步。[注册](../../code/frontend/tests/e2e/registration.spec.ts)、[学习流程](../../code/frontend/tests/e2e/learning-flow.spec.ts) | 浏览器主路径通过。真实用户的完成率和耗时需使用同一任务卡采集。 |
 | AC-02 个人讲义 | 上传 PDF → 手工确认关联 → 关键词查找 → 授权解释 → 查看页码 → 删除。[浏览器](../../code/frontend/tests/e2e/material-source.spec.ts)、[抽取与重试](../../tests/integration/test_pdf_import.py) | 来源与删除经过端到端验证；语义相关性属于内容评测，和 HTTP 成功是两项验收。 |
 | AC-03 标注与修订 | 建题 → 候选标注 → 批准或修订 → 新题版再次审核。[模型任务](../../tests/integration/test_model_assistance.py)、[候选审核界面](../../code/frontend/tests/e2e/content-review.spec.ts) | 流程和输出校验有回归。用于正式学习的每题仍需人工核验答案、解析和标签。 |
-| AC-04 认知建议 | 对比理解表现相近但应用表现不同的两个学生；阅读不增加证据；复测后进入下一项。[推荐闭环](../../tests/integration/test_design_flow.py)、[浏览器](../../code/frontend/tests/e2e/recommendation-journey.spec.ts) | 通用推荐主路径通过；显式指定另一目标、已经开始的复测及退役边界见 01、02、05。 |
+| AC-04 认知建议 | 对比理解表现相近但应用表现不同的两个学生；阅读不增加证据；复测后进入下一项。[推荐闭环](../../tests/integration/test_design_flow.py)、[浏览器](https://github.com/AbracaSora/Aristotle/blob/ef5d800/code/frontend/tests/e2e/recommendation-journey.spec.ts) | 通用推荐主路径通过；显式指定另一目标、已经开始的复测及退役边界见 01、02、05。 |
 | AC-05 内容不足 | 候选少于三题、某维度零题、全章无题、已分配题后续退役。[设计流程](../../tests/integration/test_design_flow.py)、[资源导入](../../tests/integration/test_resource_seed.py) | 已有提示和重建；整组退役阻断与库存实算见 01、14。 |
 | AC-06 外部失败 | 模型限流、超时、非法响应、配置失效、候选不能发布、判分成功而评语失败。[适配器边界](../../tests/integration/test_provider_boundaries.py)、[小测任务](../../tests/integration/curriculum/test_final_test_jobs.py) | 使用受控响应覆盖异常路径。真实供应商出题质量、时延与配额应使用授权的测试集另行计量。 |
 | AC-07 重试与归属 | 普通题提交超时重放、整卷重复创建/交卷、切换用户、作答及资料归属校验。[普通接口](../../tests/integration/test_api.py)、[最终卷](../../tests/integration/curriculum/test_final_tests.py)、[客户端会话](../../code/frontend/src/__tests__/integration-state.test.ts) | 状态写入有幂等保护；客户端报告草稿的生命周期见 11。 |

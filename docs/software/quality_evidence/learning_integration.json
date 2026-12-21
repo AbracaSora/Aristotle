@@ -1,0 +1,84 @@
+{
+  "passed": true,
+  "security": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  },
+  "review": {
+    "passed": true,
+    "base": "4b492927e1bca0e312079774ec434b8627719f72",
+    "batches": 62,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 3878
+  },
+  "diff_lines": 3878,
+  "commands": {
+    "compile": 0,
+    "ruff": 0,
+    "format": 0,
+    "types": 0,
+    "scans": 0,
+    "tests": 0,
+    "dependencies": 0
+  },
+  "changed": {
+    "changed_executable": 2007,
+    "covered": 1935,
+    "percent": 96.41255605381166
+  },
+  "core_branches": [
+    {
+      "file": "code/core_engine/aristotle_core/policy.py",
+      "percent": 100.0,
+      "branches": 34
+    },
+    {
+      "file": "code/backend/aristotle_backend/curriculum.py",
+      "percent": 85.29411764705883,
+      "branches": 34
+    },
+    {
+      "file": "code/backend/aristotle_backend/curriculum_publication.py",
+      "percent": 86.84210526315789,
+      "branches": 114
+    },
+    {
+      "file": "code/backend/aristotle_backend/final_tests.py",
+      "percent": 84.61538461538461,
+      "branches": 26
+    },
+    {
+      "file": "code/backend/aristotle_backend/final_generation.py",
+      "percent": 91.17647058823529,
+      "branches": 34
+    },
+    {
+      "file": "code/backend/aristotle_backend/final_papers.py",
+      "percent": 89.47368421052632,
+      "branches": 38
+    },
+    {
+      "file": "code/backend/aristotle_backend/providers.py",
+      "percent": 90.0,
+      "branches": 60
+    }
+  ],
+  "pytest": "427 passed, 1 skipped in 187.43s (0:03:07)",
+  "frontend": {
+    "unit": 72,
+    "mastery": {
+      "passed": 1,
+      "failed": 0
+    },
+    "existing": {
+      "passed": 32,
+      "failed": 3
+    },
+    "retry_with_browser_local_static_files": {
+      "passed": 4,
+      "failed": 0
+    }
+  }
+}

@@ -1,19 +1,7 @@
 <script setup lang="ts">
-    import { sourceLocation } from "./sourceLocation";
-    import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
-    import {
-        NConfigProvider,
-        NDropdown,
-        NButton,
-        NTag,
-        NAlert,
-        NEmpty,
-        NPopconfirm,
-        NSelect,
-        NInput,
-        NCheckbox,
-        zhCN,
-    } from "naive-ui";
+    import type { Round, RoundQuestionData } from "./features/records/roundTypes";
+    import { defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
+    import { NConfigProvider, NDropdown, NButton, NAlert, NSelect, NModal, NInput, zhCN } from "naive-ui";
     import { ArrowDown, ArrowLeft, Layers, LogOut, RefreshCw, PanelLeftOpen, PanelLeftClose } from "lucide-vue-next";
     import LoginPanel from "./components/LoginPanel.vue";
     import { useLearning } from "./useLearning";
@@ -22,15 +10,15 @@
     import "./features/map/student.css";
     import "./features/records/history.css";
 
-    import { levelLabels } from "./types";
-    import type { Material, ContentReport } from "./types";
+    import type { ContentReport } from "./types";
 
     // 按页面加载组件
     const HistoryStats = defineAsyncComponent(() => import("./features/records/HistoryStats.vue"));
     const HistoryList = defineAsyncComponent(() => import("./features/records/HistoryList.vue"));
     const CurriculumMap = defineAsyncComponent(() => import("./features/map/CurriculumMap.vue"));
-    const MaterialDialog = defineAsyncComponent(() => import("./components/MaterialDialog.vue"));
-    const MaterialImportPanel = defineAsyncComponent(() => import("./components/MaterialImportPanel.vue"));
+    const MaterialsWorkspace = defineAsyncComponent(() => import("./features/materials/MaterialsWorkspace.vue"));
+    const LearningRecords = defineAsyncComponent(() => import("./features/records/LearningRecords.vue"));
+    const TutorPanel = defineAsyncComponent(() => import("./components/TutorPanel.vue"));
     const LessonSpace = defineAsyncComponent(() => import("./features/map/LessonSpace.vue"));
     const ManagementConsole = defineAsyncComponent(() => import("./components/ManagementConsole.vue"));
 
@@ -47,7 +35,7 @@
 
     // 学习状态与请求
     const learning = useLearning();
-    const { user, graph, state, history, materials, error, busy, mutating } = learning;
+    const { user, state, history, error, busy, mutating } = learning;
     const flowLoading = ref(false);
 
     async function runAction(action: () => Promise<void>) {
@@ -69,11 +57,29 @@
     }
 
     // 学习记录页内导航
-    const attemptsHeading = ref<HTMLElement>();
-
+    const counts = ref({ total: 0, attempt_count: 0 });
+    const recordRefresh = ref(0);
     function showAttempts() {
-        attemptsHeading.value?.focus({ preventScroll: true });
-        attemptsHeading.value?.scrollIntoView({ block: "start" });
+        const header = document.getElementById(
+            !counts.value.total && history.value.total ? "legacy-heading" : "rounds-heading",
+        );
+        header?.focus({ preventScroll: true });
+        header?.scrollIntoView({ block: "start" });
+    }
+    async function reloadRecords() {
+        await refreshAll();
+        recordRefresh.value++;
+    }
+    const reportOrigin = ref<{ final_test_id?: string; practice_sheet_id?: string }>({});
+    function reportRound({ round, question }: { round: Round; question: RoundQuestionData }) {
+        const id = round.id.slice(round.id.indexOf(":") + 1);
+        const practice = question.practice_id || (round.id.startsWith("practice:") ? id : undefined);
+        openReport(question.question_key);
+        reportOrigin.value = practice
+            ? { practice_sheet_id: practice }
+            : round.id.startsWith("final:")
+              ? { final_test_id: id }
+              : {};
     }
 
     // 内容反馈
@@ -89,7 +95,7 @@
     }
 
     function openReport(key: string) {
-        if (key === reportKey.value) return;
+        reportOrigin.value = {};
         reportCategory.value = "answer";
         reportText.value = "";
         reportKey.value = key;
@@ -98,6 +104,7 @@
     async function reportContent() {
         await runAction(async () => {
             await learning.call("/content-reports", "POST", {
+                ...reportOrigin.value,
                 question_key: reportKey.value,
                 category: reportCategory.value,
                 message: reportText.value,
@@ -144,30 +151,6 @@
         if (typeof window !== "undefined") window.scrollTo(0, 0);
     });
 
-    // 学习资料
-    const materialOpen = ref(false);
-    const knowledgeOptions = computed(() =>
-        (graph.value?.nodes || []).map((node) => ({
-            label: node.name,
-            value: node.id,
-        })),
-    );
-
-    async function add(title: string, text: string, knowledgeId: string) {
-        if (await learning.addMaterial(title, text, knowledgeId)) materialOpen.value = false;
-    }
-
-    async function externalConsent(material: Material, allowed: boolean) {
-        await runAction(async () => {
-            await learning.call(`/materials/${material.id}/external-consent`, "PATCH", { allowed });
-            await learning.refresh();
-        });
-    }
-
-    function updateAssociation(material: Material, id: string) {
-        return learning.updateMaterial(material, id, false);
-    }
-
     // 账号切换与会话恢复
     watch(
         () => user.value?.id,
@@ -176,7 +159,7 @@
             reports.value = [];
             reportKey.value = "";
             reportText.value = "";
-            materialOpen.value = false;
+            counts.value = { total: 0, attempt_count: 0 };
             sidebarExpanded.value = false;
             lesson.value = undefined;
             page.value = homePage();
@@ -250,9 +233,15 @@
                         :node-props="() => ({ role: 'menuitem' })"
                         :options="[
                             { label: '学习记录', key: 'history' },
+                            { label: '我的资料', key: 'materials' },
                             { label: '退出登录', key: 'logout' },
                         ]"
-                        @select="(key) => (key === 'history' ? navigate('学习记录') : learning.logout())"
+                        @select="
+                            (key) =>
+                                key === 'logout'
+                                    ? learning.logout()
+                                    : navigate(key === 'history' ? '学习记录' : '我的资料')
+                        "
                     >
                         <button
                             class="avatar student-avatar"
@@ -306,15 +295,15 @@
                         <ManagementConsole :key="user.id" :user="user" :call="learning.call" />
                     </template>
                     <template v-else>
-                        <div v-if="!['学习地图', '知识点学习', '学习记录'].includes(page)" class="heading">
+                        <div v-if="page === '我的资料'" class="records-header">
+                            <button class="lesson-back" @click="returnToMap">
+                                <ArrowLeft :size="17" />返回学习地图
+                            </button>
                             <div>
                                 <h1>
                                     {{ page }}
                                 </h1>
                             </div>
-                            <NButton secondary :loading="busy" @click="refreshAll"
-                                ><template #icon> <RefreshCw :size="15" /> </template>刷新学习状态</NButton
-                            >
                         </div>
                         <NAlert v-if="!state" type="info" class="notice">{{
                             busy ? "正在读取学习数据…" : "尚未取得学习数据，请确认服务可用后刷新。"
@@ -327,127 +316,81 @@
                             :call="learning.call"
                             @back="returnToMap"
                         />
-                        <template v-else-if="page === '我的资料'">
-                            <div class="section-heading">
-                                <NButton type="primary" :disabled="!graph || mutating" @click="materialOpen = true"
-                                    >添加文字讲义</NButton
-                                >
-                            </div>
-                            <MaterialImportPanel
-                                :call="learning.call"
-                                :nodes="graph?.nodes || []"
-                                :materials="materials"
-                                :disabled="busy"
-                                @refresh="refreshAll"
-                            />
-                            <NEmpty
-                                v-if="!materials.length"
-                                description="还没有资料，添加一段笔记开始整理"
-                                class="empty"
-                            />
-                            <div class="cards">
-                                <article v-for="m in materials" :key="m.id" class="panel">
-                                    <NTag :type="m.confirmed ? 'success' : 'warning'">{{
-                                        m.confirmed ? "已确认关联" : "待确认关联"
-                                    }}</NTag>
-                                    <h3 class="material-title">{{ m.title }}</h3>
-                                    <p class="material-text">{{ m.text }}</p>
-                                    <NCheckbox
-                                        :checked="!!m.external_processing_allowed"
-                                        :disabled="flowLoading || mutating || !m.confirmed"
-                                        @update:checked="(allowed) => externalConsent(m, allowed)"
-                                        >允许 AI 检索和解释这份讲义的已确认片段</NCheckbox
-                                    >
-                                    <p class="muted">撤销授权后，引用这份讲义的 AI 解释将被清除。</p>
-                                    <template v-if="!m.chunks?.length"
-                                        ><label class="field"
-                                            >关联知识点
-                                            <NSelect
-                                                :value="m.knowledge_id"
-                                                :options="knowledgeOptions"
-                                                :disabled="mutating"
-                                                @update:value="(id) => updateAssociation(m, String(id))"
-                                            />
-                                        </label>
-                                        <p class="muted">
-                                            <template v-if="sourceLocation(m.source_location)"
-                                                >来源：{{ sourceLocation(m.source_location) }}<br /></template
-                                            >改变知识点后需要重新确认关联。
-                                        </p>
-                                    </template>
-                                    <div class="actions">
-                                        <NButton
-                                            v-if="!m.chunks?.length"
-                                            size="small"
-                                            :disabled="mutating"
-                                            @click="learning.updateMaterial(m, m.knowledge_id, !m.confirmed)"
-                                            >{{ m.confirmed ? "取消关联" : "确认关联" }}</NButton
-                                        >
-                                        <NPopconfirm
-                                            @positive-click="
-                                                async () => {
-                                                    await learning.removeMaterial(m.id);
-                                                    await refreshAll();
-                                                }
-                                            "
-                                            ><template #trigger>
-                                                <NButton quaternary type="error" size="small" :disabled="mutating"
-                                                    >删除</NButton
-                                                > </template
-                                            >删除这份讲义及后续引用？</NPopconfirm
-                                        >
-                                    </div>
-                                </article>
-                            </div>
-                        </template>
+                        <MaterialsWorkspace v-else-if="page === '我的资料'" :key="user.id" :call="learning.call" />
                         <div v-else-if="page === '学习记录'" class="records-page">
                             <header class="records-header">
                                 <button class="lesson-back" @click="returnToMap">
                                     <ArrowLeft :size="17" />返回学习地图
                                 </button>
                                 <h1>学习记录</h1>
-                                <button v-if="history.total" class="records-jump" @click="showAttempts">
-                                    作答记录 · {{ history.total }} <ArrowDown :size="16" />
+                                <button v-if="counts.total || history.total" class="records-jump" @click="showAttempts">
+                                    作答记录 · {{ counts.total ? counts.attempt_count : history.total }}
+                                    <ArrowDown :size="16" />
                                 </button>
-                                <NButton text :loading="busy" @click="refreshAll"
+                                <NButton text :loading="busy" @click="reloadRecords"
                                     ><template #icon><RefreshCw :size="15" /></template>刷新学习状态</NButton
                                 >
                             </header>
-                            <HistoryStats :key="user.id" :history="history" :call="learning.call" />
-                            <h2 ref="attemptsHeading" tabindex="-1">
-                                作答记录 <small>{{ history.total }}</small>
-                            </h2>
-                            <HistoryList :history="history" :busy="busy" @report="openReport" @more="learning.loadMore"
-                                ><template #report>
-                                    <section v-if="reportKey" class="report-form">
-                                        <h3>报告题目问题</h3>
-
-                                        <NSelect
-                                            v-model:value="reportCategory"
-                                            :options="[
-                                                { label: '答案问题', value: 'answer' },
-                                                { label: '解析问题', value: 'explanation' },
-                                                { label: '认知标签问题', value: 'label' },
-                                            ]"
-                                        />
-                                        <NInput
-                                            v-model:value="reportText"
-                                            type="textarea"
-                                            placeholder="说明你发现的问题"
-                                            aria-label="问题说明"
-                                        />
-                                        <div class="actions">
-                                            <NButton
-                                                type="primary"
-                                                :disabled="!reportText.trim() || flowLoading"
-                                                @click="reportContent"
-                                                >提交报告
-                                            </NButton>
-                                            <NButton @click="reportKey = ''">取消</NButton>
-                                        </div>
-                                    </section>
-                                </template></HistoryList
+                            <LearningRecords
+                                :key="user.id + ':' + recordRefresh"
+                                :call="learning.call"
+                                @report="reportRound"
+                                @counts="counts = $event"
                             >
+                                <template #statistics>
+                                    <details v-if="history.total" class="panel" :open="!counts.total">
+                                        <summary>普通练习统计 · {{ history.total }} 次作答</summary>
+                                        <HistoryStats :history="history" :call="learning.call" />
+                                    </details>
+                                </template>
+                                <template #legacy>
+                                    <h2 v-if="history.total" id="legacy-heading" tabindex="-1">作答记录</h2>
+                                    <HistoryList
+                                        :history="history"
+                                        :busy="busy"
+                                        @report="openReport"
+                                        @more="learning.loadMore"
+                                    />
+                                </template>
+                            </LearningRecords>
+                            <NModal
+                                :show="!!reportKey"
+                                preset="card"
+                                title="报告题目问题"
+                                style="width: min(500px, 94vw)"
+                                @close="reportKey = ''"
+                                @update:show="
+                                    (v) => {
+                                        if (!v) reportKey = '';
+                                    }
+                                "
+                            >
+                                <section class="report-form">
+                                    <NSelect
+                                        v-model:value="reportCategory"
+                                        :options="[
+                                            { label: '答案问题', value: 'answer' },
+                                            { label: '解析问题', value: 'explanation' },
+                                            { label: '认知标签问题', value: 'label' },
+                                        ]"
+                                    />
+                                    <NInput
+                                        v-model:value="reportText"
+                                        type="textarea"
+                                        placeholder="说明你发现的问题"
+                                        aria-label="问题说明"
+                                    />
+                                    <div class="actions">
+                                        <NButton
+                                            type="primary"
+                                            :disabled="!reportText.trim() || flowLoading"
+                                            @click="reportContent"
+                                            >提交报告
+                                        </NButton>
+                                        <NButton @click="reportKey = ''">取消</NButton>
+                                    </div>
+                                </section>
+                            </NModal>
                             <details v-if="reports.length" class="panel">
                                 <summary>我的问题报告 · {{ reports.length }} 项</summary>
                                 <p v-for="r in reports" :key="r.id">
@@ -468,13 +411,11 @@
                 </main>
             </div>
         </div>
-        <MaterialDialog
-            v-if="page === '我的资料'"
-            v-model:show="materialOpen"
-            :nodes="graph?.nodes || []"
-            :loading="mutating"
-            :error="error"
-            @save="add"
+        <TutorPanel
+            v-if="user?.role === 'student' && page === '知识点学习' && lesson"
+            :key="user.id + lesson.location.point.id"
+            :call="learning.call"
+            :point="lesson.location.point"
         />
     </NConfigProvider>
 </template>

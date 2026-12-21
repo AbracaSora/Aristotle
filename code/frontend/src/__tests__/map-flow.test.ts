@@ -164,6 +164,7 @@ it("学生从地图打开预设题时不提前加载小测，返回时保留章�
     app.mount(root);
 
     async function click(text: string) {
+        await vi.dynamicImportSettled();
         const item = await vi.waitFor(() => {
             const el = flat(root).find(
                 (n) => n.props.onClick && (label(n).trim() === text || n.props["aria-label"] === text),
@@ -174,6 +175,7 @@ it("学生从地图打开预设题时不提前加载小测，返回时保留章�
         item.props.onClick();
     }
     try {
+        await vi.waitFor(() => expect(label(root)).toContain("lin"));
         await click("栈与队列");
         expect(label(root)).not.toMatch(/预设练习与小测|当前学习安排/);
         const map = flat(root).find((n) => n.props.class === "atlas")!;

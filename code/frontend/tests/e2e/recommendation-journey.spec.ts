@@ -2,7 +2,7 @@ import { enterLinear, expectStudentRail } from "./fixtures/course";
 import { expect, test } from "@playwright/test";
 import { explain } from "./fixtures/student-demo";
 
-test("知识点作答后可查看画像、原题及报告问题", async ({ page }) => {
+test("部分交卷可查看普通练习统计、原题及报告问题", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("textbox", { name: "账号" }).fill("review-learner");
     await page.getByRole("button", { name: /进入学习空间/ }).click();
@@ -14,7 +14,7 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expectStudentRail(page);
     await sidebar.getByRole("button", { name: /的用户菜单/ }).click();
     await page.getByRole("menuitem", { name: "学习记录" }).click();
-    const stats = page.getByRole("region", { name: "全部作答统计" });
+    const stats = page.getByRole("region", { name: "普通练习统计" });
     await expect(stats).toContainText("累计作答");
     await expect(stats.getByRole("img", { name: /雷达图/ })).toBeVisible();
     const jump = page.getByRole("button", { name: "作答记录 · 1" });
@@ -25,10 +25,9 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expect(stats.getByText("基本概念", { exact: true }).first()).toBeVisible();
     await subject.click();
     await expect(subject).toHaveAttribute("aria-expanded", "false");
-    const portrait = page.getByRole("region", { name: "学习画像" });
-    await portrait.getByRole("button", { name: "为我生成画像" }).click();
-    await expect(portrait).toContainText("下一步练习");
-    await expect(portrait.getByRole("button", { name: "重新生成画像" })).toBeEnabled();
+    await expect(page.getByRole("heading", { name: "整体学习报告" })).toBeVisible();
+    await expect(page.getByText("暂无已生成报告")).toBeVisible();
+    await expect(page.getByRole("button", { name: "生成 / 更新整体报告" })).toBeEnabled();
     await jump.click();
     await expect(page.getByRole("heading", { name: /^作答记录/ })).toBeFocused();
     const row = page.locator(".history-row");
@@ -43,9 +42,10 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expect(row).toContainText("你的选项：");
     await explain(page, "学习记录保留了练习当时的题目版本和所选答案。");
     await row.getByRole("button", { name: /报告答案/ }).click();
-    await expect(row.getByRole("heading", { name: "报告题目问题" })).toBeVisible();
-    await row.getByRole("button", { name: "取消" }).click();
-    await expect(row.getByRole("heading", { name: "报告题目问题" })).toHaveCount(0);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("报告题目问题");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
 });
 
 test("学生从头像进入学习记录后可以返回学习地图", async ({ page }) => {
@@ -57,7 +57,7 @@ test("学生从头像进入学习记录后可以返回学习地图", async ({ pa
     await page.reload();
     await expectStudentRail(page);
     await page.getByRole("button", { name: "student2 的用户菜单" }).click();
-    await expect(page.getByRole("menuitem", { name: "我的资料" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "我的资料" })).toBeVisible();
     await page.getByRole("menuitem", { name: "学习记录" }).click();
     await expect(page.getByRole("heading", { name: "学习记录", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回学习地图" }).click();
