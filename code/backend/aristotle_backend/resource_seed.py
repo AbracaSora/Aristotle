@@ -137,11 +137,12 @@ def store_questions(db, items):
     existing = by_key(db, Question, keys)
     for key, item in zip(keys, items, strict=True):
         if key not in existing:
-            db.add(demo_question(key, item))
+            title = f"resource 本地演示题；{item['source_type']}；{item['review_status']}，未完成人工审核"
+            db.add(question_record(key, item, "demo-seed", title))
     return len(keys) - len(existing)
 
 
-def demo_question(key, item):
+def question_record(key, item, dataset, source):
     return Question(
         key=key,
         question_id=item["id"],
@@ -151,10 +152,10 @@ def demo_question(key, item):
         options=list(item["options"].values()),
         answer=item["options"][item["answer"]],
         explanation=item["explanation"],
-        source=(f"resource 本地演示题；{item['source_type']}；{item['review_status']}，未完成人工审核"),
+        source=source,
         status="published",
         level=item["cognitive_level_candidate"],
-        dataset="demo-seed",
+        dataset=dataset,
     )
 
 

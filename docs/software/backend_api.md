@@ -31,7 +31,7 @@
 
 ## 学习流程联调注意事项
 
-以下路径均省略 `/api/v1`。当前后端启动前运行 `uv run python -m aristotle_backend.migrations` 升至 `0010_login_windows`。维护者可查 `GET /admin/curriculum/readiness`。每点 `first_ready` 表示已配蓝图且四维题库各至少 3 题，`all_allocations_ready` 表示每维至少 6 题。使用[四科演示题包](backend_technical_proposal.md#本地四科练习题库)的全新本机开发库应返回 `ready_count=203`、`legacy_count=0`，另逐项检查 `all_allocations_ready`。该结果只反映题量与配置，不能用作内容审核凭证。旧库保留原内容版本。发布新增直接前驱时保留原图已开放权限。存在未交的新版普通卷时冲突换版返回 422。
+以下路径均省略 `/api/v1`。当前后端启动前运行 `uv run python -m aristotle_backend.migrations` 升至 `0010_login_windows`。维护者可查 `GET /admin/curriculum/readiness`。每点 `first_ready` 表示已配蓝图且四维题库各至少 3 题，`all_allocations_ready` 表示每维至少 6 题。使用[四科演示题包](backend_technical_proposal.md#本地四科练习题库)的全新本机开发库应返回 `ready_count=203`、`legacy_count=0`，另逐项检查 `all_allocations_ready`。该结果只反映题量与配置。区分环境时请再核对普通卷的 `questions[].dataset`，正式题包为 `408-course-v1`。本次上架保留 `source.title` 中的来源和待审标记。旧库保留原内容版本。发布新增直接前驱时保留原图已开放权限。存在未交的新版普通卷时冲突换版返回 422。
 
 | 交互 | 客户端须遵守的契约 |
 |---|---|

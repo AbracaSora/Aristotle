@@ -4,7 +4,16 @@ FastAPI 接收请求并校验身份，Pydantic 校验请求和模型输出。SQL
 
 ## 本地四科练习题库
 
-仅在开发模式的本机空库启动课程时，[装载器](../../code/backend/aristotle_backend/practice_bank.py)将 [4,222 道 AI 补充题](../../code/backend/practice_bank.json)与原 650 题合并为 4,872 道普通练习题。另有 9 道诊断补充题，不计入练习池。新增题在导入前标为 `ai_generated`、`pending_review`，仅供 `demo-seed` 环境使用，待人工审核。既有库重启不会换卷。
+[题包装载器](../../code/backend/aristotle_backend/practice_bank.py)将 [4,222 道 AI 补充题](../../code/backend/practice_bank.json)与原 650 题合并为 4,872 道普通练习题。按原始来源，共有 4,849 道 AI 题和 23 道真题改编题。9 道诊断补充题不进入正式练习池。
+
+正式课程使用 `408-course-v1`。经项目负责人授权，本期先启用待审题。接口中的 `review_status=published` 表示已上架，原始 `pending_review` 保留在来源标题、源文件与发布记录中，人工审题尚未完成。新题版本和预设版本各自递增，保留旧卷和旧答案。开发空库仍可自动初始化 `demo-seed`，正式发布拒绝混入该数据集。
+
+### 发布与回退
+
+1. 备份目标 PostgreSQL 库，在备份副本上执行 `uv run python -m aristotle_backend.migrations` 并核对原表行数。
+2. 运行 `uv run python -m aristotle_backend.bank_release` 查看题包摘要、来源和待审数量。默认不连接数据库。
+3. 核对目标连接、题包和在途试卷后，在已迁移的目标库运行 `uv run python -m aristotle_backend.bank_release --apply <已核对的摘要>`。发布器在同一事务内写入题目、课程与发布记录。摘要不符、版本冲突、题量不足或换版受阻时回滚。
+4. 用下文的就绪接口核对目录，再以学生身份领取普通卷，核对 `dataset`。部署后需回退时先停止写入，保留当前库，在新库恢复发布前备份并核对增量作答，验证后切换连接。
 
 | 入口 | 先修 | 小测配比（记忆、理解、应用、分析） |
 |---|---|---|
@@ -12,7 +21,7 @@ FastAPI 接收请求并校验身份，Pydantic 校验请求和模型输出。SQL
 | CO-system、CO-radix | 均可直接进入 | 2/2/2/2、1/2/3/3 |
 | OS-basics、CN-basics | 均可直接进入 | 2/2/2/1、1/2/2/2 |
 
-上表列出七个联调示例。四科共 203 个点，每点 24 题，四维各 6 题。首练每维抽 3 题，重练最多从一维抽 6 题。抽题时优先选未见题，单卷内不重复。最终小测另按各点的配比生成 6～10 题。配比是演示预设，尚未经教师评定。维护者可通过 `GET /api/v1/admin/curriculum/readiness` 检查 203 项的 `all_allocations_ready`。具体断言见[题库回归](../../tests/integration/curriculum/test_demo_practice.py)。
+上表列出七个联调示例。四科共 203 个点，每点 24 题，四维各 6 题。首练每维抽 3 题，重练最多从一维抽 6 题。抽题时优先选未见题，单卷内不重复。最终小测另按各点的配比生成 6～10 题。当前配比尚未经教师评定。维护者可通过 `GET /api/v1/admin/curriculum/readiness` 检查 203 项的 `all_allocations_ready`。具体断言见[题库回归](../../tests/integration/curriculum/test_demo_practice.py)。
 
 ## 谁写入数据，谁使用数据
 

@@ -2,7 +2,7 @@
 
 联调先看下表。字段及错误处理查 [API 契约](backend_api.md#学习流程联调注意事项)和 [OpenAPI](openapi.json)。判定细节查[练习规则](../requirements/point_practice.md)与[学生画像](../requirements/student_portrait.md)。
 
-**先确认数据版本。** 全新本机开发空库启用[四科题包](backend_technical_proposal.md#本地四科练习题库)后，203 个知识点均有新版小测配比，普通练习每点 24 题。已有数据库升级结构会保留原课程及学习记录。若仍出现逐题页面，先确认实际连接的库和该点返回的 `policy_version`，再由维护者核对内容版本。请保留原库，用独立开发空库联调。AI 补充题待审，禁止直接发布到生产。
+**先确认数据版本。** 全新本机开发空库启用[四科题包](backend_technical_proposal.md#本地四科练习题库)后，203 个知识点均有新版小测配比，普通练习每点 24 题。已有数据库升级结构会保留原课程及学习记录。若仍出现逐题页面，先确认实际连接的库和该点返回的 `policy_version`，再由维护者核对内容版本。请保留原库，用独立开发空库联调。正式课程由维护者[按摘要发布](backend_technical_proposal.md#发布与回退)。普通卷的题目应返回 `dataset=408-course-v1`，来源中仍注明待审。
 
 ## 先核对页面上的三种入口
 

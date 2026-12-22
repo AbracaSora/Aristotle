@@ -1,4 +1,4 @@
-"""Attach unreviewed AI practice sets to the local 408 demo."""
+"""Validate the 408 practice sets, preserving AI attribution and editorial review status."""
 
 import hashlib
 import unicodedata
@@ -88,7 +88,11 @@ def with_practice_bank(bundle, packs):
     return replace(bundle, points=members, questions=questions)
 
 
-def practice_demo():
-    require_demo_mode()
+def bundled_practice():
     packs = TypeAdapter(list[Pack]).validate_json(BANK.read_bytes(), strict=True)
     return with_practice_bank(_load_bundle(PROJECT_ROOT / "resource"), packs)
+
+
+def practice_demo():
+    require_demo_mode()
+    return bundled_practice()
