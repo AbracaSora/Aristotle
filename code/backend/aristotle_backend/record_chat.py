@@ -13,6 +13,7 @@ from .providers import ModelContext, ProviderFailure, start_task_budget
 from .record_history import history
 from .schemas import Input, Text
 from .tutor_agent import Turn, run
+from .tutor_boundary import Notice, boundary, finish_reply, masked_content
 from .tutor_tools import TutorScope
 
 
@@ -28,6 +29,8 @@ class ChatRequest(Input):
     round_id: str | None = Field(default=None, max_length=100)
     question_key: str | None = Field(default=None, max_length=100)
     include_statistics: bool = Field(default=False, strict=True)
+    include_reference_ids: bool = Field(default=False, strict=True)
+    redact_private: bool = Field(default=False, strict=True)
     include_materials: bool = Field(default=False, strict=True)
 
 
@@ -38,12 +41,14 @@ class ChatOutput(Input):
 class Reference(Input):
     title: str
     location: str
+    reference_id: str | None = None
 
 
 class ChatResult(ChatOutput):
     sources: list[str]
     tool_trace: list[str]
     references: list[Reference]
+    notice: Notice | None = None
 
 
 def plain_text(value):
@@ -84,7 +89,17 @@ def context(ctx, body):
 
 def chat(ctx, body):
     started = time.time()
-    content = context(ctx, body)
+    raw = context(ctx, body)
+    warning = boundary(body.message, body.redact_private)
+    if warning:
+        return {
+            "answer": warning.message,
+            "notice": warning,
+            "sources": [],
+            "tool_trace": [],
+            "references": [],
+        }
+    content = masked_content(raw)
     ensure_enabled(ctx.db)
     start_task_budget(ctx.db, started, "learning_chat")
     app = ctx.request.app.state
@@ -96,10 +111,10 @@ def chat(ctx, body):
         lambda data: decode_reply(data, content.get("question", {})),
     )
     ctx.db.rollback()
-    reply = run(turn, content)
+    reply = finish_reply(run(turn, content), scope, raw != content)
     sources = set(content) - {"message"}
     sources.update(name.removeprefix("learning_") for name in reply["tool_trace"])
-    return {**reply, "sources": sorted(sources), "references": scope.references()}
+    return {**reply, "sources": sorted(sources), "references": scope.references(body.include_reference_ids)}
 
 
 def submitted_question(ctx, body):

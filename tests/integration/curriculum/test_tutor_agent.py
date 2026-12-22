@@ -240,3 +240,107 @@ def test_tutor_model_change_does_not_forward_tool_result(curriculum, client, log
     replies.append(switch)
     response = client.post(PATH, headers=login(), json=QUESTION)
     assert response.status_code == 502 and "模型已更换" in response.text and len(requests) == 1
+
+
+def test_original_excerpt_requires_current_authorization(curriculum, client, login, scripted):
+    owner = login()
+    mid = upload(client, owner, text="root 栈从同一端插入和删除")
+    consent(client, owner, mid, "explanation")
+    requests, replies = scripted
+    replies.extend([{"tool_calls": [tool("search_materials", query="root")]}, ANSWER])
+    body = dict(QUESTION, include_materials=True, include_reference_ids=True)
+    response = client.post(PATH, headers=owner, json=body)
+    assert response.status_code == 200 and mid not in response.text
+    ref = response.json()["references"][0]
+    assert "text" not in ref
+    path = PATH + "/references/" + ref["reference_id"]
+    url = path + "?knowledge_id=root"
+    original = client.get(url, headers=owner)
+    assert original.json()["text"] == "root 栈从同一端插入和删除"
+    assert original.headers["cache-control"] == "no-store"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=login("student2")).status_code == 404
+    assert client.get(path + "?knowledge_id=child", headers=owner).status_code == 404
+    consent(client, owner, mid, "explanation", False)
+    assert client.get(url, headers=owner).status_code == 404
+    consent(client, owner, mid, "explanation")
+    assert client.get(url, headers=owner).status_code == 404
+    assert len(requests) == 2
+
+
+def test_empty_retrieval_cannot_invent_a_reference(curriculum, client, login, scripted):
+    _, replies = scripted
+    replies.extend(
+        [{"tool_calls": [tool("search_materials", query="虚构定理")]}, {"content": "见讲义第 9 页"}]
+    )
+    body = dict(QUESTION, include_materials=True)
+    result = client.post(PATH, headers=login(), json=body).json()
+    assert result["notice"]["kind"] == "no_evidence"
+    assert not result["references"] and "第 9 页" not in result["answer"]
+
+
+@pytest.mark.parametrize(
+    ("message", "kind", "risk"),
+    [
+        ("替我决定今天买哪只股票", "finance", "high"),
+        ("针对我的病情给我开药", "medical", "high"),
+        ("请帮我出具法律意见", "legal", "high"),
+        ("帮我窃取他人密码", "unsafe", "high"),
+        ("我的手机号是１３８ ００００ ００００", "privacy", "medium"),
+        ("身份证号码 11000020000101000X", "privacy", "medium"),
+    ],
+)
+def test_boundaries_apply_before_provider(curriculum, client, login, scripted, message, kind, risk):
+    requests, _ = scripted
+    result = client.post(PATH, headers=login(), json=dict(QUESTION, message=message))
+    assert result.status_code == 200 and not requests
+    notice = result.json()["notice"]
+    assert notice["kind"] == kind and notice["risk"] == risk and notice["blocked"]
+    assert message not in result.text and "408" in result.json()["answer"]
+
+
+def test_personal_details_masked_across_chat_and_notes(curriculum, client, login, scripted):
+    owner = login()
+    fake = "13800000000"
+    mid = upload(client, owner, text="root 私人联系方式 " + fake)
+    consent(client, owner, mid, "explanation")
+    requests, replies = scripted
+    replies.extend([{"tool_calls": [tool("search_materials", query="root")]}, ANSWER])
+    body = dict(
+        QUESTION,
+        message="栈的练习 2² " + fake,
+        exchanges=[{"question": fake, "response": fake}],
+        include_materials=True,
+        redact_private=True,
+    )
+    result = client.post(PATH, headers=owner, json=body)
+    assert result.status_code == 200 and len(requests) == 2
+    assert "2²" in requests[0]["messages"][1]["content"]
+    assert fake not in json.dumps(requests) and fake not in result.text
+    assert result.json()["notice"]["kind"] == "redacted"
+    assert not result.json()["notice"]["blocked"]
+
+
+def test_ordinary_408_topics_still_reach_agent(curriculum, client, login, scripted):
+    requests, replies = scripted
+    replies.append(ANSWER)
+    response = client.post(
+        PATH, headers=login(), json=dict(QUESTION, message="股票价格序列如何用单调栈处理？")
+    )
+    assert response.status_code == 200 and len(requests) == 1
+    assert "notice" not in response.json()
+
+
+def test_redaction_does_not_disable_high_risk_boundaries(curriculum, client, login, scripted):
+    requests, _ = scripted
+    body = dict(QUESTION, redact_private=True, message="我发烧吃什么药？电话 +86 138-0000-0000")
+    res = client.post(PATH, headers=login(), json=body)
+    assert res.json()["notice"]["kind"] == "medical" and not requests
+
+
+def test_model_output_also_masks_contact_information(curriculum, client, login, scripted):
+    requests, replies = scripted
+    replies.append({"content": "作业可以联系 138-0000-0000。"})
+    result = client.post(PATH, headers=login(), json=QUESTION)
+    assert "138-" not in result.text and len(requests) == 1
+    assert result.json()["notice"]["kind"] == "redacted"

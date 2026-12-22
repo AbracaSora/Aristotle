@@ -6,13 +6,14 @@ from dataclasses import dataclass, field
 from pydantic import Field
 
 from .curriculum_progress import progress_views, published_points
-from .providers import ProviderFailure
+from .providers import ProviderFailure, fingerprint
 from .record_history import statistics, timeline
 from .record_model import authorize
 from .record_summary import bounded_timeline
 from .retrieval import keyword_search
 from .schemas import Input, Text
 from .source_units import SourceScope, SourceUnit
+from .tutor_boundary import mask, masked_content
 
 
 class NoArguments(Input):
@@ -46,6 +47,7 @@ class TutorScope:
     student: str
     point: str | None
     cutoff: float
+    masked: bool = field(default=False, init=False)
     excerpts: list[SourceUnit] = field(default_factory=list, init=False)
 
     def available(self, body):
@@ -129,15 +131,31 @@ class TutorScope:
             sources = SourceScope(db, self.student, self.point).authorized()
             hits = keyword_search([unit for unit in sources.values() if unit.material_id], query, 3)
             self.excerpts.extend(sources[row["id"]] for row in hits)
-            return {
-                "mode": "keyword",
-                "items": [{key: row[key] for key in ("title", "location", "text")} for row in hits],
-            }
+            items = [{key: row[key] for key in ("title", "location", "text")} for row in hits]
+            clean = masked_content(items)
+            self.masked |= items != clean
+            return {"mode": "keyword", "items": clean}
 
-    def references(self):
-        return [
-            {"title": u.title, "location": u.location} for u in {x.key: x for x in self.excerpts}.values()
-        ]
+    def references(self, include_ids=False):
+        result = []
+        for unit in {x.key: x for x in self.excerpts}.values():
+            entry = {"title": mask(unit.title), "location": mask(unit.location)}
+            if include_ids:
+                entry["reference_id"] = reference_id(unit, self.point)
+            result.append(entry)
+        return result
+
+
+def reference_id(unit, point):
+    return fingerprint([unit.owner_id, point, unit.key, unit.revision, unit.content_hash])
+
+
+def load_reference(ctx, point, key):
+    current = SourceScope(ctx.db, ctx.user.id, point).authorized()
+    for unit in current.values():
+        if unit.material_id and reference_id(unit, point) == key:
+            return {"title": unit.title, "location": unit.location, "text": unit.text}
+    return None
 
 
 def quiz_rule(state):

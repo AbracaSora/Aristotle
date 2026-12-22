@@ -10340,6 +10340,114 @@
         }
       }
     },
+    "/api/v1/learning-assistant/references/{reference_id}": {
+      "get": {
+        "tags": [
+          "学习记录"
+        ],
+        "summary": "Reference",
+        "operationId": "reference_api_v1_learning_assistant_references__reference_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "title": "Reference Id"
+            }
+          },
+          {
+            "name": "knowledge_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "title": "Knowledge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Excerpt"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/learning-assistant": {
       "post": {
         "tags": [
@@ -10990,6 +11098,16 @@
             "title": "Include Statistics",
             "default": false
           },
+          "include_reference_ids": {
+            "type": "boolean",
+            "title": "Include Reference Ids",
+            "default": false
+          },
+          "redact_private": {
+            "type": "boolean",
+            "title": "Redact Private",
+            "default": false
+          },
           "include_materials": {
             "type": "boolean",
             "title": "Include Materials",
@@ -11031,6 +11149,16 @@
             },
             "type": "array",
             "title": "References"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -11501,6 +11629,30 @@
           "error"
         ],
         "title": "ErrorView"
+      },
+      "Excerpt": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "location",
+          "text"
+        ],
+        "title": "Excerpt"
       },
       "Exchange": {
         "properties": {
@@ -12453,6 +12605,50 @@
           "name"
         ],
         "title": "Node"
+      },
+      "Notice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "medical",
+              "legal",
+              "finance",
+              "unsafe",
+              "privacy",
+              "redacted",
+              "no_evidence"
+            ],
+            "title": "Kind"
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "risk",
+          "blocked",
+          "message"
+        ],
+        "title": "Notice"
       },
       "Option": {
         "properties": {
@@ -14076,6 +14272,17 @@
           "location": {
             "type": "string",
             "title": "Location"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
           }
         },
         "additionalProperties": false,

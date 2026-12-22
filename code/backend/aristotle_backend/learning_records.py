@@ -1,14 +1,22 @@
 """Authenticated round history, explicit reports and read-only tutoring routes."""
 
-from fastapi import BackgroundTasks, Depends, Query
+from fastapi import BackgroundTasks, Depends, Query, Response
 
 from .api_access import fail, student_session
+from .curriculum import point_or_404
 from .db import ServiceJob
 from .providers import ProviderFailure
 from .record_chat import ChatRequest, ChatResult, chat
 from .record_history import attempt_count, history
 from .record_reports import KIND, allocate, expire_jobs, job_view, report_view, run_report
 from .schemas import Identifier, Input
+from .tutor_tools import load_reference
+
+
+class Excerpt(Input):
+    title: str
+    location: str
+    text: str
 
 
 class ReportRequest(Input):
@@ -70,7 +78,25 @@ def install(app):
             fail(404, "报告任务不存在")
         return job_view(row)
 
-    @app.post("/api/v1/learning-assistant", response_model=ChatResult, tags=["学习记录"])
+    @app.get(
+        "/api/v1/learning-assistant/references/{reference_id}", response_model=Excerpt, tags=["学习记录"]
+    )
+    def reference(
+        reference_id: Identifier, knowledge_id: Identifier, response: Response, ctx=Depends(student_session)
+    ):
+        point_or_404(ctx.db, knowledge_id)
+        excerpt = load_reference(ctx, knowledge_id, reference_id)
+        if not excerpt:
+            fail(404, "引用已不可用，请核对资料授权并重新提问。")
+        response.headers["Cache-Control"] = "no-store"
+        return excerpt
+
+    @app.post(
+        "/api/v1/learning-assistant",
+        response_model=ChatResult,
+        response_model_exclude_none=True,
+        tags=["学习记录"],
+    )
     def assistant(body: ChatRequest, ctx=Depends(student_session)):
         try:
             return chat(ctx, body)
