@@ -9,31 +9,16 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .database_connection import create_database_engine as create_database_engine
 from .database_connection import open_database as open_database
+from .identity_storage import Base as Base
+from .identity_storage import LoginEvent as LoginEvent
+from .identity_storage import LoginSession as LoginSession
+from .identity_storage import LoginWindow as LoginWindow
+from .identity_storage import User as User
 from .vector_type import Vector
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    username: Mapped[str] = mapped_column(String, unique=True)
-    password_hash: Mapped[str] = mapped_column(String)
-    role: Mapped[str] = mapped_column(String)
-    preserved_access: Mapped[list | None] = mapped_column(JSON, nullable=True)
-
-
-class LoginSession(Base):
-    __tablename__ = "login_sessions"
-    token_hash: Mapped[str] = mapped_column(String, primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    expires_at: Mapped[float] = mapped_column(Float)
 
 
 class Graph(Base):
