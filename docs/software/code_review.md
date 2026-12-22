@@ -9,6 +9,8 @@
 
 ## 助手资料检索复审
 
+- SM-123　用本机 Qwen2.5 14B 查自编笔记时，模型曾把调用参数和孤立的闭合标签写入正文，旧接口返回 200。[答疑图](../../code/backend/aristotle_backend/tutor_agent.py)在解码后拦截这类文本。新增[四个异常样例](../../tests/integration/curriculum/test_tutor_agent.py)，检查不展示参数、不进入工具调用或后续模型轮次。生成模型能否按原生协议查笔记仍取决于服务兼容性。
+
 - SM-122　原答疑工具只查关键词。接入向量后，初次实测中缓存和调度问题多引用了栈笔记。[检索实现](../../code/backend/aristotle_backend/tutor_retrieval.py)只允许混合排序首位仅凭语义入选，后续片段须有关键词支持。复测同一组 8 个问题符合预期。另验外部查询授权、向量请求期间撤权及切换服务，见[回归用例](../../tests/integration/curriculum/test_tutor_retrieval.py)。真实学生讲义上的召回率仍待独立评估。
 
 ## 课程题目发布复审

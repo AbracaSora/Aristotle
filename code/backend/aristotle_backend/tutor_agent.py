@@ -1,6 +1,7 @@
 """Tool-calling LangGraph for a single tutoring turn, without persistent conversation state."""
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, TypedDict
@@ -15,6 +16,10 @@ from .record_model import check_size
 from .tutor_tools import ReadTool
 
 MAX_CALLS = 5
+CALL_TEXT = re.compile(
+    r'</?\s*(?:tool_call|function_call)|"name"\s*:\s*"\w+"\s*,\s*"arguments"\s*:',
+    re.IGNORECASE,
+)
 SYSTEM = (
     "你是只读学习助手。一般概念可直接回答。需要学习记录、先修关系或个人笔记时，"
     "使用提供的函数查询，读结果后按需继续查。每个查询只做一次。没有权限、没有证据时明确说明，不编造。"
@@ -83,10 +88,13 @@ def decision(body, state, turn):
     if not isinstance(text, str):
         raise ValueError("Missing reply")
     value = text.strip().removeprefix("```json").removesuffix("```")
-    if "<tool_call" in value or message.get("function_call") or choice.get("finish_reason") == "tool_calls":
+    if message.get("function_call") or choice.get("finish_reason") == "tool_calls":
         raise ValueError("Expected a native tool call")
     output = json.loads(value) if value.lstrip().startswith(("{", "[")) else {"answer": value}
-    return {"pending": [], "answer": turn.decode(output)["answer"]}
+    answer = turn.decode(output)["answer"]
+    if CALL_TEXT.search(answer):
+        raise ValueError("Unexpected tool call in reply")
+    return {"pending": [], "answer": answer}
 
 
 def choose(state: State, runtime: Runtime[Turn]):

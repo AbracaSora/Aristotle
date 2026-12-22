@@ -198,6 +198,24 @@ def test_invalid_text_is_not_a_tool_or_response(curriculum, scripted, login, cli
     assert len(requests) == 1
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        'scrição\n{"name": "search_materials", "arguments": {"query": "栈"}}\n</tool_call>',
+        "残缺的调用</TOOL_CALL>",
+        '查询如下 {"name":"search_materials","arguments":{"query":"栈"}}',
+        '{"answer":"错误标签\\u003c/function_call>"}',
+    ],
+)
+def test_broken_tool_text_neither_displays_nor_executes(curriculum, scripted, login, client, text):
+    requests, replies = scripted
+    replies.append({"content": text})
+    response = client.post(PATH, headers=login(), json={**QUESTION, "include_materials": True})
+    assert response.status_code == 502
+    assert "search_materials" not in response.text and "错误标签" not in response.text
+    assert len(requests) == 1
+
+
 def test_quiz_and_successor_are_distinct_even_in_the_prompt(rich_bank, client, login, scripted):
     from .helpers import task
     from .test_adaptive_flow import submit
