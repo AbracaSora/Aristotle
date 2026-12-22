@@ -2,6 +2,18 @@
 
 FastAPI 接收请求并校验身份，Pydantic 校验请求和模型输出。SQLAlchemy 通过 psycopg 访问 PostgreSQL，Alembic 管理迁移，pgvector 保存检索向量。SQLite 用于隔离测试、旧库导入和独立的删除日志。部署拓扑见[部署与恢复](deployment.md)，原始设计见[架构说明](architecture.md)。
 
+## 本地新版练习样本
+
+仅在开发模式的本机空库启动课程时，[装载器](../../code/backend/aristotle_backend/practice_bank.py)将 [145 道 AI 补充题](../../code/backend/practice_bank.json)与原 650 题合并。原始资源包和已有库保持原样。每题保留 ai_generated 来源，属于 demo-seed，待人工审核，生产发布禁用。既有库重启不会换卷。
+
+| 入口 | 先修 | 小测配比（记忆、理解、应用、分析） |
+|---|---|---|
+| DS-basics → DS-list → DS-stack | 按箭头逐点解锁 | 2/2/1/1、1/2/2/2、1/2/3/2 |
+| CO-system、CO-radix | 均可直接进入 | 2/2/2/2、1/2/3/3 |
+| OS-basics、CN-basics | 均可直接进入 | 2/2/2/1、1/2/2/2 |
+
+以上为演示配比。每点题池 24 题，四维各 6 题。维护者调用 `GET /api/v1/admin/curriculum/readiness` 核对 7 个点的 `all_allocations_ready`，其余 196 点沿用逐题流程。当前后端完整集成场景见[真实题库回归](../../tests/integration/curriculum/test_demo_practice.py)。
+
 ## 谁写入数据，谁使用数据
 
 | 环节 | 写入与一致性 | 读取和用途 |
