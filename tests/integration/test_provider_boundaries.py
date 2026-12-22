@@ -89,7 +89,7 @@ def test_transport_protocol_error_and_response_limit_are_recorded(app):
         assert all(row.status == "failed" for row in db.scalars(select(ModelCall)))
 
 
-def test_timeout_retries_only_reserved_number_of_calls(app):
+def test_timeout_does_not_spend_reserved_retry_after_ambiguous_failure(app):
     calls = []
 
     def timeout(request):
@@ -102,9 +102,9 @@ def test_timeout_retries_only_reserved_number_of_calls(app):
     with app.state.sessions() as db:
         with pytest.raises(providers.ProviderFailure) as caught:
             call(db, httpx.MockTransport(timeout), cfg=cfg)
-        assert caught.value.code == "timeout" and len(calls) == 2
+        assert caught.value.code == "timeout" and len(calls) == 1
         record = db.scalar(select(ModelCall))
-        assert record.external_calls == record.reserved_requests == 2
+        assert record.external_calls == 1 and record.reserved_requests == 2
 
 
 def test_elapsed_response_and_expired_shared_deadline_do_not_succeed(app, monkeypatch):

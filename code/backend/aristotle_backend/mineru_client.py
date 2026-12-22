@@ -9,10 +9,11 @@ from uuid import uuid4
 import httpx
 from fastapi import HTTPException
 
+from .job_lifecycle import MINERU_REQUEST_TIMEOUT, MINERU_TIMEOUT
+
 API = "https://mineru.net/api/v4"
 UPLOAD = "mineru.oss-cn-shanghai.aliyuncs.com"
 DOWNLOAD = "cdn-mineru.openxlab.org.cn"
-TIMEOUT = 180
 INTERVAL = 3
 MAX_ZIP = 64 * 1024 * 1024
 ENGINE = "mineru-pipeline"
@@ -33,7 +34,7 @@ def checked_url(value, host):
 
 async def exchange(transport, request, limit):
     # Direct transport avoids client INFO logs containing presigned storage URLs.
-    async with asyncio.timeout(30):
+    async with asyncio.timeout(MINERU_REQUEST_TIMEOUT):
         response = await transport.handle_async_request(request)
         try:
             if response.status_code == 429:
@@ -89,7 +90,7 @@ async def transfer(pdf):
         "enable_formula": True,
         "language": "ch",
     }
-    async with asyncio.timeout(TIMEOUT), httpx.AsyncHTTPTransport(trust_env=False) as transport:
+    async with asyncio.timeout(MINERU_TIMEOUT), httpx.AsyncHTTPTransport(trust_env=False) as transport:
         grant = await control(transport, "/file-urls/batch", body)
         (link,) = grant["file_urls"]
         url = checked_url(link, UPLOAD)

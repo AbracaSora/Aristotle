@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .config import PROJECT_ROOT
 from .db import ModelCall
-from .model_policy import INTERACTIVE_TIMEOUT, SYNC_BUDGET, effective_config, policy_name
+from .model_policy import INTERACTIVE_TIMEOUT, SYNC_BUDGET, effective_config, policy_name, retry_allowed
 from .model_policy import ProviderFailure as ProviderFailure
 from .model_selection import credential, selected_model
 from .vector_type import checked_vector
@@ -221,7 +221,7 @@ def send_request(client, cfg, payload, remaining):
     endpoint = "/embeddings" if cfg.kind == "embedding" else "/chat/completions"
     headers = {"Authorization": "Bearer " + cfg.api_key} if cfg.api_key else {}
     # Stream with a cap: an upstream cannot force an unbounded response allocation.
-    deadline = time.monotonic() + remaining
+    deadline = time.monotonic() + min(cfg.timeout, remaining)
     with client.stream(
         "POST",
         cfg.base_url + endpoint,
@@ -255,6 +255,12 @@ def decode_response(response, request, row, deadline):
     return request.decode(body)
 
 
+def http_failure(error):
+    if isinstance(error, httpx.TimeoutException):
+        return ProviderFailure("timeout", "模型请求超时，未收到完整结果。", True)
+    return ProviderFailure("network_error", "模型网络连接失败，未收到完整结果。", True)
+
+
 def request_attempts(client, cfg, row, request):
     started = time.monotonic()
     for attempt in range(cfg.retries + 1):
@@ -275,11 +281,11 @@ def request_attempts(client, cfg, row, request):
             raise ProviderFailure(
                 "invalid_output", "模型返回格式或内容校验失败，未写入学习或发布状态。"
             ) from None
-        except (httpx.TimeoutException, httpx.NetworkError):
-            failure = ProviderFailure("timeout", "无法在时间预算内连接模型服务。", True)
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            failure = http_failure(exc)
         except ProviderFailure as exc:
             failure = exc
-        if not failure.retryable or attempt == cfg.retries:
+        if not retry_allowed(failure) or attempt == cfg.retries:
             raise failure
     raise RuntimeError("Unreachable retry state")
 
@@ -288,11 +294,10 @@ def request_model(context, purpose, cfg, request):
     db, transport = context.db, context.transport
     cfg = effective_config(db, cfg, purpose)
     deadline = db.info.get("model_deadline")
-    if deadline is not None:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise ProviderFailure("timeout", "任务处理预算已用尽，未开始新的外部调用。")
-        cfg = replace(cfg, total_budget=min(cfg.total_budget, remaining))
+    now = time.monotonic()
+    if deadline is not None and deadline <= now:
+        raise ProviderFailure("timeout", "任务处理预算已用尽，未开始新的外部调用。")
+    deadline = min(deadline or now + cfg.total_budget, now + cfg.total_budget)
     if not cfg.configured:
         raise ProviderFailure("not_configured", "模型服务尚未配置，请管理员填写后端服务地址、模型名和密钥。")
     row = reserve_call(context, purpose, cfg, request.payload)
@@ -305,7 +310,8 @@ def request_model(context, purpose, cfg, request):
             trust_env=False,
             follow_redirects=False,
         ) as client:
-            value = request_attempts(client, cfg, row, request)
+            remaining = deadline - time.monotonic()
+            value = request_attempts(client, replace(cfg, total_budget=remaining), row, request)
         row.status = "succeeded"
     except ProviderFailure as exc:
         row.status, row.error_code = "failed", exc.code

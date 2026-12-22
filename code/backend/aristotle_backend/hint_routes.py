@@ -13,6 +13,7 @@ from .curriculum import assert_unlocked, lock_user
 from .db import Attempt, PracticeSheet, Question, Task
 from .final_generation import require_student
 from .final_papers import service_ready
+from .job_lifecycle import HINT_CLAIM_TTL
 from .option_order import display_options
 from .practice_sheet import check_current
 from .providers import GenerationPrompt, ModelContext, ProviderFailure, generate, start_task_budget
@@ -113,9 +114,9 @@ def reserve(ctx, target):
         return question, data["hint_results"][key], None
     now = ctx.request.app.state.clock()
     pending = data.get("hint_pending", {}).get(key)
-    if pending and now - pending["started_at"] < 180:
+    if pending and now - pending["started_at"] < HINT_CLAIM_TTL:
         fail(409, "本题提示正在生成")
-    service_ready(ctx.db)
+    service_ready(ctx.db, "practice_hint")
     token = str(uuid4())
     set_data(
         row,

@@ -10,14 +10,13 @@ from sqlalchemy.sql.functions import coalesce
 
 from .curriculum import lock_user
 from .db import Graph, LearningScope, ServiceJob, User
+from .job_lifecycle import IMPORT_CLOUD_TTL, IMPORT_LOCAL_TTL, IMPORT_QUEUE_TTL, interrupt, owns_claim
 from .material_imports import import_segments, persist_import
 from .material_targets import require_target, require_targets
-from .mineru_client import ENGINE, TIMEOUT
+from .mineru_client import ENGINE
 from .workflow import selected_scope
 
 logger = logging.getLogger(__name__)
-RUNNING_TTL = 60
-QUEUED_TTL = 24 * 60 * 60
 
 
 class ImportFailure(Exception):
@@ -47,6 +46,10 @@ def claim_import(sessions, job_id, include_mock):
             query = query.where(ServiceJob.params["source_type"].as_string().in_(("pdf", "text")))
         job = db.scalar(query.order_by(ServiceJob.created_at).with_for_update(skip_locked=True).limit(1))
         if not job:
+            return None
+        if job.created_at < time.time() - IMPORT_QUEUE_TTL:
+            expire_import(job)
+            db.commit()
             return None
         token = str(uuid4())
         changed = db.execute(
@@ -123,7 +126,7 @@ def failure_details(error, implementation):
 def record_failure(sessions, claim, error):
     with sessions() as db:
         job = db.scalar(select(ServiceJob).where(ServiceJob.id == claim[0]).with_for_update())
-        if job.status != "running" or job.result.get("claim_id") != claim[1]:
+        if not owns_claim(job, "claim_id", claim[1]):
             return
         code, message, status = failure_details(error, job.result.get("implementation"))
         logger.warning("material_import_failed job_id=%s error_code=%s", claim[0], code)
@@ -149,8 +152,13 @@ def finish_import(sessions, claim, work, parsed):
     with sessions() as db:
         job = db.get(ServiceJob, claim[0])
         lock_user(db, job.user_id)
-        db.refresh(job)
-        if job.status != "running" or job.result.get("claim_id") != claim[1]:
+        db.refresh(job, with_for_update=True)
+        if not owns_claim(job, "claim_id", claim[1]):
+            return None
+        ttl = IMPORT_CLOUD_TTL if job.params.get("parser") == "mineru" else IMPORT_LOCAL_TTL
+        if job.result["started_at"] < time.time() - ttl:
+            expire_import(job)
+            db.commit()
             return None
         prepare_import(db, job)  # Re-check role/scope after extraction, before writing material.
         persist_import(db, job, (work[1], work[2]), parsed)
@@ -179,16 +187,22 @@ def run_import(sessions, job_id=None, *, include_mock=False):
         return {"id": claim[0], "status": "failed"}
 
 
+def expire_import(job):
+    code = "interrupted" if job.status == "running" else "expired"
+    interrupt(job, "任务中断或过期，请重新上传", code)
+    clear_pdf(job)
+
+
 def expire_imports(sessions, now=None):
     now = time.time() if now is None else now
     with sessions() as db:
         started = coalesce(ServiceJob.result["started_at"].as_float(), ServiceJob.created_at)
         ttl = case(
-            (ServiceJob.params["parser"].as_string() == "mineru", TIMEOUT + RUNNING_TTL), else_=RUNNING_TTL
+            (ServiceJob.params["parser"].as_string() == "mineru", IMPORT_CLOUD_TTL), else_=IMPORT_LOCAL_TTL
         )
         overdue = or_(
             and_(ServiceJob.status == "running", started < now - ttl),
-            and_(ServiceJob.status == "queued", ServiceJob.created_at < now - QUEUED_TTL),
+            and_(ServiceJob.status == "queued", ServiceJob.created_at < now - IMPORT_QUEUE_TTL),
         )
         query = (
             select(ServiceJob)
@@ -198,17 +212,7 @@ def expire_imports(sessions, now=None):
         )
         expired = 0
         for job in db.scalars(query.with_for_update(skip_locked=True)):
-            code = "interrupted" if job.status == "running" else "expired"
-            job.status, job.result = (
-                "failed",
-                {
-                    "error_code": code,
-                    "error": "任务中断或过期，请重新上传",
-                    "retryable": False,
-                    "implementation": job.result.get("implementation", "text-split"),
-                },
-            )
-            clear_pdf(job)
+            expire_import(job)
             expired += 1
         db.commit()
         return expired

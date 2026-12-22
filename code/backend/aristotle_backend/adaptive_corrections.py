@@ -8,6 +8,8 @@ from .api_access import fail
 from .curriculum import assert_unlocked, lock_user, progress_views
 from .db import Attempt, PracticeSheet, Question, Task
 from .final_papers import published_examples, service_ready
+from .job_lifecycle import task_window
+from .paper_lifecycle import recover_expired
 from .practice_sheet import check_current
 from .schemas import Identifier, Input
 
@@ -65,6 +67,7 @@ def validate_pending(ctx, row):
 def allocate(ctx, task_id, key, body):
     lock_user(ctx.db, ctx.user.id)
     task, point = eligible(ctx, task_id, key)
+    recover_expired(ctx.db, ctx.user.id, point.id, ctx.request.app.state.clock())
     previous = ctx.db.scalar(
         select(PracticeSheet).where(
             PracticeSheet.user_id == ctx.user.id, PracticeSheet.request_id == body.request_id
@@ -84,7 +87,8 @@ def allocate(ctx, task_id, key, body):
 
 def save_variant(ctx, task, body, source):
     point, key, history = source
-    cfg = service_ready(ctx.db)
+    now = ctx.request.app.state.clock()
+    cfg = service_ready(ctx.db, "practice_generation")
     question = ctx.db.get(Question, key)
     row = PracticeSheet(
         id=str(uuid4()),
@@ -102,12 +106,13 @@ def save_variant(ctx, task, body, source):
         },
         generation_context={
             "namespace": cfg.namespace,
+            **task_window(now, cfg),
             "knowledge_name": point.data["name"],
             "description": point.data["description"],
             "examples": published_examples(ctx.db, [key]),
             "excluded_stems": [q["stem"] for r in history[:1] for q in r.questions[:1]],
         },
-        created_at=ctx.request.app.state.clock(),
+        created_at=now,
     )
     ctx.db.add(row)
     ctx.db.commit()

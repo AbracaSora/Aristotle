@@ -6,17 +6,16 @@ from sqlalchemy import func, select
 
 from .curriculum import POLICY, assert_unlocked, fail, iso, lock_user, progress_views, public_question
 from .db import CurriculumPoint, FinalTest, Question, StandardQuestion
-from .model_jobs import ensure_enabled
+from .job_lifecycle import task_window
 from .paper_lifecycle import failed_paper, recover_expired, retire_variants
-from .providers import ProviderFailure, fingerprint, provider_config
+from .providers import ProviderFailure, fingerprint, task_config
 
 
-def service_ready(db):
+def service_ready(db, purpose):
     try:
-        ensure_enabled(db)
-        cfg = provider_config("generation", db)
+        cfg = task_config(db, purpose)
         if not cfg.configured:
-            raise ProviderFailure("not_configured", "尚未配置 AI 小测生成服务")
+            raise ProviderFailure("not_configured", "尚未配置 AI 生成服务")
         return cfg
     except ProviderFailure as exc:
         fail(503, str(exc))
@@ -73,6 +72,7 @@ def final_context(action, point, cfg, requested):
         "description": point.data["description"],
         "examples": examples,
         "namespace": cfg.namespace,
+        **task_window(action.now, cfg),
         "policy_version": POLICY,
         "prompt_version": "final-test-v1",
         "requested_rules": requested,
@@ -127,7 +127,7 @@ def create_test(action, knowledge_id, body):
         return previous, False
     point = eligible_point(db, user, knowledge_id)
     rules = final_rules(point, requested)
-    cfg = service_ready(db)
+    cfg = service_ready(db, "final_test_generation")
     preset = point.data["preset_set"]
     row = FinalTest(
         id=str(uuid4()),
@@ -261,6 +261,14 @@ def require_current_preset(db, row):
         fail(409, "该试卷对应的预设集合已变更，请联系维护者处理旧试卷")
 
 
+def feedback_window(db, now):
+    # A disabled or misconfigured model must never prevent grading.
+    try:
+        return task_window(now, task_config(db, "final_test_feedback"))
+    except ProviderFailure as error:
+        return {"error_code": error.code}
+
+
 def submit_test(action, test_id, body):
     db, user, now = action.db, action.user, action.now
     lock_user(db, user.id)
@@ -281,6 +289,7 @@ def submit_test(action, test_id, body):
     row.status, row.submitted_at = "submitted", now
     row.submission_id, row.submission_hash, row.client_context = body.submission_id, signature, context
     row.result = submission_result(row, feedback, now)
+    row.generation_context = {**row.generation_context, "feedback_window": feedback_window(db, now)}
     db.flush()
     row.result = {**row.result, "events": row.result["events"] + mastery_event(db, row)}
     return row.result, True

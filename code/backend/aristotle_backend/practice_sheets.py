@@ -14,6 +14,8 @@ from .curriculum_schemas import QuestionPublic, TestAnswer, TestError, TestQuest
 from .db import PracticeSheet, Question, Task
 from .final_generation import run_generation
 from .final_papers import published_examples, service_ready
+from .job_lifecycle import task_window
+from .paper_lifecycle import check_polled_paper, recover_expired
 from .schemas import Identifier, Input
 
 
@@ -68,8 +70,8 @@ def own(ctx, key):
     return row
 
 
-def generation_context(db, point):
-    cfg = service_ready(db)
+def generation_context(db, point, now):
+    cfg = service_ready(db, "practice_generation")
     keys = list(
         db.scalars(
             select(Question.key)
@@ -83,15 +85,29 @@ def generation_context(db, point):
 
     return {
         "namespace": cfg.namespace,
+        **task_window(now, cfg),
         "knowledge_name": point.data["name"],
         "description": point.data["description"],
         "examples": published_examples(db, keys),
     }
 
 
+def check_available(db, user_id, knowledge_id):
+    active = select(PracticeSheet.id).where(
+        PracticeSheet.user_id == user_id,
+        PracticeSheet.knowledge_id == knowledge_id,
+        PracticeSheet.status.in_(("ready", "generating")),
+        PracticeSheet.rules["correction_task_id"].as_string().is_(None),
+    )
+    if db.scalar(active.limit(1)):
+        fail(409, "请先继续或结束现有加练")
+
+
 def allocate(ctx, knowledge_id, body):
     db, user = ctx.db, ctx.user
     lock_user(db, user.id)
+    now = ctx.request.app.state.clock()
+    recover_expired(db, user.id, knowledge_id, now)
     previous = db.scalar(
         select(PracticeSheet).where(
             PracticeSheet.user_id == user.id, PracticeSheet.request_id == body.request_id
@@ -106,14 +122,7 @@ def allocate(ctx, knowledge_id, body):
             fail(409, "同一请求不能改变加练目标或题数")
         return previous, False
     point = assert_unlocked(db, user.id, knowledge_id)
-    active = select(PracticeSheet.id).where(
-        PracticeSheet.user_id == user.id,
-        PracticeSheet.knowledge_id == knowledge_id,
-        PracticeSheet.status.in_(("ready", "generating")),
-        PracticeSheet.rules["correction_task_id"].as_string().is_(None),
-    )
-    if db.scalar(active.limit(1)):
-        fail(409, "请先继续或结束现有加练")
+    check_available(db, user.id, knowledge_id)
     row = PracticeSheet(
         id=str(uuid4()),
         user_id=user.id,
@@ -123,8 +132,8 @@ def allocate(ctx, knowledge_id, body):
         rules={"question_count": body.question_count},
         questions=[],
         submissions=[],
-        generation_context=generation_context(db, point),
-        created_at=ctx.request.app.state.clock(),
+        generation_context=generation_context(db, point, now),
+        created_at=now,
     )
     db.add(row)
     db.commit()
@@ -192,6 +201,8 @@ def install_practice_routes(app):
     @app.get(detail_path, response_model=PracticeDetail, tags=tags)
     def detail(practice_id: str, ctx=Depends(student_session)):
         row = own(ctx, practice_id)
+        if check_polled_paper(ctx.db, row):
+            row = own(ctx, practice_id)
         return {
             **summary(row),
             "questions": [public_question(q) for q in row.questions],

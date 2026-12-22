@@ -4,14 +4,16 @@ import time
 from uuid import uuid4
 
 from .db import Material, ServiceJob
-from .providers import ProviderFailure, provider_config
+from .job_lifecycle import task_window
+from .providers import ProviderFailure, task_config
 from .retrieval import index_document
 
 
 def queue_material_index(db, material):
     if not (material.embedding_allowed or material.external_processing_allowed):
         return None
-    namespace, result, status = index_configuration()
+    now = time.time()
+    params, result, status = index_configuration(db, now)
     job = ServiceJob(
         id=str(uuid4()),
         user_id=material.user_id,
@@ -20,10 +22,10 @@ def queue_material_index(db, material):
         params={
             "material_id": material.id,
             "revision": material.processing_revision,
-            "provider_namespace": namespace,
+            **params,
         },
         result=result,
-        created_at=time.time(),
+        created_at=now,
     )
     db.add(job)
     db.flush()
@@ -40,10 +42,11 @@ def run_material_index(db, job, transport):
     return index_document(db, job.user_id, material.id, transport)
 
 
-def index_configuration():
+def index_configuration(db, now):
     result: dict = {"implementation": "openai-compatible"}
     try:
-        return provider_config("embedding").namespace, result, "queued"
+        cfg = task_config(db, "embedding")
+        return {"provider_namespace": cfg.namespace, **task_window(now, cfg)}, result, "queued"
     except ProviderFailure as exc:
         result.update(error_code=exc.code, error="索引配置无效；原文与关键词检索仍可用", retryable=False)
-        return None, result, "failed"
+        return {}, result, "failed"

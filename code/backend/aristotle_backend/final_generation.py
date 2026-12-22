@@ -12,7 +12,7 @@ from .curriculum_schemas import Answer, Option, QuestionContent
 from .db import FinalTest, PracticeSheet, User
 from .material_practice import practice_context, validate_context
 from .model_jobs import ensure_enabled
-from .paper_lifecycle import mark_failed
+from .paper_lifecycle import expired_papers, mark_failed
 from .providers import (
     GenerationPrompt,
     ModelContext,
@@ -124,10 +124,10 @@ def practice_payload(extra):
 def generate_questions(db, row, started, transport):
     ensure_enabled(db)
     purpose = "practice_generation" if isinstance(row, PracticeSheet) else "final_test_generation"
-    start_task_budget(db, row.created_at, purpose)
+    start_task_budget(db, row.created_at, purpose, budget_until=row.generation_context.get("budget_until"))
     require_student(db, row.user_id)
     if provider_config("generation", db).namespace != row.generation_context["namespace"]:
-        raise ProviderFailure("settings_changed", "模型配置已改变，请新建小测")
+        raise ProviderFailure("settings_changed", "模型配置已改变，请重新申请")
     count = row.rules["question_count"]
     extra = practice_context(db, row) if isinstance(row, PracticeSheet) else {}
     validate = (
@@ -202,7 +202,7 @@ def run_generation(sessions, test_id=None, transport=None, model=FinalTest):
                     if isinstance(exc, ProviderFailure)
                     else {
                         "code": "generation_failed",
-                        "message": "小测生成失败，可新建试卷重试",
+                        "message": "题目生成失败，可重新申请",
                     }
                 )
                 mark_failed(db, row, error)
@@ -216,18 +216,11 @@ def run_generation(sessions, test_id=None, transport=None, model=FinalTest):
 def expire_generating(sessions, now=None, model=FinalTest):
     now = time.time() if now is None else now
     with sessions() as db:
-        rows = db.scalars(
-            select(model)
-            .where(
-                model.status == "generating",
-                (model.started_at < now - 1800) | (model.created_at < now - 1800),
-            )
-            .with_for_update(skip_locked=True)
-        )
+        rows = db.scalars(expired_papers(model, now).with_for_update(skip_locked=True))
         for row in rows:
             mark_failed(
                 db,
                 row,
-                {"code": "interrupted", "message": "生成进程已中断，外部请求状态未知；请显式新建小测"},
+                {"code": "interrupted", "message": "生成任务已中断，未自动重试。请重新申请。"},
             )
         db.commit()

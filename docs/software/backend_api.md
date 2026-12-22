@@ -35,7 +35,7 @@
 | 学生获得提示 | 普通卷 `POST /tasks/{id}/hints/{question_key}`，个人加练 `POST /ai-practices/{id}/hints/{question_key}`。成功返回 hint。重复读取成功提示不重复扣权。 |
 | 判断能否进入下一步 | `progress-detail` 的 latest_correct_count 表示原分，independent_correct_count 表示本卷独立答对数。correction_question_keys 为剩余错题，supplemental_question_keys 为可独立补证的提示题。永久资格看 prerequisite_qualified、ai_test.eligible 和通过卷，历史普通卷依据见 qualification_papers。 |
 | 小测生成失败 | 新版按 test_id 轮询失败原因。失败只保留任务回执，原 request_id 重放同一失败，新请求可重用正式卷号，排除最近有效卷的题干。普通重开或取得掌握后未交变式终止，原有已交记录仍可回看。 |
-| 长任务预算 | 最终小测、个人加练、变式和整体报告共用 `long_generation`。默认单次 120 秒、含排队总预算 240 秒。兼容环境变量 `ARISTOTLE_FINAL_TEST_TIMEOUT`、`ARISTOTLE_FINAL_TEST_BUDGET`。报告排队时固定预算截止时间，回收预留 30 秒，调整后的限制不能延长已分配的报告预算。 |
+| 长任务预算 | 最终小测、个人加练、变式和整体报告共用 `long_generation`。默认单次 120 秒、含排队总预算 240 秒。兼容环境变量 `ARISTOTLE_FINAL_TEST_TIMEOUT`、`ARISTOTLE_FINAL_TEST_BUDGET`。任务创建时保存截止时间，排队占用预算。到期后预留 30 秒保存结果，不能用来继续调用模型。调大时限不延长在途任务。 |
 | 统一学习记录 | `GET /learning-records` 按轮分页，`GET /learning-records/{round_id}` 展开。加练逐题提交后可查，变式归原题。 |
 | 报告和答疑 | `POST /me/learning-report` 仅传 request_id，返回 202。查询 `GET /me/learning-report/jobs/{job_id}`，成功后读 `GET /me/learning-report`。聊天用 `POST /learning-assistant`，模型可按授权调用只读工具。 |
 | 资料 | `POST /material-imports/selected` 或 `POST /material-imports/pdf/selected` 至少传一个 targets 值。授权向量化后需运行 import_worker 或 model_jobs 消费队列。按用途选 embedding、explanation 或 practice。 |
@@ -91,7 +91,7 @@
 |---|---|
 | GET /api/v1/learning-records | 学生本人，knowledge_id 可选，offset≥0、limit 1～100。倒序按整轮分页；total 是轮数，attempt_count 含关联变式的实际次数。摘要不带题目。 |
 | GET /api/v1/learning-records/{round_id} | task:任务ID、practice:加练ID、final:小测ID。返回冻结顺序的题目、选项、选择、答案、解析、提示标记及原题下历次已交变式。其他账号返回404。 |
-| GET /api/v1/me/learning-report | 只读本人最新成功报告或null，不调用模型。保留 generated_at、data_cutoff。 |
+| GET /api/v1/me/learning-report | 返回本人最新成功报告 report 或 null，保留 generated_at、data_cutoff。有进行中请求时附带最新的 pending_job（同任务查询字段），用于继续查询。读取不调用模型。 |
 | POST /api/v1/me/learning-report | 显式请求，request_id 幂等；返回202及任务ID、状态。新请求重新从有效作答重建完整时序。 |
 | GET /api/v1/me/learning-report/jobs/{job_id} | 本人报告任务当前状态和脱敏错误编号；他人或其他种类任务返回404。无历史报告列表。 |
 
@@ -202,13 +202,15 @@
 
 服务明确报告免费额度耗尽时，适配器记录脱敏错误码 `provider_quota_exhausted`。资料任务通过 `result.error` 读取失败原因，引用依据 `result.citations` 对照 `result.sources` 中的 id、title 和 location 显示。
 
-资料任务现可由`python -m aristotle_backend.import_worker`自动处理；原本人`POST /jobs/{id}/run`复用同一领取逻辑。任务冻结范围/图版本，抽取前后重查权限，完成/失败清理任务内原PDF。PDF在独立进程中受30秒墙钟/CPU限制；Linux限512MiB地址空间，macOS不宣称相同内存硬限制。运行60秒未完成和排队24小时过期任务标失败并要求重新上传。
+资料任务现可由`python -m aristotle_backend.import_worker`自动处理；原本人`POST /jobs/{id}/run`复用同一领取逻辑。任务冻结范围/图版本，抽取前后重查权限，完成/失败清理任务内原PDF。PDF在独立进程中受30秒墙钟/CPU限制；Linux限512MiB地址空间，macOS不宣称相同内存硬限制。本地解析运行超过 60 秒、MinerU 导入运行超过 240 秒、排队超过 24 小时都将标记失败并清理原文件。迟到结果不写入资料库。
 
 资料解释任务对模型回复分两步校验。先检查 JSON 字段类型，`insufficient_evidence` 只接受布尔值。再检查每个引用 ID 均来自本次所选来源且没有重复。声称证据充足时必须至少有一条引用。校验失败时，任务返回 `invalid_output`，学生端没有可展示的模型答案。[解释任务回归 A03–A04](../../tests/integration/test_cases.md#智能体运行时护栏)
 
 最终小测整卷提交后，服务端先保存评分和掌握事件，随后生成学习建议。评语使用该学生在本次交卷时间之前最近 20 条答题记录，不足 20 条取全部。预设练习、订正、诊断和此前的小测按题合并，按服务端时间从近到远选取。个人加练单独保存。时间相同的记录因无法确定先后顺序而排除。即使稍后才恢复生成，后续练习和试卷也不会进入这次反馈。
 
-恢复进程每批最多选取 20 条未领取或领取已超过 30 分钟的待处理评语。未领取的可继续处理，超时领取的保留规则建议并记录 `interrupted`。已超时的出卷任务收到迟到的模型响应时，仍保留原来的中断状态。[小测课程回归](../../tests/integration/curriculum/test_final_test_jobs.py)
+恢复进程每批最多选取 20 条未领取或已过期的待处理评语。评语从交卷时起计时。未领取且预算足够时可处理，已领取并过期的保留规则建议并记录 `interrupted`。旧版无截止时间的领取记录按 30 分钟回收。已超时的出卷任务收到迟到的模型响应时，仍保留原来的中断状态。[小测课程回归](../../tests/integration/curriculum/test_final_test_jobs.py)
+
+模型标注、资料解释和索引同样从排队起计时。恢复进程只回收超时的领取记录，不重发结果不明的请求。配置了重试时，仅对模型服务明确返回的 HTTP 429 在剩余预算和预留额度内重试一次。连接中断、读取超时、5xx 和输出无效都不会自动重发。
 
 ## 管理台与资料删除
 

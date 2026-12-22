@@ -4,14 +4,14 @@ import time
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, true, update
 
 from .curriculum import lock_user
 from .db import ServiceJob
+from .job_lifecycle import LEGACY_REPORT_TTL, job_failure, task_window
 from .providers import (
     GenerationPrompt,
     ModelContext,
-    ProviderFailure,
     generate,
     start_task_budget,
     task_config,
@@ -42,6 +42,23 @@ def latest(db, user_id):
     return row.result if row else None
 
 
+def report_view(db, user_id):
+    pending = db.scalar(
+        select(ServiceJob)
+        .where(
+            ServiceJob.user_id == user_id,
+            ServiceJob.kind == KIND,
+            ServiceJob.status.in_(("queued", "running")),
+        )
+        .order_by(ServiceJob.created_at.desc(), ServiceJob.id.desc())
+        .limit(1)
+    )
+    view = {"report": latest(db, user_id)}
+    if pending:
+        view["pending_job"] = job_view(pending)
+    return view
+
+
 def job_view(row):
     return {
         "id": row.id,
@@ -69,8 +86,7 @@ def allocate(ctx, request_id):
         "scope_totals": scope_totals(events),
         "data_cutoff": now,
         "answer_count": len(events),
-        "budget_until": now + cfg.total_budget,
-        "deadline": now + cfg.total_budget + 30,
+        **task_window(now, cfg),
         "provider_namespace": cfg.namespace,
     }
     previous = db.scalar(
@@ -123,10 +139,7 @@ def run_report(sessions, job_id, transport=None):
             status = "succeeded"
         except Exception as exc:
             db.rollback()
-            result = {
-                "error_code": getattr(exc, "code", "invalid_output"),
-                "error": str(exc) if isinstance(exc, ProviderFailure) else "报告生成失败",
-            }
+            result = job_failure(exc, "报告生成失败")
             status = "failed"
         db.execute(
             update(ServiceJob)
@@ -140,10 +153,11 @@ def expire_jobs(db, user_id, now):
     db.execute(
         update(ServiceJob)
         .where(
-            ServiceJob.user_id == user_id,
+            ServiceJob.user_id == user_id if user_id is not None else true(),
             ServiceJob.kind == KIND,
             ServiceJob.status.in_(("queued", "running")),
-            func.coalesce(ServiceJob.params["deadline"].as_float(), ServiceJob.created_at + 120) < now,
+            func.coalesce(ServiceJob.params["deadline"].as_float(), ServiceJob.created_at + LEGACY_REPORT_TTL)
+            < now,
         )
         .values(status="failed", result={"error_code": "interrupted", "error": "报告任务已超时，请主动重试"})
     )

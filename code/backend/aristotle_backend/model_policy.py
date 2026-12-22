@@ -45,6 +45,11 @@ PURPOSES = {
 JOB_PURPOSES = {"live_annotation": "annotation", "live_explanation": "explanation", "live_index": "embedding"}
 
 
+def retry_allowed(error):
+    # A lost response can represent a billable request. Only explicit rejection is safe.
+    return error.code == "rate_limited"
+
+
 def policy_name(purpose):
     if purpose not in PURPOSES:
         raise ProviderFailure("invalid_config", "模型调用用途未配置，未发送请求。")

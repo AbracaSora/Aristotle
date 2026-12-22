@@ -72,9 +72,13 @@ def application(engine, sessions):
         from .model_jobs import expire_running
 
         expire_running(sessions)
+        from .db import PracticeSheet
         from .final_tests import expire_generating
+        from .import_jobs import expire_imports
 
         expire_generating(sessions)
+        expire_generating(sessions, model=PracticeSheet)
+        expire_imports(sessions)
         yield
         engine.dispose()
 

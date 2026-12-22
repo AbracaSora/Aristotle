@@ -17,6 +17,7 @@ from .final_papers import detail_view as detail_view
 from .final_papers import own_test as own_test
 from .final_papers import submit_test as submit_test
 from .final_papers import test_summary as test_summary
+from .job_lifecycle import LEGACY_CLAIM_TTL
 from .model_jobs import ensure_enabled
 from .providers import GenerationPrompt, ModelContext, ProviderFailure, generate, start_task_budget
 from .schemas import Input, Text
@@ -116,7 +117,12 @@ def generate_feedback(sessions, test_id, content, transport):
             row = db.get(FinalTest, test_id)
             user_id = row.user_id
             ensure_enabled(db)
-            start_task_budget(db, row.submitted_at, "final_test_feedback")
+            window = row.generation_context.get("feedback_window", {})
+            if "error_code" in window:
+                raise ProviderFailure(window["error_code"], "交卷时模型配置不可用")
+            start_task_budget(
+                db, row.submitted_at, "final_test_feedback", budget_until=window.get("budget_until")
+            )
             if db.get(User, user_id).role != "student":
                 raise ProviderFailure("role_changed", "权限已改变")
             result, _ = generate(
@@ -150,6 +156,8 @@ def enrich_feedback(sessions, test_id, transport=None):
         row = db.scalar(select(FinalTest).where(FinalTest.id == test_id).with_for_update())
         current = row.result["learning_feedback"]
         if current["status"] == "pending":
+            if db.get(User, row.user_id).role != "student":
+                feedback = {"status": "fallback", "error_code": "role_changed"}
             visible = current.copy()
             visible.pop("claimed_at", None)
             row.result = {**row.result, "learning_feedback": {**visible, **feedback}}
@@ -159,12 +167,13 @@ def enrich_feedback(sessions, test_id, transport=None):
 def interrupted_or_unclaimed(db, now):
     feedback = FinalTest.result["learning_feedback"]
     claimed = feedback["claimed_at"].as_float()
+    deadline = FinalTest.generation_context["feedback_window"]["deadline"].as_float()
     return db.scalars(
         select(FinalTest)
         .where(
             FinalTest.status == "submitted",
             feedback["status"].as_string() == "pending",
-            or_(claimed.is_(None), claimed < now - 1800),
+            or_(claimed.is_(None), deadline < now, claimed < now - LEGACY_CLAIM_TTL),
         )
         .order_by(FinalTest.submitted_at, FinalTest.id)
         .limit(20)

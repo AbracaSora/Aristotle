@@ -1,8 +1,11 @@
 """Version-neutral failure receipts and retirement of unsubmitted correction sheets."""
 
+import time
+
 from sqlalchemy import select, update
 
 from .db import FinalTest, PracticeSheet, ServiceJob
+from .job_lifecycle import LEGACY_CLAIM_TTL
 
 FAILED_JOB = "final_generation_failure"
 
@@ -69,18 +72,32 @@ def retire_variants(db, user_id, knowledge_id, task_id=None):
     )
 
 
-def recover_expired(db, user_id, point_id, now):
-    """Also recover abandoned worker claims when the API stays up after a worker crash."""
-    expired = db.scalars(
-        select(FinalTest)
-        .where(
-            FinalTest.user_id == user_id,
-            FinalTest.knowledge_id == point_id,
-            FinalTest.status == "generating",
-            FinalTest.created_at < now - 1800,
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
+def expired_papers(model, now):
+    return select(model).where(
+        model.status == "generating",
+        (model.generation_context["deadline"].as_float() < now)
+        | (model.created_at < now - LEGACY_CLAIM_TTL)
+        | (model.started_at < now - LEGACY_CLAIM_TTL),
     )
-    for row in expired:
-        mark_failed(db, row, {"code": "interrupted", "message": "此前生成任务已过期，可重新申请"})
+
+
+def check_polled_paper(db, row):
+    now = time.time()
+    if (
+        row.status == "generating"
+        and row.generation_context.get("deadline", row.created_at + LEGACY_CLAIM_TTL) < now
+    ):
+        recover_expired(db, row.user_id, row.knowledge_id, now)
+        db.commit()
+        db.expire_all()
+        return True
+    return False
+
+
+def recover_expired(db, user_id, point_id, now):
+    """Reclaim abandoned work on this point even without a running worker."""
+    for model in (FinalTest, PracticeSheet):
+        query = expired_papers(model, now).where(model.user_id == user_id, model.knowledge_id == point_id)
+        expired = db.scalars(query.with_for_update().execution_options(populate_existing=True))
+        for row in expired:
+            mark_failed(db, row, {"code": "interrupted", "message": "此前生成任务已过期，可重新申请"})

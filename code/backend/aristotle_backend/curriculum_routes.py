@@ -51,6 +51,7 @@ from .final_tests import (
     submit_test,
     test_summary,
 )
+from .paper_lifecycle import check_polled_paper
 from .practice_sheets import install_practice_routes
 from .publication_access import readiness
 
@@ -212,7 +213,10 @@ def install_final_test_routes(app, get_db, student):
 
     @app.get("/api/v1/ai-tests/{test_id}", response_model=TestDetail, tags=["408 最终小测"])
     def detail(test_id: str, user=Depends(student), db=Depends(get_db)):
-        return detail_view(own_test(db, user.id, test_id))
+        row = own_test(db, user.id, test_id)
+        if check_polled_paper(db, row):
+            row = own_test(db, user.id, test_id)
+        return detail_view(row)
 
     @app.post("/api/v1/ai-tests/{test_id}/abandon", response_model=TestCreated, tags=["408 最终小测"])
     def abandon(test_id: str, ctx=Depends(student_session)):

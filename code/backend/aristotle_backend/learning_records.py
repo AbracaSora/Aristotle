@@ -7,7 +7,7 @@ from .db import ServiceJob
 from .providers import ProviderFailure
 from .record_chat import ChatRequest, ChatResult, chat
 from .record_history import attempt_count, history
-from .record_reports import KIND, allocate, expire_jobs, job_view, latest, run_report
+from .record_reports import KIND, allocate, expire_jobs, job_view, report_view, run_report
 from .schemas import Identifier, Input
 
 
@@ -43,7 +43,7 @@ def install(app):
 
     @app.get("/api/v1/me/learning-report", tags=["学习记录"])
     def report(ctx=Depends(student_session)):
-        return {"report": latest(ctx.db, ctx.user.id)}
+        return report_view(ctx.db, ctx.user.id)
 
     @app.post("/api/v1/me/learning-report", status_code=202, tags=["学习记录"])
     def generate(body: ReportRequest, background: BackgroundTasks, ctx=Depends(student_session)):

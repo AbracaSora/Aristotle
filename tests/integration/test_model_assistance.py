@@ -483,7 +483,7 @@ def test_no_new_outbound_request_after_private_source_consent_changes(
         if len(calls) == 1:
             client.patch(consent, headers=h, json={"allowed": False}).raise_for_status()
             if kind.endswith("retry"):
-                return httpx.Response(503)
+                return httpx.Response(429)
         return models[1](request)
 
     app.state.model_transport = httpx.MockTransport(change_consent)
@@ -619,3 +619,20 @@ def test_manual_chapter_rag_consent_reuse_and_revocation(client, login, models, 
     with app.state.sessions() as db:
         assert not db.scalar(select(SourceEmbedding.id).where(SourceEmbedding.material_id == mid))
         assert not db.get(Material, mid).external_processing_allowed
+
+
+def test_index_pending_past_its_budget_is_reclaimed_without_model_call(
+    client, login, models, app, monkeypatch
+):
+    from aristotle_backend.model_jobs import expire_running
+
+    monkeypatch.setenv("ARISTOTLE_INLINE_WORKER", "0")
+    h = login()
+    body = {"knowledge_id": "stack", "allow_external": True}
+    key = client.post("/api/v1/retrieval/index", headers=h, json=body).json()["id"]
+    with app.state.sessions() as db:
+        created_at = db.get(ServiceJob, key).created_at
+    expire_running(app.state.sessions, now=created_at + 96)
+    assert client.get("/api/v1/jobs/" + key, headers=h).json()["status"] == "failed"
+    assert run_job(app.state.sessions, key, app.state.model_transport) is None
+    assert not models[0]
