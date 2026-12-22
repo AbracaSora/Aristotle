@@ -67,7 +67,7 @@ uv run python -m aristotle_backend.migrations
 uv run python scripts/import_resource_demo.py --demo
 ```
 
-资源数据保持 4 科、24 章、203 知识点、650 题。`past_exam_adapted` 适配为 `source.type=authored`，原始改编类型与待审核说明保留在 title，原题链接、年份和题号保留；不把改编题称作原题。数字难度没有已确认映射，因此标准视图暂为 null。标准元数据时间表示此次适配记录的建立时间，不伪造旧题原始创作时间。
+资源数据保持 4 科、24 章、203 知识点、2030 题（每点 10 题）。题号统一为 `<subject_code>-<knowledge_point_slug>-<sequence>`，例如 `DS-basics-01`；规范题库、标准视图及认知候选均复用该 ID，来源年份和原题号单独保存。此次资源改名不自动迁移数据库内的既有记录。`past_exam_adapted` 适配为 `source.type=authored`，原始改编类型与待审核说明保留在 title，原题链接、年份和题号保留；不把改编题称作原题。数字难度没有已确认映射，因此标准视图暂为 null。标准元数据时间表示此次适配记录的建立时间，不伪造旧题原始创作时间。
 
 正式内容走现有题目创建、人工审核发布流程，再由维护者 `POST /admin/curriculum` 指明来源类型、标签和当前预设集合。该接口拒绝 demo-seed 进入正式配置。`questions` 必须包含所引用的当前已发布版本；不存在或无法唯一映射旧答案的版本拒绝导入。
 

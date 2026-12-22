@@ -8,16 +8,16 @@
       "subject_code": "DS",
       "directory": "data-structures",
       "knowledge_points": 64,
-      "questions": 213,
+      "questions": 640,
       "relations": 118,
       "syllabus_items": 56,
       "questions_per_point": {
-        "min": 3,
-        "max": 5
+        "min": 10,
+        "max": 10
       },
       "canonical_sha256": {
         "knowledge_points.jsonl": "2b7233f6ca9db2ea375d9fc9629c56b101cd84ed93314872f513945164a4cf07",
-        "questions.jsonl": "a1357d5db804414de445eb52f236b5fc4312553a3353e421b74ef52bf8e2849b",
+        "questions.jsonl": "1231579147677286d749ae35cfd81aa56e7ff3dc3e19d45a86619f519133bc4d",
         "relations.jsonl": "eb2530e1ed0a6cc62d557bb13ec1c9b057da1be359578fbcc93d79c82aaa754b",
         "syllabus.json": "0d132d8b35225285a7cb203c7699c01fa6d25ce610c741c5186856603dfdc4c4"
       }
@@ -27,16 +27,16 @@
       "subject_code": "CO",
       "directory": "computer-organization",
       "knowledge_points": 40,
-      "questions": 128,
+      "questions": 400,
       "relations": 56,
       "syllabus_items": 64,
       "questions_per_point": {
-        "min": 3,
-        "max": 4
+        "min": 10,
+        "max": 10
       },
       "canonical_sha256": {
         "knowledge_points.jsonl": "4379942a5fe60be62c834fd8ecd84f015414cfb751322a995d0e6e202f98f676",
-        "questions.jsonl": "5d244d824518ccb90f2b5bb50b090f43243342083d8db02af8f0b676ef290556",
+        "questions.jsonl": "254ea60321c26c4b9f47edc93f76f5087d0ceb648928cb461f3a70d8a1ecb473",
         "relations.jsonl": "f2db70cef7c759b50db4a5c6f0c3c2ebf239ada48cd8f0e0a7d7fd284a78b0ec",
         "syllabus.json": "59c0a427b278560ab48f76e23cf36e1468230a795465a0e7c493649b01a59d96"
       }
@@ -46,16 +46,16 @@
       "subject_code": "OS",
       "directory": "operating-systems",
       "knowledge_points": 46,
-      "questions": 146,
+      "questions": 460,
       "relations": 63,
       "syllabus_items": 66,
       "questions_per_point": {
-        "min": 3,
-        "max": 5
+        "min": 10,
+        "max": 10
       },
       "canonical_sha256": {
         "knowledge_points.jsonl": "be606c5b7b0a0b10efe6c5e27c1a3bc3bb33ec2265426cf1853ed045057cab25",
-        "questions.jsonl": "8a4974bdb0beaed4e18ede4c8cd44d0394fb6d99ff51f778d9cbd5252b27e96a",
+        "questions.jsonl": "5b45779f6638d81cf0a4d5a982cb66aa535def9d28b98cf45992b0fdd627c21b",
         "relations.jsonl": "5e07ff2dca46a49e661a51f6f23c1b3002c6c1f1d596ff49efe4a55d48178ba7",
         "syllabus.json": "f57b531682e7407e96df11fdbd6a76ba85e9f661546b309803d4c3ced086ab02"
       }
@@ -65,23 +65,23 @@
       "subject_code": "CN",
       "directory": "computer-networks",
       "knowledge_points": 53,
-      "questions": 163,
+      "questions": 530,
       "relations": 73,
       "syllabus_items": 80,
       "questions_per_point": {
-        "min": 3,
-        "max": 4
+        "min": 10,
+        "max": 10
       },
       "canonical_sha256": {
         "knowledge_points.jsonl": "443887ea67b3f452ed31c4f3defdc4f387c325618957e99c5bbf181c1558cb45",
-        "questions.jsonl": "8439c41968c50796684b2d82ceb150b34bfe26d096dc3dd2424148b124e021e3",
+        "questions.jsonl": "206b049df383c635ae5daa45e41db31396b739422f0f77242ee578c8e70e04da",
         "relations.jsonl": "18ece7013a3f04188eae5b00574b9dad18ee7efa517c92261f9304308c3e3769",
         "syllabus.json": "3dab938b3ea5e4a1692145180dbd01daf605f26ff8cbb516c8e714e6c8476e20"
       }
     }
   ],
   "total_knowledge_points": 203,
-  "total_questions": 650,
+  "total_questions": 2030,
   "total_relations": 325,
   "cross_subject_relations": 15,
   "canonical_layout": "<subject>/questions.jsonl, knowledge_points.jsonl, relations.jsonl, syllabus.json",

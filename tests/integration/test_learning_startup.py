@@ -62,9 +62,9 @@ def test_legacy_demo_recovers_once_without_replacing_scopes(local_dev, test_data
             chapters = [chapter for subject in subjects for chapter in subject["chapters"]]
             assert len(chapters) == 24
             assert sum(len(chapter["knowledge_points"]) for chapter in chapters) == 203
-            assert db.scalar(select(func.count()).select_from(StandardQuestion)) == 650
+            assert db.scalar(select(func.count()).select_from(StandardQuestion)) == 2030
             assert set(db.scalars(select(LearningScope.description))) == {"原说明"}
-            assert db.scalar(select(func.count()).select_from(Question)) == 650
+            assert db.scalar(select(func.count()).select_from(Question)) == 2030
     finally:
         engine.dispose()
 

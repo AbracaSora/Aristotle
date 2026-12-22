@@ -1,5 +1,23 @@
 # 后端代码质量检查与重构报告
 
+## 12 月 21 日题号统一检查
+
+RS-1221-ID。2,030 道正式题与 9 道补充题共 2,039 个题号统一为科目、知识点及序号，编号全局唯一；题目对象除 ID 外逐项保持不变。两份各 2,030 行的接口题目和认知候选导出与正式题 ID 集合一致，284 个计算用例及报告引用同步。资源构建与实际请求模型检查通过，相关回归 30 项通过。
+
+完整护栏执行 `uv run --no-project --python <既有虚拟环境> python scripts/check_guardrails.py --full --output .local/guardrails/question-ids`，使用新工作区后端与核心模块。全量测试 316 passed、1 skipped（未配置 PostgreSQL 的 schema isolation 检查），编译、Ruff、格式、mypy 和依赖审计通过。结构违规与模块循环均为 0。默认护栏扫描后端和核心引擎，其结果不代表全部资源脚本的静态合规或题目内容审核。
+
+RS-1219-ENV 仍未解决：新工作区缺少 `tools/quality/node_modules/.bin/jscpd`，扫描进程失败，完整护栏结果仍为失败；不宣称重复块或整个扫描阶段通过。结果保存在 `.local/guardrails/question-ids/guardrails.json`，未改动阈值、扫描规则或全局依赖配置。
+
+## 12 月 19 日四科题库扩充检查
+
+RS-1219-10。资源检查确认 203 个知识点各 10 道题，共 2,030 道，三份统一接口导出与核心文件一致。284 道指定计算题通过独立计算或状态模拟，其中新增 95 道；范围仅限统一报告列出的题目。原有 650 条题目对象逐项比对未变。生成脚本、计算检查和实际后端请求模型均通过。
+
+资源相关测试共 25 项通过。完整护栏中的 pytest 为 311 passed、1 skipped（PostgreSQL schema isolation）；未配置 PostgreSQL，使用隔离 SQLite 测试库。后端与核心引擎综合行/分支覆盖统计为 91%，不将该综合值表述为每文件分支覆盖。新增 `resource/scripts/verify_expansion.py` 另行测得 46 条语句、14 个分支均覆盖，结构阈值检查无超限。编译、Ruff、格式、mypy 通过。护栏默认静态扫描路径为后端与核心引擎，不将其结果扩大为全部题目语义核验。
+
+RS-1219-ENV。完整护栏结果为失败，报告在 `.local/guardrails/resource-expansion/guardrails.json`。初次失败项为缺少 jscpd 和依赖审计的沙箱 DNS 限制。安装 jscpd 的镜像源、官方源及单次代理覆盖尝试均因本机代理拒绝连接失败，三次尝试后停止该修复单元。未改动全局网络配置、锁文件、阈值或扫描规则；重复块检查尚无有效结论。
+
+依赖审计在获准联网后单独重查通过：检查 92 个依赖，未报告已知漏洞，结果见同目录 `dependencies-recheck.json` 与 `dependencies-recheck.txt`。这不改变初次完整护栏失败的事实；jscpd 扫描仍阻塞。新增计算校验覆盖证据为同目录 `numeric-coverage.json` 和 `numeric-tests.txt`。
+
 ## 12 月 16 日学习记录页面回归
 
 FE-1216-HISTORY-02。构建、格式检查、65 项单元测试、9 项 PC 回归和完整护栏通过。验证首屏入口可见、跳转后标题聚焦、记录可见、展开前答案隐藏。PC 示例数据检查覆盖 1280、1440、1920 像素窗口宽度。报告见 `.local/history-ui/jump/guardrails.json`，未测量前端新增行覆盖率。
