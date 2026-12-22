@@ -1,6 +1,7 @@
 """Validate the 408 practice sets, preserving AI attribution and editorial review status."""
 
 import hashlib
+import json
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import replace
@@ -88,9 +89,19 @@ def with_practice_bank(bundle, packs):
     return replace(bundle, points=members, questions=questions)
 
 
+def course_v1_resources(bundle):
+    """Keep the original course roster, published keys and digest independent of resource expansion."""
+    index = json.loads(BANK.with_name("course_v1.json").read_text(encoding="utf-8"))
+    current = {q["id"]: q for q in bundle.questions}
+    questions = [dict(current[key], id=published) for key, published in index["question_ids"]]
+    manifest = dict(bundle.manifest, subjects=index["subjects"], total_questions=len(questions))
+    return replace(bundle, questions=questions, manifest=manifest)
+
+
 def bundled_practice():
     packs = TypeAdapter(list[Pack]).validate_json(BANK.read_bytes(), strict=True)
-    return with_practice_bank(_load_bundle(PROJECT_ROOT / "resource"), packs)
+    resources = _load_bundle(PROJECT_ROOT / "resource")
+    return with_practice_bank(course_v1_resources(resources), packs)
 
 
 def practice_demo():

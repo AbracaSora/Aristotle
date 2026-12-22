@@ -82,11 +82,13 @@ def check_canonical(code, subject, points, questions, edges, syllabus):
     require(len(qids)==len(set(qids)),f'{code}: duplicate question IDs')
     counts = Counter(q['knowledge_point_id'] for q in questions)
     require(set(counts)==set(ids),f'{code}: dangling or empty point')
-    require(all(3<=n<=5 for n in counts.values()),f'{code}: question count outside 3..5')
+    require(all(n==10 for n in counts.values()),f'{code}: each point must have exactly 10 questions')
     stems = set()
     for q in questions:
         kid = q['knowledge_point_id']
         point = by_id[kid]
+        require(re.fullmatch(re.escape(kid)+r'-(?:0[1-9]|[1-9][0-9]+)',q['id']) is not None,
+                f'{q["id"]}: invalid question ID format')
         require(q['subject']==subject and q['subject_code']==code,q['id'])
         require(q['chapter_number']==point['chapter_number'] and q['chapter']==point['chapter'],q['id'])
         require(q['knowledge_point']==point['name'],q['id'])
@@ -253,7 +255,7 @@ def build(write=False, views_dir=None):
     integration_status = 'blocked_graph_node_limit' if graph_errors else 'passed_request_models'
     full_coverage, full_dependencies = derivatives(all_points,all_questions,all_edges,full_graph,full_order)
     answers = verify_answers.run()
-    coverage_summary = dict(points_with_3_to_5_questions=len(full_coverage),
+    coverage_summary = dict(target_questions_per_point=10,points_with_10_questions=len(full_coverage),
         points_with_three_questions_in_every_level=sum(all(n>=3 for n in row['candidate_level_counts'].values()) for row in full_coverage),
         missing_to_three_per_level={level:sum(row['missing_to_three_per_level'][level] for row in full_coverage) for level in LEVELS},
         note='每点总题量与每个认知维度的题量是不同指标；逐点分布可通过--views-dir生成。')
@@ -274,7 +276,7 @@ def build(write=False, views_dir=None):
     products[ROOT/'exports/aristotle_questions.jsonl'] = json_text(api_qs,True)
     products[ROOT/'exports/aristotle_candidates.jsonl'] = json_text(api_cs,True)
     report = dict(resource_validation='passed',
-        structural_checks=['unique_ids','unique_stems','unique_options','answer_membership','text_only','3_to_5_per_point',
+        structural_checks=['unique_ids','question_id_format','unique_stems','unique_options','answer_membership','text_only','exactly_10_per_point',
             'outline_reference_coverage','edge_references','edge_directions','required_dag','recommended_dag'],
         subjects=summaries,total_knowledge_points=len(all_points),total_questions=len(all_questions),total_relations=len(all_edges),
         coverage_summary=coverage_summary,answer_checks=answers,

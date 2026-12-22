@@ -21,7 +21,10 @@ def test_release_validates_digest_without_touching_database(monkeypatch, capsys)
     monkeypatch.setenv("ARISTOTLE_ENV", "production")
     monkeypatch.setenv("ARISTOTLE_DATABASE_URL", "sqlite:///unused.db")
     bank_release.main([])
-    assert bank_release.release_id(bank_release.load_bank()) in capsys.readouterr().out
+    # Published 408-course-v1 must still match existing receipts after resource IDs change.
+    digest = bank_release.release_id(bank_release.load_bank())
+    assert digest == "145862e916c2ce8a4bc9e0e9e35cfc5fcabfdaafafa80e7a6869a6f749d55629"
+    assert digest in capsys.readouterr().out
     with pytest.raises(SystemExit) as exc:
         bank_release.main(["--apply", "wrong"])
     assert exc.value.code == 2 and "摘要" in capsys.readouterr().err

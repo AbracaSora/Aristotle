@@ -10,6 +10,7 @@ from aristotle_backend.db import (
     open_database,
 )
 from aristotle_backend.learning_startup import prepare_learning_space
+from aristotle_backend.practice_bank import course_v1_resources
 from aristotle_backend.resource_seed import _load_bundle, resource_version, store_resources
 from sqlalchemy import func, select
 
@@ -32,8 +33,10 @@ def test_first_start_creates_schema_without_accounts_or_courses(local_dev, test_
         engine.dispose()
 
 
-def legacy_rows(db):
+def legacy_rows(db, *, original=False):
     bundle = _load_bundle(PROJECT_ROOT / "resource")
+    if original:
+        bundle = course_v1_resources(bundle)
     db.add(Graph(version=resource_version(bundle), nodes=bundle.graph["nodes"]))
     store_resources(db, bundle)
     for subject, chapter, members in bundle.chapter_groups():
@@ -48,12 +51,13 @@ def legacy_rows(db):
         )
 
 
-def test_legacy_demo_recovers_once_without_replacing_scopes(local_dev, test_database_url):
+@pytest.mark.parametrize("original, expected", [(True, 650), (False, 2030)])
+def test_legacy_demo_recovers_once_without_replacing_scopes(local_dev, test_database_url, original, expected):
     prepare_learning_space(test_database_url)
     engine, sessions = open_database(test_database_url)
     try:
         with sessions.begin() as db:
-            legacy_rows(db)
+            legacy_rows(db, original=original)
         assert "Restored" in prepare_learning_space(test_database_url)
         assert "preserved" in prepare_learning_space(test_database_url)
         with sessions() as db:
@@ -62,9 +66,9 @@ def test_legacy_demo_recovers_once_without_replacing_scopes(local_dev, test_data
             chapters = [chapter for subject in subjects for chapter in subject["chapters"]]
             assert len(chapters) == 24
             assert sum(len(chapter["knowledge_points"]) for chapter in chapters) == 203
-            assert db.scalar(select(func.count()).select_from(StandardQuestion)) == 650
+            assert db.scalar(select(func.count()).select_from(StandardQuestion)) == expected
             assert set(db.scalars(select(LearningScope.description))) == {"原说明"}
-            assert db.scalar(select(func.count()).select_from(Question)) == 650
+            assert db.scalar(select(func.count()).select_from(Question)) == expected
     finally:
         engine.dispose()
 

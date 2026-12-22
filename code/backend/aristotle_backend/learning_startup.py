@@ -21,7 +21,7 @@ from .db import (
     open_database,
 )
 from .migrations import upgrade_database
-from .practice_bank import practice_demo
+from .practice_bank import course_v1_resources, practice_demo
 from .resource_seed import _load_bundle, resource_publication, resource_version, store_demo_bundle
 
 
@@ -86,7 +86,9 @@ def restore_legacy_catalog(db):
     if graph.version != resource_version(bundle) or graph.nodes != bundle.graph["nodes"]:
         return "Legacy graph differs. Skipping catalog recovery."
     if not matches_resources(db, bundle):
-        return "Legacy scopes or questions differ. Skipping catalog recovery."
+        bundle = course_v1_resources(bundle)
+        if not matches_resources(db, bundle):
+            return "Legacy scopes or questions differ. Skipping catalog recovery."
     body = resource_publication(db, graph.version, bundle)
     persist_catalog(db, body, demo=True)
     return f"Restored local demo catalog: {len(body.subjects)} subjects, {len(body.knowledge_points)} points."

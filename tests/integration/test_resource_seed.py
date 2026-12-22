@@ -39,8 +39,8 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
     second = import_resource_demo(app.state.sessions)
     assert first == {
         "knowledge_points": 203,
-        "questions": 650,
-        "inserted_questions": 650,
+        "questions": 2030,
+        "inserted_questions": 2030,
         "supplemental_questions": 9,
         "inserted_supplemental": 9,
         "scopes": 24,
@@ -56,7 +56,7 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
             db.scalar(
                 select(func.count()).select_from(Question).where(Question.source.like("resource 本地演示题%"))
             )
-            == 659
+            == 2039
         )
         assert (
             db.scalar(
@@ -80,7 +80,7 @@ def test_resource_demo_replaces_learning_data_and_preserves_history(app, client,
     assert next_diagnostic.status_code == 201, next_diagnostic.text
     first_segment = next_diagnostic.json()["segments"][0]
     next_task = client.get(f"/api/v1/tasks/{first_segment['task_id']}", headers=headers).json()
-    assert next_task["questions"][0]["question_id"].startswith("KEW-DS-")
+    assert next_task["questions"][0]["question_id"].startswith("DS-")
 
 
 def test_resource_import_rolls_back_earlier_points_when_a_later_point_has_no_questions(app, tmp_path):
@@ -174,8 +174,20 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
         for q in db.scalars(select(Question).where(Question.key.in_(keys))):
             q.status = "published"
         db.commit()
+    with app.state.sessions() as db:
+        inventory = set(
+            db.scalars(
+                select(Question.question_id).where(
+                    Question.knowledge_id == "DS-stack",
+                    Question.level == level,
+                    Question.status == "published",
+                )
+            )
+        )
+    preset_path = PROJECT_ROOT / "resource/data-structures/questions.jsonl"
+    preset_ids = {json.loads(line)["id"] for line in preset_path.read_text().splitlines()}
     rounds = []
-    for round_index in range(3):
+    for round_index in range((len(inventory) + 2) // 3 + 1):
         response = client.post("/api/v1/diagnostics", headers=h, json=target)
         response.raise_for_status()
         (segment,) = response.json()["segments"]
@@ -183,8 +195,9 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
         task = client.post(path + "/actions", headers=h, json={"action": "accept"}).json()["task"]
         with app.state.sessions() as db:
             (entry,) = db.get(DiagnosticRound, response.json()["id"]).blueprint
-            assert entry["fresh_count"] == (3 if round_index < 2 else 0)
-        assert any("曾练习过" in w for w in task["warnings"]) == (round_index == 2)
+            expected_fresh = min(3, max(0, len(inventory) - round_index * 3))
+            assert entry["fresh_count"] == expected_fresh
+        assert any("曾练习过" in w for w in task["warnings"]) == (expected_fresh < 3)
         assert len(task["questions"]) == 3
         rounds.append({q["question_id"] for q in task["questions"]})
         for q in task["questions"]:
@@ -202,11 +215,12 @@ def test_stack_retest_uses_fresh_questions_and_only_preset_items_count_toward_co
         states = client.get("/api/v1/learning-state", headers=h).json()["states"]
         stack = next(s for s in states if s["knowledge_id"] == "DS-stack")
         assert next(d["count"] for d in stack["cognitive"] if d["level"] == level) == 3
-    assert len(rounds[0] | rounds[1]) == 6
-    assert rounds[2] == rounds[0]
+    assert rounds[0].isdisjoint(rounds[1])
+    assert set.union(*rounds) == inventory
+    assert rounds[-1] == rounds[0]
     progress = client.get("/api/v1/knowledge-points/DS-stack/progress", headers=h).json()
-    assert progress["total_count"] == 4
-    assert progress["completed_count"] == (3 if level == "apply" else 0)
+    assert progress["total_count"] == 10
+    assert progress["completed_count"] == len(inventory & preset_ids)
 
 
 def test_supplement_cannot_reuse_a_preset_question_id(app, tmp_path):
@@ -250,10 +264,12 @@ def test_resource_publication_batches_question_reads(app):
 
     event.listen(app.state.engine, "before_cursor_execute", record)
     try:
-        for expected in (650, 0):
+        count = json.loads((PROJECT_ROOT / "resource/manifest.json").read_text())["total_questions"]
+        chunks = (count + 499) // 500
+        for expected in (count, 0):
             reads.clear()
             assert import_resource_demo(app.state.sessions)["inserted_questions"] == expected
-            # Two chunks of up to 500 keys, at most six lookups each for both versioned tables.
-            assert 0 < len(reads) <= 12
+            # At most six reads per 500-key batch across both versioned tables.
+            assert 0 < len(reads) <= 6 * chunks
     finally:
         event.remove(app.state.engine, "before_cursor_execute", record)

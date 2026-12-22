@@ -16,6 +16,7 @@ import json
 import math
 from pathlib import Path
 import struct
+import verify_expansion
 
 ROOT=Path(__file__).resolve().parents[1]
 FOLDERS={'DS':'data-structures','CO':'computer-organization','OS':'operating-systems','CN':'computer-networks'}
@@ -109,7 +110,7 @@ def shortest_path(edges,start,target):
 def calculations():
     cases=[]
     def add(key,value,method):
-        cases.append(dict(question_id='KEW-'+key,computed_answer=str(value),method=method))
+        cases.append(dict(question_id=key,computed_answer=str(value),method=method))
     add('CO-performance-01',f'{1.8e8*2/.3/1e9:g} GHz','cycles / allowed time')
     add('CO-performance-02',f'{1/.25:g}倍','Amdahl limit with unaccelerated fraction .25')
     add('CO-performance-04',f'{2e8/.5/1e6:g}','instruction count / time / one million')
@@ -253,7 +254,7 @@ def ds_calculations(bank):
 
     def check(qid, computed, method):
         if not qid.startswith("DS-"):
-            qid = "KEW-DS-" + qid
+            qid = "DS-" + qid
         q = bank[qid]
         actual = q["options"][q["answer"]]
         if actual != str(computed):
@@ -290,7 +291,7 @@ def ds_calculations(bank):
         return results
 
     possible = stack_orders([1, 2, 3], [], [])
-    q = bank["KEW-DS-stack-03"]
+    q = bank["DS-stack-03"]
     invalid = [v for v in q["options"].values() if tuple(map(int, v.split("，"))) not in possible]
     if len(invalid) != 1:
         raise ValueError("Stack question is not single answer")
@@ -323,7 +324,7 @@ def ds_calculations(bank):
         return "".join(out + operators[::-1])
 
     check("stack-applications-02", postfix("(a-b)*c+d"), "shunting-yard conversion")
-    check("DS-2024-02", postfix("x+y*(z-u)/v"), "shunting-yard conversion")
+    check("DS-stack-applications-10", postfix("x+y*(z-u)/v"), "shunting-yard conversion")
     check("array-address-01", 1000 + (2 * 5 + 3) * 4, "row-major offset")
     check("array-address-02", 200 + ((3 - 1) * 3 + (2 - 1)) * 2, "column-major offset")
     check("array-address-03", "1和" + str(3), "compare row/column strides")
@@ -332,7 +333,7 @@ def ds_calculations(bank):
     check("matrix-storage-02", 6*6-sum(range(1, 7)), "full matrix minus stored triangular cells")
     check("matrix-storage-03", sum(abs(i - j) <= 1 for i in range(6) for j in range(6)), "enumerate tridiagonal cells")
     upper_by_column = [(i, j) for j in range(1, 11) for i in range(1, j + 1)]
-    check("DS-2020-01", upper_by_column.index((2, 7)), "enumerate upper triangle by column with symmetry")
+    check("DS-matrix-storage-10", upper_by_column.index((2, 7)), "enumerate upper triangle by column with symmetry")
     check("tree-01", 18 - 1, "tree edge count")
     check("tree-02", (4 * 2 + 3) - (4 + 3) + 1, "degree sum identity")
     check("tree-03", f"第{4+1}层", "edge depth plus one")
@@ -371,7 +372,7 @@ def ds_calculations(bank):
 
     check("forest-traversal-01", sequence(multi_walk("A")), "ordered tree preorder")
     check("forest-traversal-02", sequence(multi_walk("A", True)), "ordered tree postorder")
-    q = bank["KEW-DS-huffman-01"]
+    q = bank["DS-huffman-01"]
     valid = []
     for option in q["options"].values():
         codes = option.split("、")
@@ -391,9 +392,9 @@ def ds_calculations(bank):
             heapq.heappush(values, merged)
         return total
 
-    check("DS-2019-03", (115 + 1) // 2, "full binary tree count")
-    check("DS-2021-05", wpl([10, 12, 16, 21, 30]), "priority-queue Huffman construction")
-    check("DS-2023-04", wpl([3, 4, 5, 6, 8, 10]) / 36, "Huffman WPL divided by frequency")
+    check("DS-huffman-08", (115 + 1) // 2, "full binary tree count")
+    check("DS-huffman-09", wpl([10, 12, 16, 21, 30]), "priority-queue Huffman construction")
+    check("DS-huffman-10", wpl([3, 4, 5, 6, 8, 10]) / 36, "Huffman WPL divided by frequency")
     values = [None, 9, 7, 8, 2, 3, 10]
     i = len(values) - 1
     while i > 1 and values[i] > values[i//2]:
@@ -470,7 +471,7 @@ def ds_calculations(bank):
             distance[b] = min(distance[b], distance[a] + weight)
     check("shortest-01", distance["t"], "Bellman-Ford relaxation")
     valid = []
-    for option in bank["KEW-DS-topological-01"]["options"].values():
+    for option in bank["DS-topological-01"]["options"].values():
         position = {v: i for i, v in enumerate(option.split("、"))}
         if all(position[a] < position[b] for a, b in [("A", "C"), ("B", "C"), ("C", "D")]):
             valid.append(option)
@@ -507,7 +508,7 @@ def ds_calculations(bank):
         for keys in itertools.product([1, 2], repeat=second_level_nodes):
             if sum(keys) == 4:
                 counts.append(1+second_level_nodes+sum(k+1 for k in keys))
-    check("DS-2021-09", max(counts), "enumerate feasible second-layer B-tree occupancies")
+    check("DS-b-tree-10", max(counts), "enumerate feasible second-layer B-tree occupancies")
     check("hash-01", 9/12, "load ratio")
     slots, positions = [None]*7, []
     for key in [10, 17, 24]:
@@ -577,7 +578,7 @@ def ds_calculations(bank):
     check("radix-01", compact(sorted([42, 15, 31, 24, 12], key=lambda n: n%10)), "stable digit-key sort")
     old = sorted([93, 946, 372, 9, 146, 151, 301, 485, 236, 327, 43, 892], key=lambda n: n%10)
     index = old.index(372)
-    check("DS-2021-10", f"{old[index-1]},{old[index+1]}", "stable units-digit order and neighboring records")
+    check("DS-radix-10", f"{old[index-1]},{old[index+1]}", "stable units-digit order and neighboring records")
     runs, rounds = 16, 0
     while runs > 1:
         runs = (runs+3)//4
@@ -606,7 +607,7 @@ def ds_calculations(bank):
             stack.append(next(incoming))
         else:
             output.append(stack.pop())
-    check("DS-2020-02", ",".join(output), "original stack trace simulation")
+    check("DS-stack-10", ",".join(output), "original stack trace simulation")
     return checks
 
 
@@ -620,7 +621,7 @@ def run():
             q=json.loads(line)
             questions[q['id']]=q
     fixtures=json.loads((ROOT/'scripts/answer_cases.json').read_text(encoding='utf-8'))
-    results=ds_calculations(questions)+calculations()
+    results=ds_calculations(questions)+calculations()+verify_expansion.calculations()
     if {r['question_id'] for r in results}!=set(fixtures) or len(results)!=len(fixtures):
         raise ValueError('Case fixtures are out of date or duplicated')
     # Validate all assumptions before comparing results; editing the question
@@ -637,6 +638,7 @@ def run():
         per_subject={code:sum(questions[r['question_id']]['subject_code']==code for r in results) for code in FOLDERS},
         scope='独立计算和状态模拟；仅覆盖列出的题目，不代表全部定性答案及认知标签已经核验。',
         question_sha256=hashes,verifier_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        expansion_verifier_sha256=hashlib.sha256(Path(verify_expansion.__file__).read_bytes()).hexdigest(),
         fixture_sha256=hashlib.sha256((ROOT/'scripts/answer_cases.json').read_bytes()).hexdigest(),results=results)
 
 
