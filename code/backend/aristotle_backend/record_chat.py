@@ -86,7 +86,7 @@ def chat(ctx, body):
     started = time.time()
     content = context(ctx, body)
     ensure_enabled(ctx.db)
-    start_task_budget(ctx.db, started)
+    start_task_budget(ctx.db, started, "learning_chat")
     app = ctx.request.app.state
     scope = TutorScope(app.sessions, ctx.user.id, body.knowledge_id, app.clock())
     turn = Turn(

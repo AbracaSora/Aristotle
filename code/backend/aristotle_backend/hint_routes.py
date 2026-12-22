@@ -150,7 +150,7 @@ def request_hint(ctx, target):
     if cached is not None:
         return {"question_key": target[2], "hint": cached, "replayed": True}
     try:
-        start_task_budget(ctx.db, ctx.request.app.state.clock())
+        start_task_budget(ctx.db, ctx.request.app.state.clock(), "practice_hint")
         hint, _ = generate(
             ModelContext(ctx.db, ctx.user.id, getattr(ctx.request.app.state, "model_transport", None)),
             GenerationPrompt(

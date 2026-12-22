@@ -35,7 +35,7 @@
 | 学生获得提示 | 普通卷 `POST /tasks/{id}/hints/{question_key}`，个人加练 `POST /ai-practices/{id}/hints/{question_key}`。成功返回 hint。重复读取成功提示不重复扣权。 |
 | 判断能否进入下一步 | `progress-detail` 的 latest_correct_count 表示原分，independent_correct_count 表示本卷独立答对数。correction_question_keys 为剩余错题，supplemental_question_keys 为可独立补证的提示题。永久资格看 prerequisite_qualified、ai_test.eligible 和通过卷，历史普通卷依据见 qualification_papers。 |
 | 小测生成失败 | 新版按 test_id 轮询失败原因。失败只保留任务回执，原 request_id 重放同一失败，新请求可重用正式卷号，排除最近有效卷的题干。普通重开或取得掌握后未交变式终止，原有已交记录仍可回看。 |
-| 小测生成预算 | 默认单次 120 秒、含排队总预算 240 秒，环境变量 ARISTOTLE_FINAL_TEST_TIMEOUT 和 ARISTOTLE_FINAL_TEST_BUDGET。管理员可单独设置 final_timeout_seconds 和 final_budget_seconds，实际单次不超过总预算，最大 600 秒。其他模型沿用原限额。超时与作答未通过分开处理。 |
+| 长任务预算 | 最终小测、个人加练、变式和整体报告共用 `long_generation`。默认单次 120 秒、含排队总预算 240 秒。兼容环境变量 `ARISTOTLE_FINAL_TEST_TIMEOUT`、`ARISTOTLE_FINAL_TEST_BUDGET`。报告排队时固定预算截止时间，回收预留 30 秒，调整后的限制不能延长已分配的报告预算。 |
 | 统一学习记录 | `GET /learning-records` 按轮分页，`GET /learning-records/{round_id}` 展开。加练逐题提交后可查，变式归原题。 |
 | 报告和答疑 | `POST /me/learning-report` 仅传 request_id，返回 202。查询 `GET /me/learning-report/jobs/{job_id}`，成功后读 `GET /me/learning-report`。聊天用 `POST /learning-assistant`，模型可按授权调用只读工具。 |
 | 资料 | `POST /material-imports/selected` 或 `POST /material-imports/pdf/selected` 至少传一个 targets 值。授权向量化后需运行 import_worker 或 model_jobs 消费队列。按用途选 embedding、explanation 或 practice。 |
@@ -194,7 +194,7 @@
 | `POST /model-jobs/{id}/retry` | 仅 failed 且 retryable 的本人真实任务；重新计入调用配额 |
 | `GET /admin/model-calls` | 管理员；最近 100 条调用状态、用量和耗时，不含输入正文 |
 
-新任务返回 202 表示已接收，不能作为模型成功；轮询 `/jobs/{id}` 直到 succeeded/failed。默认后端响应后执行，也支持独立 worker。mock `/jobs/{id}/run` 不接受真实任务。关键词检索不发外部请求；语义查询是有总预算的同步请求，前端对应超时为 65 秒。私人资料须逐份授权，不能只用请求中的 allow_external 绕过。
+新任务返回 202 表示已接收，不能作为模型成功；轮询 `/jobs/{id}` 直到 succeeded/failed。默认后端响应后执行，也支持独立 worker。mock `/jobs/{id}/run` 不接受真实任务。关键词检索不发外部请求；语义查询是有总预算的同步请求，服务端最多 65 秒，前端等待响应头最多 75 秒。私人资料须逐份授权，不能只用请求中的 allow_external 绕过。
 
 索引按批处理。每批选择片段和每次调用模型前都会重新读取授权与片段指纹，供应商返回可重试错误时也重新检查。若撤回已生效，后续批次跳过该私人片段，携带旧片段的整次重试终止。保存向量或解释前再核对一次。已经送达供应商的请求无法追回。
 
@@ -213,6 +213,15 @@
 ## 管理台与资料删除
 
 `GET /api/v1/admin/provider-settings` 返回表单 `settings`、配置状态 `generation` 和实际限制 `active_limits`、`final_test_limits`。其中 `generation.models` 是服务端允许的模型名，`generation.model` 是当前选择或后端默认值，`generation.configured` 只说明配置完整。管理员的调用统计来自 `GET /api/v1/admin/model-calls` 最近 100 条记录的 `external_calls`，一次重试也计入实际请求。禁用或配置无效时，限制字段为 null。
+
+管理接口还返回 `policy_limits`。每组给出实际单次时限、总预算、可写字段名和上限，单位为秒。禁用时保留设定供查看，不允许发出请求。未单独设置的 Agent 和向量服务继承普通交互。可选时限字段传 null 取消覆盖，实际等待不超过剩余总预算。
+
+| 组 | 用途 | PATCH 单次 / 总预算字段 | 两项上限 |
+| --- | --- | --- | --- |
+| interactive | 提示、考后评语、解释、标注 | timeout_seconds / total_budget_seconds | 30 / 65 |
+| long_generation | 出题和整体报告，保留旧字段名 | final_timeout_seconds / final_budget_seconds | 600 / 600 |
+| agent | 辅导助手多次推理共享预算 | agent_timeout_seconds / agent_budget_seconds | 65 / 65 |
+| embedding | 语义检索和向量索引 | embedding_timeout_seconds / embedding_budget_seconds | 65 / 65 |
 
 `PATCH /api/v1/admin/provider-settings` 可只发送 `{"generation_model":"glm-5.3-flash"}`。传 null 跟随后端默认值，省略则保留原选择。只改模型保留现行重试和时限。普通学生访问返回 403，提交名单外的模型名、密钥、服务地址或密钥文件路径返回 422。保存后返回新版本号并记录审计。变更不触发模型探测。密钥、路径和服务地址均不随响应返回。
 

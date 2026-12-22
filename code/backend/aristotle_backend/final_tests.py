@@ -116,7 +116,7 @@ def generate_feedback(sessions, test_id, content, transport):
             row = db.get(FinalTest, test_id)
             user_id = row.user_id
             ensure_enabled(db)
-            start_task_budget(db, row.submitted_at)
+            start_task_budget(db, row.submitted_at, "final_test_feedback")
             if db.get(User, user_id).role != "student":
                 raise ProviderFailure("role_changed", "权限已改变")
             result, _ = generate(

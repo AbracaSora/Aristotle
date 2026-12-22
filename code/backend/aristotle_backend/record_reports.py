@@ -8,8 +8,14 @@ from sqlalchemy import func, select, update
 
 from .curriculum import lock_user
 from .db import ServiceJob
-from .model_jobs import ensure_enabled
-from .providers import GenerationPrompt, ModelContext, ProviderFailure, generate, provider_config
+from .providers import (
+    GenerationPrompt,
+    ModelContext,
+    ProviderFailure,
+    generate,
+    start_task_budget,
+    task_config,
+)
 from .record_history import scope_totals, statistics, timeline
 from .record_model import authorize
 from .record_summary import bounded_timeline
@@ -55,7 +61,7 @@ def allocate(ctx, request_id):
     if row:
         db.commit()
         return row, False
-    cfg = provider_config("generation", db)
+    cfg = task_config(db, KIND)
     events = timeline(db, user_id, now)
     content = {
         **bounded_timeline(events),
@@ -63,10 +69,10 @@ def allocate(ctx, request_id):
         "scope_totals": scope_totals(events),
         "data_cutoff": now,
         "answer_count": len(events),
+        "budget_until": now + cfg.total_budget,
         "deadline": now + cfg.total_budget + 30,
         "provider_namespace": cfg.namespace,
     }
-    ensure_enabled(db)
     previous = db.scalar(
         select(ServiceJob.created_at)
         .where(ServiceJob.user_id == user_id, ServiceJob.kind == KIND)
@@ -82,6 +88,25 @@ def allocate(ctx, request_id):
     return row, True
 
 
+def generate_report(db, row, transport):
+    user_id, content = row.user_id, dict(row.params)
+    expected = content.pop("provider_namespace", None)
+    created = row.created_at
+    content.pop("deadline", None)
+    budget_until = content.pop("budget_until", None)
+    db.rollback()
+    if budget_until is not None:
+        start_task_budget(db, created, KIND, budget_until=budget_until)
+    output, _ = generate(
+        ModelContext(db, user_id, transport, expected),
+        GenerationPrompt(KIND, SYSTEM, content, 4000),
+        lambda data: ReportOutput.model_validate(data).model_dump(),
+        validate_sources=lambda: authorize(db, user_id),
+    )
+    authorize(db, user_id)
+    return {**output, "generated_at": time.time(), "data_cutoff": content["data_cutoff"]}
+
+
 def run_report(sessions, job_id, transport=None):
     with sessions() as db:
         claimed = db.execute(
@@ -93,18 +118,8 @@ def run_report(sessions, job_id, transport=None):
         if not claimed.rowcount:
             return
         row = db.get(ServiceJob, job_id)
-        user_id, content = row.user_id, dict(row.params)
-        expected = content.pop("provider_namespace", None)
-        db.rollback()
         try:
-            output, _ = generate(
-                ModelContext(db, user_id, transport, expected),
-                GenerationPrompt(KIND, SYSTEM, content, 4000),
-                lambda data: ReportOutput.model_validate(data).model_dump(),
-                validate_sources=lambda: authorize(db, user_id),
-            )
-            authorize(db, user_id)
-            result = {**output, "generated_at": time.time(), "data_cutoff": content["data_cutoff"]}
+            result = generate_report(db, row, transport)
             status = "succeeded"
         except Exception as exc:
             db.rollback()

@@ -13,6 +13,7 @@ from .annotation_rules import RULE_VERSION, RULES
 from .config import database_url
 from .db import Annotation, Attempt, Audit, Question, Review, ServiceJob, SystemSetting, User, open_database
 from .deletion_journal import replay_deletions
+from .model_policy import JOB_PURPOSES
 from .providers import (
     GenerationPrompt,
     ModelContext,
@@ -26,7 +27,7 @@ from .retrieval import index_sources
 from .schemas import CandidateInput, Input, Text
 from .source_units import SourceScope, unchanged
 
-REAL_JOBS = ("live_annotation", "live_index", "live_explanation")
+REAL_JOBS = tuple(JOB_PURPOSES)
 PROMPT_VERSION = "bloom-grounded-0.2"
 _queue_lock = Lock()
 
@@ -270,7 +271,7 @@ def claim_job(sessions, job_id, run_id):
 
 def execute_job(db, job, transport):
     ensure_enabled(db)
-    start_task_budget(db, job.created_at)
+    start_task_budget(db, job.created_at, JOB_PURPOSES[job.kind])
     user = db.get(User, job.user_id)
     role = "maintainer" if job.kind == "live_annotation" else "student"
     if not user or user.role != role:

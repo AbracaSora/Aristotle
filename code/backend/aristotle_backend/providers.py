@@ -18,17 +18,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from .config import PROJECT_ROOT
-from .db import ModelCall, SystemSetting
+from .db import ModelCall
+from .model_policy import INTERACTIVE_TIMEOUT, SYNC_BUDGET, effective_config, policy_name
+from .model_policy import ProviderFailure as ProviderFailure
 from .model_selection import credential, selected_model
 from .vector_type import checked_vector
 
 _budget_lock = Lock()
-
-
-class ProviderFailure(Exception):
-    def __init__(self, code, message, retryable=False):
-        super().__init__(message)
-        self.code, self.retryable = code, retryable
 
 
 def fingerprint(value) -> str:
@@ -58,12 +54,12 @@ class ProviderConfig:
     model: str
     api_key: str
     dimensions: int = 0
-    timeout: float = 30
+    timeout: float = INTERACTIVE_TIMEOUT
     retries: int = 0
     daily_limit: int = 200
     personal_limit: int = 100
     annotation_limit: int = 200
-    total_budget: float = 65
+    total_budget: float = SYNC_BUDGET
     proxy: str | None = None
     local: bool = False
     token_field: str = "max_tokens"
@@ -89,7 +85,11 @@ def validate_url(base_url):
 
 
 def validate_config(cfg):
-    if not 1 <= cfg.timeout <= 30 or cfg.retries not in (0, 1) or not 1 <= cfg.daily_limit <= 2000:
+    if (
+        not 1 <= cfg.timeout <= INTERACTIVE_TIMEOUT
+        or cfg.retries not in (0, 1)
+        or not 1 <= cfg.daily_limit <= 2000
+    ):
         raise ValueError()
     if not 0 <= cfg.dimensions <= 4096 or cfg.token_field not in ("max_tokens", "max_completion_tokens"):
         raise ValueError()
@@ -107,7 +107,7 @@ def provider_config(kind: str, db=None) -> ProviderConfig:
             model=selected_model(db, prefix),
             api_key=credential(prefix),
             dimensions=int(os.getenv("ARISTOTLE_EMBEDDING_DIMENSIONS", "0")) if kind == "embedding" else 0,
-            timeout=float(os.getenv("ARISTOTLE_MODEL_TIMEOUT", "30")),
+            timeout=float(os.getenv("ARISTOTLE_MODEL_TIMEOUT", str(INTERACTIVE_TIMEOUT))),
             retries=int(os.getenv("ARISTOTLE_MODEL_RETRIES", "0")),
             daily_limit=int(os.getenv("ARISTOTLE_MODEL_DAILY_LIMIT", "200")),
             proxy=None if local else os.getenv("ARISTOTLE_MODEL_PROXY") or None,
@@ -177,47 +177,21 @@ def reserve_call(context, purpose, cfg, payload):
         return row
 
 
-def start_task_budget(db, created_at, *, final=False):
+def start_task_budget(db, created_at, purpose, *, budget_until=None):
     """One deadline shared by all calls in this task, including queue wait."""
-    cfg = effective_config(db, provider_config("generation"), final=final)
-    remaining = cfg.total_budget - max(0, time.time() - created_at)
+    cfg = task_config(db, purpose)
+    now = time.time()
+    remaining = cfg.total_budget - max(0, now - created_at)
+    if budget_until is not None:
+        remaining = min(remaining, budget_until - now)
     if remaining <= 0:
         raise ProviderFailure("timeout", "任务含排队时间已超过处理预算，未开始新的外部调用。")
     db.info["model_deadline"] = time.monotonic() + remaining
 
 
-def final_config(cfg):
-    try:
-        timeout = float(os.getenv("ARISTOTLE_FINAL_TEST_TIMEOUT", "120"))
-        budget = float(os.getenv("ARISTOTLE_FINAL_TEST_BUDGET", "240"))
-        if not 1 <= timeout <= budget <= 600:
-            raise ValueError()
-        return replace(cfg, timeout=timeout, total_budget=budget)
-    except ValueError:
-        raise ProviderFailure("invalid_config", "小测需满足 1 ≤ 单次超时 ≤ 总预算 ≤ 600 秒") from None
-
-
-def effective_config(db, cfg, *, final=False):
-    """Apply non-secret admin limits at the lowest adapter boundary."""
-    if final:
-        cfg = final_config(cfg)
-    row = db.get(SystemSetting, "provider")
-    if not row:
-        return cfg
-    settings = row.data
-    if settings.get("mode") == "disabled":
-        raise ProviderFailure("disabled", "管理员已禁用模型调用。")
-    return replace(
-        cfg,
-        timeout=(settings.get("final_timeout_seconds") or cfg.timeout)
-        if final
-        else settings.get("timeout_seconds", cfg.timeout),
-        retries=settings.get("retries", cfg.retries),
-        total_budget=(settings.get("final_budget_seconds") or cfg.total_budget)
-        if final
-        else settings.get("total_budget_seconds", cfg.total_budget),
-        annotation_limit=settings.get("daily_annotation_limit", cfg.annotation_limit),
-    )
+def task_config(db, purpose):
+    kind = "embedding" if policy_name(purpose) == "embedding" else "generation"
+    return effective_config(db, provider_config(kind, db), purpose)
 
 
 def response_body(response):
@@ -312,7 +286,7 @@ def request_attempts(client, cfg, row, request):
 
 def request_model(context, purpose, cfg, request):
     db, transport = context.db, context.transport
-    cfg = effective_config(db, cfg, final=purpose == "final_test_generation")
+    cfg = effective_config(db, cfg, purpose)
     deadline = db.info.get("model_deadline")
     if deadline is not None:
         remaining = deadline - time.monotonic()

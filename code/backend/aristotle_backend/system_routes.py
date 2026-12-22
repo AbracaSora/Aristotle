@@ -14,16 +14,25 @@ from .flow_schemas import (
     RoleChange,
 )
 from .flow_support import provider_settings
+from .model_policy import POLICIES, policy_view, resolve_limits
 from .model_selection import generation_options
-from .providers import ProviderFailure, effective_config, provider_config
+from .providers import ProviderFailure, provider_config
 from .workflow import (
     reject,
 )
 
 
-def active_limits(db, *, final=False):
+def raw_settings(db):
+    row = db.get(SystemSetting, "provider")
+    return row.data if row else {}
+
+
+def active_limits(db, group="interactive"):
+    settings = raw_settings(db)
+    if settings.get("mode") == "disabled":
+        return None
     try:
-        config = effective_config(db, provider_config("generation", db), final=final)
+        config = resolve_limits(group, provider_config("generation"), settings)
     except ProviderFailure:
         return None
     return {
@@ -32,6 +41,11 @@ def active_limits(db, *, final=False):
         "total_budget_seconds": config.total_budget,
         "daily_annotation_limit": config.annotation_limit,
     }
+
+
+def policies(settings):
+    cfg = provider_config("generation")
+    return {name: policy_view(name, cfg, settings) for name in POLICIES}
 
 
 def configuration(db):
@@ -45,13 +59,18 @@ def configuration(db):
             "error": "生成模型配置无效，请重新选择或检查服务端配置",
         }
     limits = active_limits(db)
+    try:
+        groups = policies(raw_settings(db))
+    except ProviderFailure:
+        groups = {}
     return {
         "settings": {**provider_settings(db), **(limits or {})},
         "implementation": "runtime-config",
         "real_provider": "openai-compatible",
         "generation": {**generation, "models": generation_options()},
         "active_limits": limits,
-        "final_test_limits": active_limits(db, final=True),
+        "final_test_limits": active_limits(db, "long_generation"),
+        "policy_limits": groups,
     }
 
 
@@ -60,10 +79,21 @@ def merged_settings(db, body):
     data = {**current, **body.model_dump(exclude_unset=True), "revision": str(uuid4())}
     if body.generation_model and body.generation_model not in generation_options():
         reject(422, "请选择后端已开放的生成模型")
-    timeout, budget = data.get("final_timeout_seconds"), data.get("final_budget_seconds")
-    if timeout and budget and timeout > budget:
-        reject(422, "最终小测单次超时不得超过总预算")
-    return {k: v for k, v in data.items() if v is not None}
+    data = {k: v for k, v in data.items() if v is not None}
+    if data["mode"] != "disabled":
+        validate_settings(data)
+    return data
+
+
+def validate_settings(data):
+    try:
+        policies(data)
+    except ProviderFailure as exc:
+        reject(422, str(exc))
+    for policy in POLICIES.values():
+        timeout, budget = data.get(policy.timeout_field), data.get(policy.budget_field)
+        if timeout and budget and timeout > budget:
+            reject(422, "单次超时不得超过任务总预算")
 
 
 def install(app, dependencies, services):

@@ -7,6 +7,10 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## 模型任务复审
+
+- SM-111　报告误用 30 秒超时，回收期限也未读管理配置。按用途解析同一份配置，长任务沿用原小测字段。新报告保存预算截止时间，排队超时禁止外发。核查 [策略与管理接口回归](../../tests/integration/test_model_policies.py)，涵盖空值继承、服务禁用之外的异常配置、未知用途和旧报告保留。独立模拟服务延迟 32 秒后成功，不代表线上模型质量。
+
 ## 可靠性与测试执行复审
 
 - SM-108　SonarCloud `python:S1244`。原来的 1.0 和 0.5 都是固定值，未观察到实际判分偏差。移除从权重反推来源的逻辑，改由 `correction_task_id` 区分变式与个人加练。变式只降权一次，个人加练仅提示后答对降权。增加 [5 组权重组合](../../tests/unit/test_adaptive_selection.py)。不改变资格门槛。

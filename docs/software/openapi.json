@@ -13485,6 +13485,58 @@
             ],
             "title": "Final Budget Seconds"
           },
+          "agent_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 65.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Timeout Seconds"
+          },
+          "agent_budget_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Budget Seconds"
+          },
+          "embedding_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 65.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Timeout Seconds"
+          },
+          "embedding_budget_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Budget Seconds"
+          },
           "timeout_seconds": {
             "type": "number",
             "maximum": 30.0,
