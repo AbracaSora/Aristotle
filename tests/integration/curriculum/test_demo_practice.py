@@ -4,12 +4,15 @@ from collections import Counter
 from uuid import uuid4
 
 import pytest
+from aristotle_backend.adaptive_selection import LEVELS, draw
 from aristotle_backend.config import PROJECT_ROOT
-from aristotle_backend.db import StandardQuestion
+from aristotle_backend.db import CurriculumPoint, StandardQuestion
+from aristotle_backend.final_papers import final_rules
 from aristotle_backend.practice_bank import BANK, Pack, practice_demo, with_practice_bank
 from aristotle_backend.publication_access import readiness
 from aristotle_backend.resource_seed import _load_bundle, store_demo_bundle
 from pydantic import TypeAdapter
+from sqlalchemy import select
 
 from .helpers import state, task
 from .test_adaptive_flow import retry
@@ -32,16 +35,34 @@ def test_invalid_packs_fail_before_import(monkeypatch):
         practice_demo()
 
 
-def test_pack_fills_all_entry_points_without_replacing_originals():
+def check_stage_draws(pool):
+    bank = {q["id"]: q["cognitive_level_candidate"] for q in pool}
+    first = draw(bank.items(), dict.fromkeys(LEVELS, 3), set())
+    seen = set(first)
+    assert len(first) == len(seen) == 12
+    for weak in LEVELS:
+        for peak in (6, 3):
+            target = {level: peak if level == weak else 1 for level in LEVELS}
+            paper = draw(bank.items(), target, seen)
+            assert len(set(paper)) == len(paper) == sum(target.values())
+            assert Counter(bank[key] for key in paper) == target
+            assert len(seen.intersection(paper)) == max(0, peak - 3)
+
+
+def test_pack_fills_all_points_without_replacing_originals():
     bundle = practice_demo()
     original = _load_bundle(PROJECT_ROOT / "resource")
     assert bundle.questions[:650] == original.questions
-    assert len(bundle.questions) == 795
+    assert len(bundle.questions) == 203 * 24
     selected = {p["id"] for p in bundle.points if p.get("final_blueprint")}
-    roots = {n["id"] for n in bundle.graph["nodes"] if not n["prerequisites"]}
-    assert selected == roots | {"DS-list", "DS-stack"}
+    assert selected == {node["id"] for node in bundle.graph["nodes"]}
+    assert len(selected) == 203
+    assert len({q["stem"] for q in bundle.questions}) == len(bundle.questions)
     for point in selected:
         pool = [q for q in bundle.questions if q["knowledge_point_id"] == point]
+        levels = Counter(q["cognitive_level_candidate"] for q in pool)
+        assert levels == dict.fromkeys(LEVELS, 6)
+        check_stage_draws(pool)
         assert Counter(q["answer"] for q in pool) == dict.fromkeys("ABCD", 6)
     for q in bundle.questions[650:]:
         assert q["source_type"] == "ai_generated" and q["review_status"] == "pending_review"
@@ -64,13 +85,28 @@ def submit_bank(client, headers, paper, answers):
     result.raise_for_status()
 
 
+def check_all_final_rules(db, bundle):
+    plans = {point["id"]: point["final_blueprint"] for point in bundle.points}
+    points = db.scalars(select(CurriculumPoint)).all()
+    assert {p.id for p in points} == set(plans)
+    for point in points:
+        rules = final_rules(point, {"question_count": 2, "pass_score": 0.8})
+        plan = plans[point.id]
+        assert rules["final_blueprint"] == plan
+        assert rules["question_count"] == sum(plan.values())
+        assert 6 <= rules["question_count"] <= 10
+        assert rules["pass_score"] == 1
+
+
 def test_real_pack_reaches_stack_and_preserves_paper(app, client, login):
     sessions = app.state.sessions
     with sessions.begin() as db:
-        store_demo_bundle(db, practice_demo())
+        bundle = practice_demo()
+        store_demo_bundle(db, bundle)
+        check_all_final_rules(db, bundle)
         report = readiness(db)
-        assert report["ready_count"] == 7 and report["legacy_count"] == 196
-        assert sum(item["all_allocations_ready"] for item in report["items"]) == 7
+        assert report["ready_count"] == 203 and report["legacy_count"] == 0
+        assert sum(item["all_allocations_ready"] for item in report["items"]) == 203
     headers = login()
     for kid in ["DS-basics", "DS-list", "DS-stack"]:
         paper = task(client, headers, kid)
@@ -117,7 +153,7 @@ def test_same_score_changes_retry_with_personal_weakness(app, client, login):
         assert sum(v["total"] for v in data) == 12
 
 
-def test_all_demo_blueprints_reach_mastery_with_controlled_generation(app, client, login, provider):
+def test_four_subjects_reach_mastery_with_controlled_generation(app, client, login, provider):
     from .helpers import new_test, submit_sheet
 
     with app.state.sessions.begin() as db:
@@ -125,7 +161,7 @@ def test_all_demo_blueprints_reach_mastery_with_controlled_generation(app, clien
     packs = TypeAdapter(list[Pack]).validate_json(BANK.read_bytes())
     plans = {p.point: p.blueprint for p in packs}
     order = ["DS-basics", "DS-list", "DS-stack", "CO-system", "CO-radix", "OS-basics", "CN-basics"]
-    assert set(plans) == set(order)
+    assert set(order) <= set(plans)
     h = login()
     for kid in order:
         paper = task(client, h, kid)

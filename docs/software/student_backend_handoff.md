@@ -2,7 +2,7 @@
 
 联调先看下表。字段及错误处理查 [API 契约](backend_api.md#学习流程联调注意事项)和 [OpenAPI](openapi.json)。判定细节查[练习规则](../requirements/point_practice.md)与[学生画像](../requirements/student_portrait.md)。
 
-**先确认数据版本。** 仓库现有四科演示资源有 203 个知识点，均未配置新版小测蓝图。全新开发空库启动后能看到地图，但这些点沿用原有逐题流程。要验收新版，用[独立样例](#如何验证新版)，或由内容维护者发布满足题量条件的版本。数据库迁移保留已有课程和学习记录，不会为旧题自动生成蓝图。
+**先确认数据版本。** 全新本机开发空库启用[四科题包](backend_technical_proposal.md#本地四科练习题库)后，203 个知识点均有新版小测配比，普通练习每点 24 题。已有数据库升级结构会保留原课程及学习记录。若仍出现逐题页面，先确认实际连接的库和该点返回的 `policy_version`，再由维护者核对内容版本。请保留原库，用独立开发空库联调。AI 补充题待审，禁止直接发布到生产。
 
 ## 先核对页面上的三种入口
 
@@ -42,7 +42,7 @@
 
 1. 在仓库根目录运行 `uv sync --locked --python 3.12` 和 `npm ci --prefix code/frontend`。新环境参考 [配置示例](../../.env.example)，已有环境保留原文件。切勿把环境文件、密钥或本机的凭据路径提交到 Git。
 2. 先备份需要保留的库。开发环境使用 `uv run python scripts/run_learning_space.py`，默认前端 5180、后端 8020。脚本启动 PostgreSQL，迁移并核验可学入口，随后启动 API、资料导入、模型任务和小测反馈进程。全新本机开发空库才自动装入演示课程，不创建管理员。已有内容不被覆盖，符合条件的旧演示库可补目录。已有非空库没有可学入口时，先核对数据库与内容发布状态。
-3. 部署时先在备份副本上试迁移，核对 `GET /health` 的 `schema_revision` 为 `0009_point_access`。按[部署与回滚](deployment.md)升级前端、API 和三个后台进程。
+3. 部署时先在备份副本上试迁移，核对 `GET /health` 的 `schema_revision` 为 `0010_login_windows`。按[部署与回滚](deployment.md)升级前端、API 和三个后台进程。
 4. [模型配置](deployment.md#模型服务配置)包括 Micu 选模、BGE-M3 检索和可选的 MinerU 在线解析。查看调用审计可确认实际使用的模型。
 
 ### 如何验证新版
@@ -50,7 +50,7 @@
 从仓库根目录执行以下检查。浏览器套件使用临时数据库、自编题和受控模型，退出后清理。[新版夹具](../../code/frontend/tests/e2e/mastery_fixture.py)只替换 `DS-basics`，为四个维度各提供 6 道题，小测每维 2 道。无需改动业务库。
 
 ```bash
-uv run --locked python -m pytest -q tests/integration/test_learning_startup.py tests/integration/curriculum/test_adaptive_flow.py tests/integration/curriculum/test_tutor_agent.py
+uv run --locked python -m pytest -q tests/integration/curriculum/test_demo_practice.py tests/integration/curriculum/test_adaptive_flow.py tests/integration/curriculum/test_tutor_agent.py tests/integration/test_learning_startup.py
 cd code/frontend
 npm test
 npm run build

@@ -9,6 +9,8 @@
 
 ## 课程题目发布复审
 
+- SM-120　只测起点会漏掉后继题池不足和小测配比丢失。按[全图回归](../../tests/integration/curriculum/test_demo_practice.py)检查每个点的版本、四维题量、抽题上限、选项分布与持久化后的小测规则。首批七点继续走完整 HTTP 小测。AI 题的单一正确答案、解析和认知标注需人工审核，审核前限制在演示环境。
+
 - SM-119　[资源导入](../../code/backend/aristotle_backend/resource_seed.py)和[课程发布](../../code/backend/aristotle_backend/curriculum_publication.py)重复逐题查库。按版本键每批最多读 500 条，复用当前事务读到的版本快照。保留正式发布拒绝演示题、重复 ID 检查、冻结内容校验和整批事务。复核首次及重复导入的查询上限，原有作答保留、版本冲突和非法发布回归见[质量记录](code_quality.md#演示题库导入开销)。
 
 ## 后端验收用例复审
