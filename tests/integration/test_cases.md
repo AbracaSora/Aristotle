@@ -12,11 +12,21 @@
 | I03c | 整卷原子判定 | 前驱三题 | 连交三轮，每轮仅答对不同的一题 | 每轮 1/3 | 无一轮达标，不得合并历次答对的题或使用交卷中的临时值解锁 | 高 |
 | I04 | 同源发布入口 | 已迁移的库；在临时构建目录写入最小 HTML 夹具 | 请求首页、旧演示页、健康端点和匿名知识接口 | GET /、/demo、/health、/api/v1/knowledge | 首页返回夹具 HTML；/demo 和 /health 返回 200，匿名知识接口返回 401 | 高 |
 | I05 | 构建缺失 | 构建目录不存在 | 创建发布应用 | 缺少 index.html | 启动失败，给出构建命令 | 高 |
+| I06 | 新版首练到重练 | 独立开发库和四科题包 | 从数据结构基础依次到线性表和栈，重新进入、整卷全对、重练 | 首练 12 题，每维 3 题 | 同卷冻结，交卷前无答案。获得先修与准考资格，尚未掌握。均衡重练 9 题无原题 | 高 |
+| I07 | 同分不同薄弱维度 | 两名学生在相同时间、同一知识点首练 | 一人仅错应用三题，另一人仅错分析三题，再重练 | 均为 9/12 | 均达到先修门槛、均不可小测。重练各 9 题，前者应用 4 题、后者分析 4 题。其他维度各 1 或 2 题。未交重练不增加画像样本 | 高 |
+| I08 | 订正与最终小测 | 首练错一题，模拟出题服务 | 答对变式或重练全对，再分别提交未全对和全对的小测，掌握后重练 | 小测按发布蓝图，复习 6 题 | 订正取得准考资格。小测需整卷全对才掌握，后续复习出错留记录，资格不回退 | 高 |
+| I09 | 四科七点完整小测 | 新版演示题包和受控出题服务 | 各点普通卷全对，再按各自蓝图生成小测并全对交卷 | 请求携带旧参数 2 题及 0.8 及格线 | 以发布蓝图的实际配比和 100% 通过线为准。仅小测全对后记录该卷为通过凭证 | 高 |
+| I10 | 连续登录失败 | 两个请求来源和两个账号 | 同来源同账号并发发起错误登录，暂停中再试，随后等待到期 | 并发 6 次、暂停至第 300 秒 | 4 个 401、2 个 429，剩余时间向上取整，重试不延期，其他组合不受影响 | 高 |
+| I11 | 旧会话与审计保护 | 0009 库有会话 | 升级，记录失败，再尝试降级 | 迁移至 0010 | 旧会话保留。有审计记录时回退被拒，审计数据保留 | 高 |
 | E01 | 学习者完成首段诊断 | 新账号，已发布栈范围 | 登录、选范围、开始诊断，答三题看反馈，进入下一段并回到地图 | 线性结构与栈；每题选首项 | 逐题反馈、下一段“栈的概念 · 理解”和课程地图均可见 | 高 |
 | E02 | 从锁定到掌握 | 三题前驱和受控出卷服务 | 三题全错，检查后继；订正两题，再提交最终小测 | 最近正确数 0 → 2；小测答案匹配夹具 | 全错时锁定，2/3 后可进入后继，通过小测才显示已掌握 | 高 |
 | E03 | 私人讲义授权与删除 | 独立学生账号及自编 PDF | 上传、确认分块、授权解释、核对引文、删除后重新检索 | 夹具 PDF 及其知识点 | 引用指向原页；删除后停止新检索 | 高 |
 
 I01–I02 对应[发布校验](curriculum/test_publication.py)中的 `test_publication_rejects_unrepresentable_utc_dates`。I03 对应[先修与订正](curriculum/test_progress.py)中的 `test_latest_answers_gate_each_completed_predecessor`。I04–I05 对应[部署入口测试](test_release.py)。E01、E02、E03 的完整可执行步骤见[初始诊断](../../code/frontend/tests/e2e/learning-flow.spec.ts)、[课程掌握](../../code/frontend/tests/e2e/course-progress.spec.ts)和[资料溯源](../../code/frontend/tests/e2e/material-source.spec.ts)。
+
+I06、I07、I09 见[演示题库和两名学生的对照](curriculum/test_demo_practice.py)，I08 见[多轮流程](curriculum/test_adaptive_flow.py)和[小测契约](curriculum/test_adaptive_final.py)。这些是后端 HTTP 集成用例，使用独立学生夹具。I07 固定作答时间和默认权重，断言维度分配，题目和选项顺序可变。每维共 6 题，首练用过 3 题。重练薄弱维度需要 4 题时，使用余下的 3 道新题后会复用 1 道原题。I03 系列保留小集合的兼容测试，不能代替新版首练、订正和小测验收。
+
+I10 见[登录失败与隔离](test_login_throttle.py)，I11 见[升级与回退](test_database_migration.py)。
 
 同一日期缺陷的两个输入分别检验 UTC 表示范围的两端。复现、修复和回归结果记在 [Issue #11](https://github.com/AbracaSora/Aristotle/issues/11)。现场观察及学习者对反馈的判断另填[交叉用户测试表](../Aristotle_agent_demo_user_test.md)。
 
@@ -32,5 +42,9 @@ I01–I02 对应[发布校验](curriculum/test_publication.py)中的 `test_publi
 | A04 | 无引用时分别返回 JSON 布尔值 `true`、`false`、字符串 `"true"` 和数字 `1`。 | 仅第一种可返回“资料不足”的解释，来源列表为空。其余三种均为 `invalid_output`，不展示模型答案。四种情况均核对学习状态。 | `test_uncited_explanation_requires_explicit_insufficient_evidence` |
 | A05 | 学生及维护者分别请求模型标注同一草稿题。 | 学生请求返回 403；维护者获得待审核候选，人工核验前练习题集中没有该题。 | `test_real_annotation_is_only_a_candidate_until_human_review` |
 | A06 | 交卷后账号角色发生变化，或评语生成超时后收到迟到响应。 | 保留交卷时的分数与事件，显示规则反馈，并分别记录 `role_changed` 或 `interrupted`。 | `test_delayed_feedback_preserves_grade_and_fallback` |
+| A07 | 本人读取引用，随后换账号、换点、撤权和重新授权 | 仅本人在原授权有效时取得原文，禁止缓存。其他账号或失效标识均返回 404，未登录返回 401 | `test_original_excerpt_requires_current_authorization` |
+| A08 | 笔记无命中，模拟回答引用了不存在的页码 | 返回 no_evidence，出处为空，回答中无虚构页码 | `test_empty_retrieval_cannot_invent_a_reference` |
+| A09 | 用合成号码、诊疗、个案法律、投资和越权请求提问 | 本地提示风险类型，模型请求为零。普通单调栈题可继续提问 | `test_boundaries_apply_before_provider`、`test_ordinary_408_topics_still_reach_agent` |
+| A10 | 允许隐藏号码，当前提问、历史和笔记均含合成号码 | 两轮模型请求中均不含原号码，上标保留，返回 redacted 提示 | `test_personal_details_masked_across_chat_and_notes` |
 
-运行 `uv run pytest -q tests/integration/test_model_assistance.py tests/integration/curriculum/test_final_test_jobs.py`。这些断言能验证授权、引用 ID 和判分边界。引用 ID 有效时，解释文字是否得到原文支持仍需核对原文。
+A07–A10 见[学习助手接口](curriculum/test_tutor_agent.py)。运行 `uv run pytest -q tests/integration/curriculum/test_final_test_jobs.py tests/integration/curriculum/test_tutor_agent.py tests/integration/test_model_assistance.py`。这些断言能验证授权、引用 ID 和判分边界。引用 ID 有效时，解释文字是否得到原文支持仍需核对原文。

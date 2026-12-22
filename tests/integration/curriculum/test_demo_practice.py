@@ -47,16 +47,19 @@ def test_pack_fills_all_entry_points_without_replacing_originals():
         assert q["source_type"] == "ai_generated" and q["review_status"] == "pending_review"
 
 
-def submit_bank(client, headers, paper, sessions):
+def responses(sessions, paper, weak=None):
+    answers = []
     with sessions() as db:
-        answers = [
-            {
-                "question_key": key,
-                "submission_id": str(uuid4()),
-                "selected_option_id": db.get(StandardQuestion, key).data["answer"]["option_id"],
-            }
-            for key in paper["question_keys"]
-        ]
+        for q in paper["questions"]:
+            key = q["key"]
+            selected = db.get(StandardQuestion, key).data["answer"]["option_id"]
+            if q["bloom_level"] == weak:
+                selected = next(o["id"] for o in q["options"] if o["id"] != selected)
+            answers.append(dict(question_key=key, submission_id=str(uuid4()), selected_option_id=selected))
+    return answers
+
+
+def submit_bank(client, headers, paper, answers):
     result = client.post(f"/api/v1/tasks/{paper['id']}/submit", headers=headers, json={"answers": answers})
     result.raise_for_status()
 
@@ -77,10 +80,63 @@ def test_real_pack_reaches_stack_and_preserves_paper(app, client, login):
         )
         assert task(client, headers, kid)["questions"] == paper["questions"]
         assert all("explanation" not in q and "answer" not in q for q in paper["questions"])
-        submit_bank(client, headers, paper, sessions)
+        submit_bank(client, headers, paper, responses(sessions, paper))
         progress = state(client, headers, kid)
         assert progress["prerequisite_qualified"] and progress["ai_test_eligible"]
         assert progress["status"] == "completed" and progress["passed_test_id"] is None
         next_round = retry(client, headers, paper)
         assert len(next_round["questions"]) == 9 and next_round["stage"] == "retry"
         assert set(next_round["question_keys"]).isdisjoint(paper["question_keys"])
+
+
+def test_same_score_changes_retry_with_personal_weakness(app, client, login):
+    now = app.state.clock()
+    app.state.clock = lambda: now
+    kid = "DS-basics"
+    with app.state.sessions.begin() as db:
+        store_demo_bundle(db, practice_demo())
+    students = [(login(), "apply"), (login("student2"), "analyze")]
+    for h, weak in students:
+        first = task(client, h, kid)
+        submit_bank(client, h, first, responses(app.state.sessions, first, weak))
+        flags = state(client, h, kid)
+        assert flags["prerequisite_qualified"] and not flags["ai_test_eligible"]
+        again = retry(client, h, first)
+        split = Counter(q["bloom_level"] for q in again["questions"])
+        assert len(again["question_keys"]) == 9 and split[weak] == 4
+        assert len(split) == 4 and max(n for level, n in split.items() if level != weak) <= 2
+        # Six items per level. All three unseen items must be used before repeating one.
+        seen = set(first["question_keys"])
+        repeated = [q["bloom_level"] for q in again["questions"] if q["key"] in seen]
+        assert repeated == [weak]
+    for h, weak in students:
+        url = f"/api/v1/knowledge-points/{kid}/portrait"
+        data = client.get(url, headers=h).json()["dimensions"]
+        assert {item["level"] for item in data if item["weak"]} == {weak}
+        assert sum(v["correct"] for v in data) == 9
+        assert sum(v["total"] for v in data) == 12
+
+
+def test_all_demo_blueprints_reach_mastery_with_controlled_generation(app, client, login, provider):
+    from .helpers import new_test, submit_sheet
+
+    with app.state.sessions.begin() as db:
+        store_demo_bundle(db, practice_demo())
+    packs = TypeAdapter(list[Pack]).validate_json(BANK.read_bytes())
+    plans = {p.point: p.blueprint for p in packs}
+    order = ["DS-basics", "DS-list", "DS-stack", "CO-system", "CO-radix", "OS-basics", "CN-basics"]
+    assert set(plans) == set(order)
+    h = login()
+    for kid in order:
+        paper = task(client, h, kid)
+        submit_bank(client, h, paper, responses(app.state.sessions, paper))
+        assert state(client, h, kid)["status"] == "completed"
+        start = new_test(client, h, kid)
+        assert start.status_code == 202, start.text
+        key = start.json()["test_id"]
+        final = client.get(f"/api/v1/ai-tests/{key}", headers=h).json()
+        assert final["status"] == "ready", final
+        assert final["rules"]["pass_score"] == 1
+        assert Counter(q["bloom_level"] for q in final["questions"]) == plans[kid]
+        result = submit_sheet(client, h, key)[0]
+        assert result.json()["passed"] and state(client, h, kid)["passed_test_id"] == key

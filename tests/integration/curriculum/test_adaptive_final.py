@@ -121,3 +121,13 @@ def test_v4_rejects_insufficient_preset_bank(rich_bank, app):
     preset.update(version=3, question_keys=preset["question_keys"][:2])
     with app.state.sessions() as db, pytest.raises(ValueError, match="每维"):
         publish_curriculum(db, CurriculumPublication.model_validate(changed))
+
+
+@pytest.mark.parametrize("total", [5, 6, 7, 8, 9, 10, 11])
+def test_adaptive_blueprint_total_boundaries(total):
+    value = dict(remember=1, understand=1, apply=2, analyze=total - 4)
+    if total in (5, 11):
+        with pytest.raises(ValueError, match="小测总题数"):
+            KnowledgePoint.valid_final_blueprint(value)
+    else:
+        assert KnowledgePoint.valid_final_blueprint(value) == value

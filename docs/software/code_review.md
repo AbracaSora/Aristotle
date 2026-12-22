@@ -7,6 +7,10 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## 后端验收用例复审
+
+- SM-118　通用请求合法不保证符合新版业务规则。增加[小测配比边界](../../tests/unit/test_cases.md)和[后端场景 I06 至 I09](../../tests/integration/test_cases.md)。以相同总分、不同错误维度比较两份重练卷，用受控模型核对七个演示点的小测配比和掌握凭证。另查已有会话跨迁移保留，以及有登录审计时禁止直接降级删表。
+
 ## 登录失败复审
 
 - SM-117　登录只有口令校验，失败可持续重试。新增[登录保护](../../code/backend/aristotle_backend/login_policy.py)和增量迁移。在数据库内串行更新同一来源与登录名的窗口，失败与审计一同提交。未知账号继续执行等成本校验。检查并发、跨学生隔离、重试不延期、成功清零和暂停到期。部署层仍需核实可信代理、集中告警和审计留存。
