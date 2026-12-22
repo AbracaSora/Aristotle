@@ -41,11 +41,10 @@ test("短暂断网只续查原任务，报告超时保留上次结果", async ({
     });
     await page.goto("/");
     await page.getByRole("button", { name: /进入学习空间/ }).click();
-    await page.getByRole("button", { name: /的用户菜单/ }).click();
-    await page.getByRole("menuitem", { name: "学习记录" }).click();
+    await page.getByRole("tab", { name: "学习记录", exact: true }).click();
     const panel = page.locator(".report-panel");
     await expect(panel).toContainText("上次成功报告");
-    await panel.getByRole("button", { name: "生成 / 更新整体报告" }).click();
+    await panel.getByRole("button", { name: "更新报告" }).click();
     await expect(panel).toContainText("生成报告超时", { timeout: 6500 });
     await expect(panel).toContainText("上次成功报告");
     expect(queries).toBe(2);
@@ -69,8 +68,7 @@ test("回到学习记录自动续查进行中的报告，无需再次申请", as
     });
     await page.goto("/");
     await page.getByRole("button", { name: /进入学习空间/ }).click();
-    await page.getByRole("button", { name: /的用户菜单/ }).click();
-    await page.getByRole("menuitem", { name: "学习记录" }).click();
+    await page.getByRole("tab", { name: "学习记录", exact: true }).click();
     await expect(page.locator(".report-panel")).toContainText("续查完成");
     expect(posts).toBe(0);
 });

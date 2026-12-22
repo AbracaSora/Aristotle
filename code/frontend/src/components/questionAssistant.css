@@ -1,24 +1,16 @@
 .assistant-dialog {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    height: 100%;
-    background: #fbfcfa;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    flex: 1;
+    min-height: 0;
     color: #183830;
     line-height: 1.6;
-    --inset: clamp(14px, 4vw, 22px);
-}
-.assistant-dialog header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px var(--inset);
-    border-bottom: 1px solid #e6ebe6;
-    font-size: 18px;
 }
 .messages {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 20px var(--inset);
+    padding-block: 8px;
 }
 .bubble {
     width: fit-content;
@@ -39,51 +31,24 @@
     color: white;
     border-bottom-right-radius: 4px;
 }
-.tutor {
+.assistant {
+    max-width: 100%;
     background: #ecf2ed;
     border-bottom-left-radius: 4px;
 }
-.tutor details {
+.assistant details {
     margin-top: 8px;
     color: #426358;
 }
-.tutor summary {
+.assistant summary {
     cursor: pointer;
     font-size: 13px;
 }
-.tutor small {
+.assistant small {
     display: block;
 }
 .assistant-dialog form {
-    padding: 12px var(--inset) max(18px, env(safe-area-inset-bottom));
-}
-.shortcuts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 12px;
-}
-.shortcuts button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    border: 1px solid #d9e4db;
-    background: white;
-    color: #285a49;
-    padding: 6px;
-    min-height: 40px;
-    border-radius: 22px;
-    cursor: pointer;
-    font-size: 14px;
-}
-.shortcuts button:hover:enabled {
-    background: #edf6ef;
-    border-color: #7ca997;
-}
-.shortcuts button:disabled {
-    opacity: 0.6;
-    cursor: wait;
+    padding-top: 12px;
 }
 .composer {
     display: flex;
@@ -97,7 +62,7 @@
 .composer:focus-within {
     border-color: #208064;
 }
-.composer input {
+.composer :is(input, textarea) {
     min-width: 0;
     flex: 1;
     border: none;
@@ -106,9 +71,11 @@
     font-size: 16px;
     color: inherit;
 }
-@media (max-width: 359px) {
-    .shortcuts button {
-        font-size: 13px;
-        gap: 3px;
-    }
+.composer textarea {
+    resize: none;
+    field-sizing: content;
+    line-height: 1.5;
+    max-height: 9em;
+    padding: 0;
+    background: transparent;
 }

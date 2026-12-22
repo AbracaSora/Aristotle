@@ -1,154 +1,278 @@
 <script setup lang="ts">
-    import { onMounted, onBeforeUnmount, ref, nextTick, watch } from "vue";
-    import { MessagesSquare, ArrowUp, X } from "lucide-vue-next";
-    import { NButton, NDrawer, NInput, NAlert, NCheckbox } from "naive-ui";
+    import TutorExcerpt from "./TutorExcerpt.vue";
+    import { useTutorChat, type Focus } from "./useTutorChat";
+    import PlatformHintAction from "./PlatformHintAction.vue";
+    import { platformHint } from "./platformHint";
+    import AssistantShortcuts from "./AssistantShortcuts.vue";
+    import AnswerMarkdown from "./markdown/AnswerMarkdown.vue";
+    import { computed, reactive, inject, onMounted, onBeforeUnmount, ref, watch } from "vue";
+    import {
+        MessagesSquare,
+        Square,
+        RotateCcw,
+        ArrowUp,
+        X,
+        BookOpen,
+        Lightbulb,
+        ListChecks,
+        MessageCircleQuestion,
+        Eraser,
+    } from "lucide-vue-next";
+    import { NRadioGroup, NRadioButton, NButton, NDrawer, NSpin, NCheckbox } from "naive-ui";
     import type { CourseCall, CoursePoint } from "../features/map/course";
     const props = defineProps<{ point: CoursePoint; call: CourseCall }>();
-    type Focus = { round_id: string; question_key: string };
-    type Reference = { title: string; location: string };
-    type Reply = { answer: string; tool_trace?: string[]; references?: Reference[] };
-    type Turn = { question: string; response: string; queries: string[]; references: Reference[] };
-    const toolTitles: Record<string, string> = {
-        knowledge_graph: "知识点关系",
-        learning_statistics: "认知维度统计",
-        learning_timeline: "作答时序",
-        learning_progress: "学习进度",
-        search_materials: "个人资料",
-    };
-    const open = ref(false),
-        pending = ref(false),
-        draft = ref(""),
-        problem = ref(""),
-        stats = ref(false),
-        materials = ref(false);
-    const focus = ref<Focus | null>(null),
-        log = ref<HTMLElement>(),
-        turns = ref<Turn[]>([]);
-    let ticket = 0;
-    let contextStart = 0;
-    watch([stats, materials], ([s, m], [oldStats, oldMaterials]) => {
-        if ((oldStats && !s) || (oldMaterials && !m)) contextStart = turns.value.length;
+    const shortcuts = [
+        { label: "解释概念", icon: BookOpen, message: "请用通俗的语言解释这个知识点的核心概念。" },
+        { label: "举个例子", icon: Lightbulb, message: "请举一个具体的例子来说明这个知识点。" },
+        { label: "梳理要点", icon: ListChecks, message: "请梳理这个知识点的复习要点。" },
+        { label: "常见误区", icon: MessageCircleQuestion, message: "这个知识点有哪些常见误区？" },
+    ];
+    const open = ref(false);
+    const focus = ref<Focus | null>(null);
+    const log = ref<HTMLElement>();
+    const topic = ref("question");
+    const inQuestion = computed(() => !!focus.value && topic.value === "question");
+    const hintSlot = inject(platformHint, null);
+    const hint = computed(() => {
+        const item = hintSlot?.value;
+        if (!inQuestion.value || !item) return;
+        if (item.round === focus.value?.round_id && item.key === focus.value.question_key) return item;
     });
-    function reset() {
-        ticket++;
-        turns.value = [];
-        pending.value = false;
-        draft.value = "";
-        problem.value = "";
-        stats.value = false;
-        materials.value = false;
-        contextStart = 0;
+    const questionChat = reactive(useTutorChat(props.call, props.point.id, focus));
+    const pointChat = reactive(useTutorChat(props.call, props.point.id, ref(null)));
+    const chat = computed(() => (inQuestion.value ? questionChat : pointChat));
+    watch([open, topic], () => {
+        for (const session of [pointChat, questionChat]) {
+            session.external = false;
+            session.confirming = false;
+        }
+    });
+    function openTutor() {
+        if (!focus.value) window.dispatchEvent(new Event("learning-open-question"));
+        open.value = true;
     }
     function setQuestion(event: Event) {
         const detail = (event as CustomEvent<Focus | null>).detail;
-        if (detail?.question_key !== focus.value?.question_key || detail?.round_id !== focus.value?.round_id) reset();
+        if (detail?.question_key !== focus.value?.question_key || detail?.round_id !== focus.value?.round_id)
+            questionChat.reset();
         focus.value = detail;
+        topic.value = "question";
         open.value = !!detail;
     }
     onMounted(() => window.addEventListener?.("learning-question", setQuestion));
     onBeforeUnmount(() => {
-        ticket++;
         window.removeEventListener?.("learning-question", setQuestion);
     });
-    async function send() {
-        const message = draft.value.trim();
-        if (!message || pending.value) return;
-        const current = ++ticket;
-        pending.value = true;
-        problem.value = "";
-        try {
-            const reply = await props.call<Reply>("/learning-assistant", "POST", {
-                message,
-                knowledge_id: props.point.id,
-                ...focus.value,
-                include_statistics: stats.value,
-                include_materials: materials.value,
-                exchanges: turns.value
-                    .slice(contextStart)
-                    .slice(-8)
-                    .map(({ question, response }) => ({ question, response })),
-            });
-            if (current !== ticket) return;
-            const references = reply.references ?? [];
-            const queries = (reply.tool_trace ?? []).map((id) => toolTitles[id]).filter(Boolean);
-            turns.value.push({ question: message, response: reply.answer, queries, references });
-            // A previous source could have been revoked. Never replay its generated text.
-            if (references.length) contextStart = turns.value.length;
-            draft.value = "";
-            await nextTick();
+    watch(
+        [
+            () => chat.value.attempt,
+            () => chat.value.pending,
+            topic,
+            open,
+            () => chat.value.confirming,
+            () => hint.value?.text,
+        ],
+        () => {
             if (log.value) log.value.scrollTop = log.value.scrollHeight;
-        } catch (e) {
-            if (current === ticket) problem.value = e instanceof Error ? e.message : "答疑失败，请重试。";
-        } finally {
-            if (current === ticket) pending.value = false;
-        }
+        },
+        { flush: "post" },
+    );
+    function onEnter(event: KeyboardEvent) {
+        if (event.isComposing || chat.value.confirming) return;
+        event.preventDefault();
+        void chat.value.send();
     }
 </script>
 <template>
-    <button class="tutor-open" aria-label="打开学习助手" @click="open = true">
+    <button class="tutor-open" aria-label="打开学习助手" @click="openTutor">
         <MessagesSquare :size="20" /><span>学习助手</span>
     </button>
-    <NDrawer v-model:show="open" placement="right" :width="'min(410px,100vw)'" aria-label="学习助手">
+    <NDrawer
+        v-model:show="open"
+        placement="right"
+        display-directive="show"
+        class="tutor-drawer"
+        resizable
+        :default-width="410"
+        :min-width="360"
+        :max-width="820"
+        style="max-width: 100vw"
+        aria-label="学习助手"
+    >
         <section class="tutor">
             <header>
-                <h2>{{ focus ? "本题答疑" : "学习助手" }}</h2>
+                <NRadioGroup v-if="focus" size="small" v-model:value="topic" aria-label="学习助手范围">
+                    <NRadioButton value="question">本题答疑</NRadioButton>
+                    <NRadioButton value="point">知识点</NRadioButton>
+                </NRadioGroup>
+                <h2 v-else>学习助手</h2>
+                <NButton
+                    v-if="chat.turns.length || chat.attempt || chat.draft"
+                    class="clear-chat"
+                    quaternary
+                    circle
+                    title="清空对话"
+                    aria-label="清空对话"
+                    @click="chat.reset()"
+                    ><Eraser :size="17"
+                /></NButton>
                 <NButton quaternary circle aria-label="关闭学习助手" @click="open = false"><X :size="18" /></NButton>
             </header>
-            <p class="context">{{ point.name }}</p>
-            <div ref="log" role="log" class="tutor-log">
-                <p v-if="!turns.length">
-                    可以问我概念、解题思路，或让我举个例子。聊天中的练习不计分，换题后会清空对话。
-                </p>
-                <template v-for="(turn, i) in turns" :key="i">
-                    <p class="mine">{{ turn.question }}</p>
-                    <p>{{ turn.response }}</p>
-                    <div v-if="turn.queries.length" class="evidence">
-                        <span>已查询 {{ turn.queries.join(" → ") }}</span>
-                        <div v-for="(source, k) in turn.references" :key="k">
-                            《{{ source.title }}》 · {{ source.location }}
+            <div :key="inQuestion ? 'question' : 'point'" class="assistant-dialog">
+                <div ref="log" role="log" aria-label="学习助手对话" class="messages" tabindex="0">
+                    <p class="bubble assistant">
+                        {{ inQuestion ? "这道题，想从哪一步开始？" : "关于「" + point.name + "」，你想了解什么？" }}
+                    </p>
+                    <AssistantShortcuts
+                        v-if="!chat.confirming"
+                        :items="shortcuts"
+                        :disabled="chat.pending"
+                        @select="chat.send(shortcuts[$event].message)"
+                    />
+                    <div v-for="(turn, i) in chat.turns" :key="i" class="reply">
+                        <div class="bubble student">{{ turn.question }}</div>
+                        <div class="bubble assistant">
+                            <p v-if="turn.notice?.blocked" role="status">{{ turn.response }}</p>
+                            <AnswerMarkdown v-else :text="turn.response" />
+                            <small v-if="turn.notice?.kind === 'redacted'" class="evidence">{{
+                                turn.notice.message
+                            }}</small>
+                            <small v-for="(mode, j) in turn.retrieval" :key="j" class="evidence">{{ mode }}</small>
+                            <small v-if="turn.queries.length" class="evidence"
+                                >已查询 {{ turn.queries.join(" → ") }}</small
+                            >
+                            <details v-if="turn.references.length">
+                                <summary>参考资料</summary>
+                                <div
+                                    v-for="(source, k) in turn.references"
+                                    :key="source.reference_id || k"
+                                    class="source"
+                                >
+                                    <small>《{{ source.title }}》 · {{ source.location }}</small>
+                                    <TutorExcerpt
+                                        v-if="open && chat.materials && source.reference_id"
+                                        :call="call"
+                                        :knowledge-id="point.id"
+                                        :reference-id="source.reference_id"
+                                    />
+                                </div>
+                            </details>
+                        </div>
+                        <div
+                            v-if="i === chat.turns.length - 1 && !chat.attempt && !chat.confirming"
+                            class="turn-actions"
+                        >
+                            <NButton
+                                v-if="turn.notice?.kind === 'privacy'"
+                                size="small"
+                                secondary
+                                type="primary"
+                                @click="chat.regenerate"
+                                >隐藏号码后重发</NButton
+                            >
+                            <NButton
+                                v-else-if="!turn.notice?.blocked"
+                                size="small"
+                                text
+                                type="primary"
+                                @click="chat.confirming = true"
+                            >
+                                <template #icon><RotateCcw :size="14" /></template>重新生成
+                            </NButton>
                         </div>
                     </div>
-                </template>
-                <p v-if="pending" role="status">正在回答…</p>
+                    <div v-if="chat.attempt" class="reply">
+                        <div v-if="!chat.attempt.replace" class="bubble student">{{ chat.attempt.message }}</div>
+                        <div class="bubble assistant">
+                            <p v-if="chat.pending" role="status"><NSpin :size="14" /> 正在思考…</p>
+                            <p v-else role="alert">{{ chat.problem }}</p>
+                        </div>
+                        <NButton
+                            v-if="!chat.pending"
+                            class="turn-actions"
+                            text
+                            type="primary"
+                            size="small"
+                            @click="chat.confirming = true"
+                            >重试</NButton
+                        >
+                    </div>
+                    <div v-if="hint?.text" class="bubble assistant platform-result" role="status">
+                        <strong><Lightbulb :size="16" />本题提示</strong>
+                        <AnswerMarkdown :text="hint.text" />
+                    </div>
+                </div>
+                <form @submit.prevent="!chat.confirming && chat.send()">
+                    <p v-if="chat.confirming" class="confirm-note">请核对下方授权。再次发送会消耗一次调用额度。</p>
+                    <PlatformHintAction
+                        v-if="hint && !hint.text && !chat.confirming"
+                        :hint="hint"
+                        :pending="chat.pending"
+                    />
+                    <div class="permissions">
+                        <NCheckbox v-model:checked="chat.stats" :disabled="chat.pending"
+                            >本次参考这个知识点的学习记录</NCheckbox
+                        >
+                        <NCheckbox v-model:checked="chat.materials" :disabled="chat.pending"
+                            >允许查阅本点及本章已授权解释的个人资料</NCheckbox
+                        >
+                        <NCheckbox v-if="chat.materials" v-model:checked="chat.external" :disabled="chat.pending"
+                            >仅本次允许向外部向量服务发送检索词</NCheckbox
+                        >
+                    </div>
+                    <div v-if="chat.confirming" class="confirm-actions">
+                        <NButton size="small" @click="chat.confirming = false">取消</NButton>
+                        <NButton size="small" type="primary" @click="chat.attempt ? chat.retry() : chat.regenerate()"
+                            >确认发送</NButton
+                        >
+                    </div>
+                    <div v-if="!chat.confirming" class="composer">
+                        <textarea
+                            v-model="chat.draft"
+                            rows="1"
+                            :placeholder="inQuestion ? '问问这道题…' : '问问这个知识点…'"
+                            maxlength="4000"
+                            :disabled="chat.pending"
+                            aria-label="向学习助手提问"
+                            @keydown.enter.exact="onEnter"
+                        />
+                        <NButton
+                            v-if="chat.pending"
+                            circle
+                            type="primary"
+                            aria-label="停止等待"
+                            title="停止等待"
+                            @click="chat.stop"
+                            ><Square :size="14" fill="currentColor"
+                        /></NButton>
+                        <NButton
+                            v-else
+                            type="primary"
+                            circle
+                            attr-type="submit"
+                            aria-label="发送提问"
+                            :disabled="chat.pending || !chat.draft.trim()"
+                        >
+                            <ArrowUp :size="20" />
+                        </NButton>
+                    </div>
+                </form>
             </div>
-            <NAlert v-if="problem" type="warning">{{ problem }}</NAlert>
-            <NCheckbox v-model:checked="stats" :disabled="pending">本次参考这个知识点的学习记录</NCheckbox>
-            <NCheckbox v-model:checked="materials" :disabled="pending"
-                >允许查阅本点及本章已授权解释的个人资料</NCheckbox
-            >
-            <form @submit.prevent="send">
-                <NInput
-                    v-model:value="draft"
-                    type="textarea"
-                    placeholder="输入你的问题"
-                    :maxlength="4000"
-                    :disabled="pending"
-                    :autosize="{ minRows: 2, maxRows: 6 }"
-                    aria-label="向学习助手提问"
-                />
-                <NButton
-                    type="primary"
-                    circle
-                    attr-type="submit"
-                    aria-label="发送提问"
-                    :loading="pending"
-                    :disabled="!draft.trim()"
-                    ><ArrowUp :size="18"
-                /></NButton>
-            </form>
-            <NButton
-                v-if="focus || turns.length"
-                text
-                @click="
-                    reset();
-                    focus = null;
-                "
-                >清空对话，回到知识点</NButton
-            >
         </section>
     </NDrawer>
 </template>
+<style scoped src="./questionAssistant.css"></style>
 <style scoped>
+    .platform-result {
+        margin-top: 16px;
+    }
+    .platform-result strong {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #115945;
+        margin-bottom: 6px;
+    }
     .tutor-open {
         position: fixed;
         right: 22px;
@@ -174,44 +298,46 @@
         gap: 14px;
         color: #203e36;
     }
-    .tutor header,
-    .tutor form {
+    .tutor header {
         display: flex;
         align-items: center;
         gap: 12px;
         justify-content: space-between;
     }
-    .tutor h2,
-    .context {
+    .tutor h2 {
         margin: 0;
     }
-    .context {
-        font-weight: 600;
-        color: #207358;
+    .clear-chat {
+        margin-left: auto;
     }
-    .tutor-log {
-        min-height: 0;
-        flex: 1;
-        overflow: auto;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        font-size: 15px;
-        line-height: 1.8;
+    .turn-actions,
+    .source {
+        margin-top: 10px;
+        font-size: 13px;
+    }
+    .confirm-note {
+        color: #315b4e;
+        font-size: 14px;
+        margin-bottom: 10px;
+    }
+    .confirm-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+    .permissions {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+    .permissions :deep(.n-checkbox__label) {
+        font-size: 13px;
+        color: #46645b;
     }
     .evidence {
         color: #46645b;
         font-size: 13px;
-        line-height: 1.5;
-        border-left: 2px solid #8bbaaa;
-        padding-left: 10px;
-        margin: -4px 0 16px;
-        overflow-wrap: anywhere;
-    }
-    .mine {
-        margin-left: 12%;
-        background: #ebf6f0;
-        border-radius: 14px;
-        padding: 12px 16px;
+        margin-top: 8px;
     }
     @media (max-width: 800px) {
         .tutor-open {
@@ -222,5 +348,25 @@
         .tutor-open span {
             display: none;
         }
+    }
+</style>
+<style>
+    .tutor-drawer.n-drawer .n-drawer__resize-trigger {
+        width: 12px;
+        transform: translateX(-50%);
+        display: grid;
+        place-items: center;
+        z-index: 1;
+        background: transparent;
+    }
+    .tutor-drawer .n-drawer__resize-trigger::after {
+        content: "";
+        width: 4px;
+        height: 44px;
+        border-radius: 4px;
+        background: #abc9be;
+    }
+    .tutor-drawer .n-drawer__resize-trigger:is(:hover, .n-drawer__resize-trigger--hover)::after {
+        background: #14634d;
     }
 </style>

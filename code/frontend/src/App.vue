@@ -1,8 +1,9 @@
 <script setup lang="ts">
     import type { Round, RoundQuestionData } from "./features/records/roundTypes";
-    import { defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
-    import { NConfigProvider, NDropdown, NButton, NAlert, NSelect, NModal, NInput, zhCN } from "naive-ui";
-    import { ArrowDown, ArrowLeft, Layers, LogOut, RefreshCw, PanelLeftOpen, PanelLeftClose } from "lucide-vue-next";
+    import { createHintSlot, platformHint } from "./components/platformHint";
+    import { provide, defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
+    import { NConfigProvider, NLayout, NButton, NAlert, NSelect, NModal, NInput, zhCN } from "naive-ui";
+    import { ArrowDown, Layers, LogOut, RefreshCw, PanelLeftOpen, PanelLeftClose } from "lucide-vue-next";
     import LoginPanel from "./components/LoginPanel.vue";
     import { useLearning } from "./useLearning";
     import { changeView } from "./features/map/viewChange";
@@ -13,6 +14,7 @@
     import type { ContentReport } from "./types";
 
     // 按页面加载组件
+    const StudentRail = defineAsyncComponent(() => import("./components/StudentRail.vue"));
     const HistoryStats = defineAsyncComponent(() => import("./features/records/HistoryStats.vue"));
     const HistoryList = defineAsyncComponent(() => import("./features/records/HistoryList.vue"));
     const CurriculumMap = defineAsyncComponent(() => import("./features/map/CurriculumMap.vue"));
@@ -35,7 +37,7 @@
 
     // 学习状态与请求
     const learning = useLearning();
-    const { user, state, history, error, busy, mutating } = learning;
+    const { user, history, error, busy } = learning;
     const flowLoading = ref(false);
 
     async function runAction(action: () => Promise<void>) {
@@ -119,6 +121,7 @@
     const page = ref("学习地图");
     const sidebarExpanded = ref(false);
     const lesson = shallowRef<Lesson>();
+    provide(platformHint, createHintSlot());
 
     function homePage() {
         return user.value?.role === "admin"
@@ -177,21 +180,29 @@
         <template v-if="!user">
             <NAlert v-if="error" type="warning" class="login-error" role="alert">{{ error }}</NAlert>
             <LoginPanel
+                :deadlines="learning.loginDeadlines"
                 :loading="busy"
                 @login="learning.login"
                 @register="learning.register"
                 @clear-error="error = ''"
             />
         </template>
-        <div
+        <component
+            :is="user.role === 'student' ? NLayout : 'div'"
             v-else
-            class="shell"
-            :class="{
-                'sidebar-expanded': user.role !== 'student' && sidebarExpanded,
-                'student-shell': user.role === 'student',
-            }"
+            :has-sider="user.role === 'student' || undefined"
+            :class="user.role === 'student' ? 'student-shell' : ['shell', { 'sidebar-expanded': sidebarExpanded }]"
         >
-            <aside id="workspace-sidebar" class="sidebar">
+            <StudentRail
+                v-if="user.role === 'student'"
+                :key="user.id"
+                :username="user.username"
+                :page="page"
+                :busy="busy"
+                @navigate="navigate"
+                @logout="learning.logout"
+            />
+            <aside v-else id="workspace-sidebar" class="sidebar">
                 <a
                     href="#"
                     class="brand"
@@ -201,71 +212,36 @@
                     ><span class="brand-icon"> <Layers :size="23" /> </span
                     ><span>Aristotle <span class="brand-number">408</span></span></a
                 >
-                <template v-if="user.role !== 'student'">
+                <button
+                    type="button"
+                    class="sidebar-toggle"
+                    :aria-expanded="sidebarExpanded"
+                    aria-controls="workspace-sidebar"
+                    :title="sidebarExpanded ? '收起导航' : '展开导航'"
+                    :aria-label="sidebarExpanded ? '收起导航' : '展开导航'"
+                    @click="sidebarExpanded = !sidebarExpanded"
+                >
+                    <component :is="sidebarExpanded ? PanelLeftClose : PanelLeftOpen" :size="19" />
+                    <span v-if="sidebarExpanded">收起导航</span>
+                </button>
+                <nav id="primary-nav" aria-label="主导航">
                     <button
-                        type="button"
-                        class="sidebar-toggle"
-                        :aria-expanded="sidebarExpanded"
-                        aria-controls="workspace-sidebar"
-                        :title="sidebarExpanded ? '收起导航' : '展开导航'"
-                        :aria-label="sidebarExpanded ? '收起导航' : '展开导航'"
-                        @click="sidebarExpanded = !sidebarExpanded"
+                        class="nav-link active"
+                        :aria-label="homePage()"
+                        :title="homePage()"
+                        @click="page = homePage()"
                     >
-                        <component :is="sidebarExpanded ? PanelLeftClose : PanelLeftOpen" :size="19" />
-                        <span v-if="sidebarExpanded">收起导航</span>
+                        <Layers :size="19" /><span>{{ homePage() }}</span>
                     </button>
-                    <nav id="primary-nav" aria-label="主导航">
-                        <button
-                            class="nav-link active"
-                            :aria-label="homePage()"
-                            :title="homePage()"
-                            @click="page = homePage()"
-                        >
-                            <Layers :size="19" /><span>{{ homePage() }}</span>
-                        </button>
-                    </nav>
-                </template>
+                </nav>
                 <div class="profile">
-                    <NDropdown
-                        v-if="user.role === 'student'"
-                        trigger="click"
-                        placement="right-end"
-                        :node-props="() => ({ role: 'menuitem' })"
-                        :options="[
-                            { label: '学习记录', key: 'history' },
-                            { label: '我的资料', key: 'materials' },
-                            { label: '退出登录', key: 'logout' },
-                        ]"
-                        @select="
-                            (key) =>
-                                key === 'logout'
-                                    ? learning.logout()
-                                    : navigate(key === 'history' ? '学习记录' : '我的资料')
-                        "
-                    >
-                        <button
-                            class="avatar student-avatar"
-                            type="button"
-                            aria-haspopup="menu"
-                            :aria-label="user.username + ' 的用户菜单'"
-                            :disabled="busy || mutating"
-                        >
-                            {{ user.username[0]?.toUpperCase() }}
-                        </button>
-                    </NDropdown>
-                    <span v-else class="avatar" :title="user.username">{{ user.username[0]?.toUpperCase() }}</span>
+                    <span class="avatar" :title="user.username">{{ user.username[0]?.toUpperCase() }}</span>
                     <div>
-                        <strong>{{ user.username }}</strong><small v-if="user.role !== 'student'">{{
+                        <strong>{{ user.username }}</strong><small>{{
                             user.role === "admin" ? "系统管理员" : "内容维护者"
                         }}</small>
                     </div>
-                    <NButton
-                        quaternary
-                        circle
-                        aria-label="退出登录"
-                        :disabled="busy || mutating"
-                        @click="learning.logout"
-                    >
+                    <NButton quaternary circle aria-label="退出登录" :disabled="busy" @click="learning.logout">
                         <template #icon>
                             <LogOut :size="16" />
                         </template>
@@ -276,12 +252,15 @@
                 <header v-if="user.role !== 'student'" class="topbar">
                     <span>学习空间 <span class="separator">/</span> {{ page }}</span>
                     <div class="actions">
-                        <NButton text size="small" :disabled="busy || mutating" @click="learning.logout"
-                            >退出 / 切换账号
-                        </NButton>
+                        <NButton text size="small" :disabled="busy" @click="learning.logout">退出 / 切换账号 </NButton>
                     </div>
                 </header>
-                <main :aria-busy="busy || flowLoading ? 'true' : 'false'">
+                <main
+                    :id="user.role === 'student' ? 'student-panel' : undefined"
+                    :role="user.role === 'student' ? 'tabpanel' : undefined"
+                    :aria-label="page"
+                    :aria-busy="busy || flowLoading ? 'true' : 'false'"
+                >
                     <NAlert v-if="error" type="warning" class="notice" role="alert">{{ error }}</NAlert>
                     <CurriculumMap
                         v-if="user.role === 'student'"
@@ -295,19 +274,6 @@
                         <ManagementConsole :key="user.id" :user="user" :call="learning.call" />
                     </template>
                     <template v-else>
-                        <div v-if="page === '我的资料'" class="records-header">
-                            <button class="lesson-back" @click="returnToMap">
-                                <ArrowLeft :size="17" />返回学习地图
-                            </button>
-                            <div>
-                                <h1>
-                                    {{ page }}
-                                </h1>
-                            </div>
-                        </div>
-                        <NAlert v-if="!state" type="info" class="notice">{{
-                            busy ? "正在读取学习数据…" : "尚未取得学习数据，请确认服务可用后刷新。"
-                        }}</NAlert>
                         <LessonSpace
                             v-if="page === '知识点学习' && lesson"
                             :key="JSON.stringify([lesson.location.point.id, lesson.paperEntry?.id])"
@@ -316,12 +282,14 @@
                             :call="learning.call"
                             @back="returnToMap"
                         />
-                        <MaterialsWorkspace v-else-if="page === '我的资料'" :key="user.id" :call="learning.call" />
+                        <MaterialsWorkspace
+                            v-else-if="page === '我的资料'"
+                            :account="user.id"
+                            :key="user.id"
+                            :call="learning.call"
+                        />
                         <div v-else-if="page === '学习记录'" class="records-page">
                             <header class="records-header">
-                                <button class="lesson-back" @click="returnToMap">
-                                    <ArrowLeft :size="17" />返回学习地图
-                                </button>
                                 <h1>学习记录</h1>
                                 <button v-if="counts.total || history.total" class="records-jump" @click="showAttempts">
                                     作答记录 · {{ counts.total ? counts.attempt_count : history.total }}
@@ -403,14 +371,14 @@
                         v-if="user.role !== 'student'"
                         class="mobile-logout"
                         secondary
-                        :disabled="busy || mutating"
+                        :disabled="busy"
                         @click="learning.logout"
                     >
                         退出 / 切换账号
                     </NButton>
                 </main>
             </div>
-        </div>
+        </component>
         <TutorPanel
             v-if="user?.role === 'student' && page === '知识点学习' && lesson"
             :key="user.id + lesson.location.point.id"
@@ -530,35 +498,12 @@
         .sidebar .profile {
             display: none;
         }
-        .sidebar-expanded:not(.student-shell) .sidebar {
+        .sidebar-expanded .sidebar {
             flex-wrap: wrap;
         }
-        .sidebar-expanded:not(.student-shell) .sidebar nav {
+        .sidebar-expanded .sidebar nav {
             flex-basis: 100%;
             justify-content: flex-start;
-        }
-        .student-shell .sidebar .brand > span:last-child {
-            display: none;
-        }
-        .student-shell .sidebar .profile {
-            flex-shrink: 0;
-        }
-    }
-    .student-avatar {
-        cursor: pointer;
-        border: 0;
-        flex-shrink: 0;
-    }
-    @media (max-width: 600px) {
-        .student-shell .sidebar .profile {
-            display: flex;
-            margin: 0 0 0 auto;
-            padding: 0;
-            border: 0;
-        }
-        .student-shell .sidebar .profile > div,
-        .student-shell .sidebar .profile > .n-button {
-            display: none;
         }
     }
 </style>

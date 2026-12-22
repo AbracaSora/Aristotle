@@ -2,16 +2,15 @@
     import { computed } from "vue";
     import { NButton, NProgress, NNumberAnimation } from "naive-ui";
     import { RotateCcw, UnlockKeyhole } from "lucide-vue-next";
-    import type { PresetTask, CourseProgress } from "./course";
+    import type { PresetTask } from "./course";
 
     const props = defineProps<{
         task: PresetTask;
         busy: boolean;
         unlocked?: string[];
-        progress?: CourseProgress;
         syncing?: boolean;
     }>();
-    defineEmits<{ back: []; retry: [] }>();
+    defineEmits<{ retry: [] }>();
 
     const correct = computed(() => props.task.attempts.filter((answer) => answer.correct).length);
     const incorrect = computed(() => props.task.attempts.length - correct.value);
@@ -49,7 +48,24 @@
             <p v-if="!syncing && unlocked?.length" class="new-unlocks">
                 <UnlockKeyhole :size="16" /> 新解锁 · {{ unlocked.join("、") }}
             </p>
-            <NButton v-if="!progress" class="soft" @click="$emit('back')">返回学习地图</NButton>
+            <slot />
         </div>
     </section>
 </template>
+
+<style scoped>
+    .round-score strong {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    .round-summary .score-block {
+        gap: 14px;
+        padding: 18px 0 0;
+    }
+    .round-summary .round-score strong {
+        font-size: 34px;
+    }
+    .round-summary .score-block .n-progress {
+        width: 144px;
+    }
+</style>

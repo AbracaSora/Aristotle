@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import { pollIntervalMs } from "../../modelTasks";
+    import { isConflict } from "../../api";
     import { usePaperDraft } from "./paperDraft";
     import FinalPaperPage from "./FinalPaperPage.vue";
     import { ChevronDown } from "lucide-vue-next";
@@ -65,6 +66,8 @@
 
     // 请求状态与轮询控制
     const busy = ref(false);
+    const conflict = ref("");
+    const syncingConflict = ref(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let alive = true;
     let detailRequest = 0;
@@ -76,10 +79,19 @@
         if (busy.value) return;
         busy.value = true;
         error.value = "";
+        conflict.value = "";
         try {
             await action();
         } catch (e) {
-            if (alive) error.value = e instanceof Error ? e.message : "小测读取失败";
+            if (!alive) return;
+            if (isConflict(e)) {
+                conflict.value = e.message;
+                try {
+                    await syncPaper();
+                } catch {
+                    error.value = "未能同步最新试卷，请刷新后再操作。";
+                }
+            } else error.value = e instanceof Error ? e.message : "小测读取失败";
         } finally {
             busy.value = false;
         }
@@ -100,7 +112,7 @@
         if (!alive || request !== detailRequest) return;
         if (result.test_id !== id) throw new Error("试卷编号不匹配，请返回地图重新选择。");
         if (result.status === "ready") restore(result);
-        if (result.status === "submitted") clear(result);
+        if (result.status === "submitted" || result.status === "abandoned") clear(result);
         const others = sheets.value.filter((x) => x.test_id !== id);
         if (result.status === "generation_failed") {
             createdId = "";
@@ -157,13 +169,14 @@
         if (activeSheet.value) await read(activeSheet.value.test_id);
     }
     async function load() {
+        if (syncingConflict.value) return syncPaper();
         // A failed page request or detail read must not reset the selected paper.
-        if (paper.value) {
-            await read(paper.value.test_id);
-            return;
-        }
+        if (paper.value) return read(paper.value.test_id);
         if (props.entry?.id === newPaper || createId.value || createdId) return generate();
         if (props.entry) return read(props.entry.id);
+        await loadLatest();
+    }
+    async function loadLatest() {
         await listPapers();
         if (alive && sheets.value.length) await read(activeSheet.value?.test_id ?? sheets.value[0].test_id);
     }
@@ -173,6 +186,18 @@
     let submittedAnswers: { question_key: string; selected_option_id: string }[] | undefined;
     const createId = ref("");
     let createdId = "";
+    async function syncPaper() {
+        // Never use load() for conflict recovery: a new-paper entry may issue another POST.
+        syncingConflict.value = true;
+        emit("changed");
+        const id = paper.value?.test_id || createdId;
+        if (id) await read(id);
+        else await loadLatest();
+        submission.value = "";
+        submittedAnswers = undefined;
+        createId.value = "";
+        syncingConflict.value = false;
+    }
     async function generate() {
         if (createdId) return read(createdId);
         if (!state.value.canCreate) throw new Error("当前不能新增小测，请返回地图查看试卷");
@@ -235,6 +260,9 @@
         await generate();
     }
     onMounted(() => run(load));
+    const generating = computed(
+        () => props.opened && !error.value && (creating.value || paper.value?.status === "generating"),
+    );
     onBeforeUnmount(() => {
         alive = false;
         clearTimeout(timer);
@@ -281,11 +309,7 @@
                 >
             </div>
         </header>
-        <div
-            v-if="opened && !error && (creating || paper?.status === 'generating')"
-            role="status"
-            class="generating-paper"
-        >
+        <div v-if="generating" role="status" class="generating-paper">
             <NSpin size="large" />
             <h2>正在生成小测…</h2>
             <span>生成完成后将自动进入第一题</span>
@@ -294,6 +318,12 @@
         <NAlert v-if="indexFailed && !opened" type="warning">
             历史试卷未加载完整，暂不显示卷号。
             <NButton text :disabled="busy" @click="run(listPapers)">重试</NButton>
+        </NAlert>
+        <NAlert v-if="conflict" type="warning">
+            {{ conflict }}
+            <NButton v-if="opened && !paper && !error && state.canCreate" text :disabled="busy" @click="run(generate)">
+                重新申请小测
+            </NButton>
         </NAlert>
         <NAlert v-if="error" type="warning"
             >{{ error }} <NButton text :disabled="busy" @click="run(load)">刷新试卷</NButton></NAlert
@@ -308,7 +338,10 @@
             <span>{{ paper.error?.message || "此卷没有可作答的题目。" }}</span>
         </NAlert>
         <NAlert v-if="warning && opened" type="warning">{{ warning }}</NAlert>
-        <NButton v-if="opened && paper?.status === 'ready'" :disabled="busy || !!submission" @click="run(abandon)"
+        <NButton
+            v-if="opened && paper?.status === 'ready'"
+            :disabled="busy || syncingConflict || !!submission"
+            @click="run(abandon)"
             >放弃本卷并重开</NButton
         >
         <FinalPaperPage
@@ -320,7 +353,7 @@
             :call="call"
             v-model:choices="draft"
             v-model:index="questionIndex"
-            :busy="busy"
+            :busy="busy || syncingConflict"
             :retry="!!submission"
             @submit="submit"
             @back="emit('back')"
@@ -339,6 +372,7 @@
                 <NButton v-if="more" :loading="busy" @click="visibleCount += 20">加载更早试卷</NButton>
             </nav>
         </details>
+        <slot v-if="!generating" />
     </section>
 </template>
 

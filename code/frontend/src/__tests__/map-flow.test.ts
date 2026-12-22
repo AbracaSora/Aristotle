@@ -12,6 +12,8 @@ vi.mock("naive-ui", () => {
     return Object.fromEntries([
         ...[
             "NConfigProvider",
+            "NLayout",
+            "NLayoutSider",
             "NDropdown",
             "NButton",
             "NTag",
@@ -23,10 +25,11 @@ vi.mock("naive-ui", () => {
             "NCheckbox",
             "NForm",
             "NFormItem",
-            "NModal",
+
             "NProgress",
             "NRadio",
             "NRadioGroup",
+            "NRadioButton",
             "NUpload",
             "NCard",
             "NSpin",
@@ -43,6 +46,7 @@ vi.mock("naive-ui", () => {
             "NNumberAnimation",
             "NCollapseTransition",
         ].map((key) => [key, passthrough]),
+        ["NModal", { render: () => null }],
         ["zhCN", {}],
         ["useMessage", () => ({ info: vi.fn() })],
     ]);
@@ -119,14 +123,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("学生从地图打开预设题时不提前加载小测，返回时保留章节，不恢复旧诊断", async () => {
     const paths: string[] = [];
-    vi.stubGlobal("window", { scrollTo: vi.fn() });
+    vi.stubGlobal("window", {
+        scrollTo: vi.fn(),
+        innerWidth: 1366,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        matchMedia: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
     const point = { id: "stack", name: "栈的概念", prerequisite_ids: [] };
     const data: Record<string, unknown> = {
         "/auth/me": { id: "s", username: "lin", role: "student" },
-        "/knowledge": { nodes: [] },
         "/history": { items: [], total: 0 },
-        "/materials": { items: [] },
-        "/learning-state": {},
         "/subjects": [
             { id: "ds", name: "数据结构", chapters: [{ id: "chapter", name: "栈与队列", knowledge_points: [point] }] },
         ],
@@ -144,7 +151,7 @@ it("学生从地图打开预设题时不提前加载小测，返回时保留章�
             id: "t",
             questions: [{ key: "q", stem: "栈从哪端弹出？", options: [] }],
             attempts: [],
-            next_question_key: "q",
+            policy_version: "mastery-v4",
         },
         "/knowledge-points/stack/ai-tests": { items: [], total: 0, offset: 0 },
     };
@@ -188,7 +195,8 @@ it("学生从地图打开预设题时不提前加载小测，返回时保留章�
         expect(map.props.hidden).toBe(true);
         expect(flat(root).some((n) => n.props["aria-label"] === "最终小测")).toBe(false);
         expect(paths).not.toContain("/knowledge-points/stack/ai-tests");
-        await click("返回学习地图");
+        for (const path of ["/knowledge", "/learning-state", "/materials"]) expect(paths).not.toContain(path);
+        await click("保存并暂停");
         await vi.waitFor(() => expect(map.props.hidden).toBe(false));
         expect(flat(root)).toContain(map);
         expect(label(map)).toContain("开始学习");
@@ -224,38 +232,42 @@ function practiceFixture() {
     ];
     const lesson = { location, before: { stack: row }, catalog: new Map([["stack", location]]) };
     const sent: string[] = [];
-    const call = async (path: string, _method: string, body: { submission_id: string; question_key: string }) => {
-        if (path === "/tasks") return { id: "t", questions, attempts: [], next_question_key: "q" };
-        if (path === "/tasks/t/retry-preset") return { id: "retry", questions, attempts: [], next_question_key: "q" };
-        if (path === "/progress") return [{ ...row, completed_count: sent.length - 1 }];
-        if (path.startsWith("/knowledge-points/")) return { items: [], total: 0, offset: 0 };
-        if (path !== "/tasks/t/attempts") throw new Error(path);
-        sent.push(body.submission_id);
+    const sheet = { id: "t", questions, attempts: [], policy_version: "mastery-v4" };
+    const call = async (path: string, _method: string, body: any) => {
+        if (path === "/tasks") return sheet;
+        if (path === "/tasks/t/retry-preset") return { ...sheet, id: "retry" };
+        if (path === "/tasks/t/draft")
+            return { ...sheet, draft_answers: body.answers, draft_revision: body.revision + 1 };
+        if (path === "/progress") return [row];
+        if (path.endsWith("/ai-tests")) return { items: [], total: 0, offset: 0 };
+        if (path !== "/tasks/t/submit") throw new Error(path);
+        sent.push(body.answers[0].submission_id);
         return {
-            question_key: sent.length === 1 ? "unexpected" : body.question_key,
-            selected_option_id: "B",
-            correct: false,
-            attempt_id: "attempt-" + sent.length,
-            answer: { option_id: "A" },
-            explanation: "在栈顶操作",
+            ...sheet,
+            attempts: body.answers.map((answer: { question_key: string }) => ({
+                ...answer,
+                question_key: sent.length === 1 ? "unexpected" : answer.question_key,
+                correct: false,
+                answer: { option_id: "A" },
+                explanation: "在栈顶操作",
+            })),
         };
     };
     return { lesson, call, sent };
 }
 
-async function submitChoice(root: Host) {
+async function selectChoice(root: Host) {
     const options = flat(root).filter((n) => n.props.name === "preset-option");
     expect(options).toHaveLength(2);
     options[1].props["onUpdate:modelValue"]("B");
-    const form = flat(root).find((n) => n.props.id === "preset-answer")!;
-    await form.props.onSubmit({ preventDefault: vi.fn() });
+    await vi.waitFor(() => expect(label(root)).toContain("草稿已保存"));
 }
 
-it("异常回执不切题，重试后保留原题与解释，手动推进后仅汇总错题数", async () => {
+it("整卷异常回执不切题，重试后先汇总，回看保留原题与解释", async () => {
     const { lesson, call, sent } = practiceFixture();
     const root = node();
     vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() });
-    vi.stubGlobal("window", { scrollTo: vi.fn() });
+    vi.stubGlobal("window", { scrollTo: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const component = (await lessonModule["../features/map/LessonSpace.vue"]()).default;
     const app = renderer.createApp(component, { lesson, call, account: "student" });
     app.mount(root);
@@ -267,24 +279,22 @@ it("异常回执不切题，重试后保留原题与解释，手动推进后仅�
     try {
         await advance("开始练习");
         await vi.waitFor(() => expect(label(root)).toContain("从哪端弹出"));
-        await submitChoice(root);
+        await selectChoice(root);
+        await advance("2");
+        await vi.waitFor(() => expect(label(root)).toContain("从哪端压入"));
+        await selectChoice(root);
+        await advance("整卷提交");
         expect(label(root)).toContain("答题结果与题目不匹配");
-        await submitChoice(root);
-        expect(sent[1]).toEqual(sent[0]);
-        expect(label(root)).toContain("在栈顶操作");
-        expect(label(root)).toContain("你的选择");
-        expect(label(root)).not.toContain("从哪端压入");
-        await advance("下一题");
         expect(label(root)).toContain("从哪端压入");
-        expect(label(root)).not.toContain("在栈顶操作");
-        await submitChoice(root);
-        expect(sent[2]).not.toEqual(sent[1]);
-        expect(label(root)).not.toMatch(/各题最近一次答对|最终小测/);
-        await advance("查看本轮结果");
-        expect(label(root)).toContain("最终小测");
-        expect(label(root)).toContain("各题最近一次答对");
+        await advance("重试原交卷");
+        expect(sent).toHaveLength(2);
+        expect(sent[1]).toEqual(sent[0]);
         expect(label(root)).toContain("待复习 2 题");
         expect(label(root)).not.toMatch(/从哪端弹出|从哪端压入|在栈顶操作/);
+        await advance("回看试卷");
+        await vi.waitFor(() => expect(label(root)).toContain("在栈顶操作"));
+        expect(label(root)).toContain("你的选择");
+        await advance("返回本轮结果");
         await advance("重新练习");
         await vi.waitFor(() => expect(label(root)).toContain("本轮已答 0 / 2 题"));
         expect(label(root)).not.toMatch(/各题最近一次答对|最终小测/);

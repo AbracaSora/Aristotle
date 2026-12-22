@@ -11718,6 +11718,19 @@
       },
       "ExplainInput": {
         "properties": {
+          "previous_job_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Job Id"
+          },
           "knowledge_id": {
             "anyOf": [
               {

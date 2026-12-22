@@ -123,6 +123,18 @@ def queued(app, mid):
         )
 
 
+def test_index_job_links_only_to_owners_material(curriculum, client, login, embeddings):
+    h = login()
+    mid = upload(client, h, embedding_allowed=True)
+    jobs = client.get(API + "jobs", headers=h).json()["items"]
+    index = next(job for job in jobs if job["kind"] == "live_index")
+    assert index["material_id"] == mid
+    assert "params" not in index
+    path = API + "jobs/" + index["id"]
+    assert client.get(path, headers=h).json()["material_id"] == mid
+    assert client.get(path, headers=login("student2")).status_code == 404
+
+
 def test_single_document_automatic_batches_over_200(curriculum, app, client, login, embeddings):
     h = login()
     upload(client, h, text="root NEVER SEND THIS OTHER FILE", embedding_allowed=True)
@@ -246,3 +258,38 @@ def test_selected_pdf_targets_and_generic_job_isolation(curriculum, app, client,
             assert response.status_code == 409, response.text
     with app.state.sessions() as db:
         assert db.get(ServiceJob, "blocked-learning_report").result == {"retryable": True}
+
+
+def test_question_history_is_owned_linked_and_revocable(curriculum, client, login, monkeypatch):
+    monkeypatch.setenv("ARISTOTLE_INLINE_WORKER", "0")
+    monkeypatch.setenv("ARISTOTLE_LLM_BASE_URL", "https://fixture.invalid/v1")
+    monkeypatch.setenv("ARISTOTLE_LLM_API_KEY", "synthetic")
+    monkeypatch.setenv("ARISTOTLE_LLM_MODEL", "fixture")
+    h = login()
+    mid = upload(client, h, explanation_allowed=True)
+    sources = client.get(API + "retrieval/sources?knowledge_id=root", headers=h).json()["items"]
+    key = next(s["id"] for s in sources if s["material_id"] == mid)
+    body = dict(knowledge_id="root", query="第一问", source_keys=[key], allow_external=True)
+    url = API + "explanations"
+    first = client.post(url, headers=h, json=body)
+    assert first.status_code == 202, first.text
+    previous = first.json()["id"]
+    jobs = API + "jobs"
+    path = jobs + "/" + previous
+    assert client.get(path, headers=login("student2")).status_code == 404
+    assert client.get(path, headers=h).json()["query"] == "第一问"
+    imported = next(j for j in client.get(jobs, headers=h).json()["items"] if j["kind"] == "import")
+    body.update(query="第二问", previous_job_id=imported["id"])
+    assert client.post(url, headers=h, json=body).status_code == 409
+    body["previous_job_id"] = previous
+    second = client.post(url, headers=h, json=body)
+    assert second.status_code == 202, second.text
+    row = next(j for j in client.get(jobs, headers=h).json()["items"] if j["id"] == second.json()["id"])
+    assert row["query"] == "第二问" and row["previous_job_id"] == previous
+    assert "params" not in row
+    source = next(s for s in sources if s["id"] == key)
+    assert row["selected_sources"] == [{"title": source["title"], "location": source["location"]}]
+    consent(client, h, mid, "explanation", False)
+    assert client.get(path, headers=h).json()["selected_sources"] == []
+    assert client.get(path, headers=h).json()["query"] is None
+    assert client.post(url, headers=h, json=body).status_code == 409

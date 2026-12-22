@@ -1,4 +1,6 @@
-.student-shell {
+.student-shell.n-layout {
+    overflow: visible;
+    min-height: 100dvh;
     --pine: #115945;
     --ink: #183830;
     --quiet: #536d65;
@@ -56,17 +58,20 @@
     border-color: #e6ebe6;
     opacity: 1;
 }
-.student-shell .sidebar .brand-icon {
-    background: var(--pine);
+.student-shell > .n-layout-scroll-container {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
 }
-.student-shell .sidebar .brand {
-    margin-top: 5px;
-    margin-bottom: 26px;
+.student-shell .workspace {
+    margin: 0;
+    flex: 1 1 0;
+    min-width: 0;
 }
-.student-shell .sidebar .student-avatar {
-    color: var(--pine);
-    background: #dceee3;
-    font-weight: bold;
+@media (max-width: 700px) {
+    .student-shell > .n-layout-scroll-container {
+        flex-direction: column !important;
+    }
 }
 .student-shell .workspace main {
     padding: 28px clamp(24px, 4vw, 64px) 48px;
@@ -134,7 +139,6 @@
 .chapter-bar,
 .route-panel h3,
 .chapter-link,
-.milestone div,
 .option-row,
 .mark {
     display: flex;
@@ -254,9 +258,7 @@
     overflow-wrap: anywhere;
 }
 .lesson-top,
-.milestone h3,
-.round-line,
-.milestone {
+.round-line {
     color: var(--quiet);
     font-size: 14px;
     font-weight: 400;
@@ -266,6 +268,20 @@
     justify-content: flex-start;
     gap: 24px;
     margin-bottom: 14px;
+}
+@media (min-width: 701px) {
+    .student-shell .workspace main:has(> .lesson > .point-intro) {
+        display: grid;
+        min-height: 100dvh;
+        padding-bottom: 28px;
+    }
+    .lesson:has(> .point-intro) {
+        display: grid;
+        grid-template-rows: 1fr auto 1fr;
+        align-items: start;
+        width: 100%;
+        margin-block: 0;
+    }
 }
 .lesson-back {
     display: inline-flex;
@@ -279,8 +295,7 @@
     color: var(--pine);
     font-weight: 600;
 }
-.lesson-back:hover,
-.practice-help:hover {
+.lesson-back:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
 }
@@ -311,8 +326,7 @@
     margin-top: 30px;
     line-height: 24px;
 }
-.practice-stage:focus,
-.verdict:focus {
+.practice-stage:focus {
     outline: none;
 }
 .round-line {
@@ -414,33 +428,6 @@
 .wrong .mark {
     color: #993f22;
 }
-.verdict {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    color: var(--pine);
-    margin-top: 24px;
-    padding-left: 16px;
-    border-left: 3px solid currentColor;
-    scroll-margin-bottom: 100px;
-}
-.verdict > svg {
-    flex: none;
-    margin-top: 2px;
-}
-.verdict.miss {
-    color: #964321;
-}
-.verdict strong {
-    font-size: 17px;
-    margin-right: 12px;
-}
-.student-shell .verdict p {
-    margin-top: 5px;
-    color: var(--ink);
-    white-space: pre-wrap;
-    line-height: 1.7;
-}
 
 /* 短题紧跟内容，长题吸附在视口底部 */
 .study-controls {
@@ -455,11 +442,6 @@
     margin-left: auto;
     min-width: 156px;
     min-height: 46px;
-}
-.student-shell .practice-help {
-    color: var(--pine);
-    font-weight: 600;
-    min-height: 44px;
 }
 /* 本轮成绩与下一步 */
 .lesson-results {
@@ -521,11 +503,6 @@
 .new-unlocks {
     color: var(--pine);
 }
-.milestone {
-    text-align: center;
-    margin-bottom: clamp(36px, 6svh, 72px);
-}
-.milestone summary,
 .paper-history summary,
 .paper-pending {
     display: inline-flex;
@@ -543,12 +520,6 @@
 }
 .lesson-results details[open] .disclosure-arrow {
     transform: rotate(180deg);
-}
-.milestone div {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 18px;
-    margin-top: 8px;
 }
 .paper-heading {
     border-top: 1px solid var(--edge);
@@ -622,10 +593,6 @@
     .lesson-context > span {
         display: none;
     }
-    .milestone h3 {
-        font-size: 12px;
-        gap: 4px;
-    }
     .lesson-results,
     .practice-stage {
         padding: 16px 15px;
@@ -644,15 +611,6 @@
     }
     .practice-stage legend b {
         font-size: 12px;
-    }
-    .verdict {
-        gap: 8px;
-        padding-left: 10px;
-        font-size: 14px;
-    }
-    .verdict strong {
-        display: block;
-        font-size: 16px;
     }
     .student-shell .study-controls .solid {
         min-width: 0;
@@ -685,9 +643,6 @@
         min-height: 46px;
         padding-inline: 6px;
     }
-    .milestone {
-        font-size: 13px;
-    }
 }
 @media (max-width: 359px) {
     body:has(.student-shell .lesson) {
@@ -699,28 +654,12 @@
         font-size: 13px;
     }
 }
-@media (max-width: 600px) {
-    .student-shell.shell .sidebar {
-        flex-wrap: nowrap;
-        padding: 7px 12px;
-        gap: 10px;
-    }
-    .student-shell.shell .sidebar .brand {
-        margin: 0;
-    }
-}
 @media (prefers-reduced-motion: no-preference) {
-    .student-shell .sidebar {
-        view-transition-name: student-rail;
-    }
     .student-shell .route-panel {
         view-transition-name: course-directory;
     }
     .student-shell .study-controls {
         view-transition-name: answer-actions;
-    }
-    .student-shell #preset-answer {
-        view-transition-name: practice-question;
     }
 }
 .point-sheet .close {

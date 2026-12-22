@@ -1,6 +1,7 @@
 <script setup lang="ts">
-    import { onMounted, onUnmounted, ref } from "vue";
+    import { computed, onMounted, onUnmounted, ref } from "vue";
     import { NButton, NAlert } from "naive-ui";
+    import { RefreshCw } from "lucide-vue-next";
     import { createRequestId } from "../../requestId";
     import { ApiError } from "../../api";
     import { pollIntervalMs, reportFailure } from "../../modelTasks";
@@ -24,13 +25,29 @@
         detailError = ref("");
     const report = ref<{ report: string; generated_at: number; data_cutoff: number } | null>(null);
     const reportError = ref(""),
-        generating = ref(false);
+        generating = ref(false),
+        loadingReport = ref(true);
+    const reportAction = computed(() => {
+        if (generating.value) return "生成中…";
+        if (pendingJob.value) return "继续查询报告";
+        if (report.value) return "更新报告";
+        return "生成报告";
+    });
+    function reportTime(seconds: number) {
+        return new Date(seconds * 1000).toLocaleString("zh-CN", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
     let active = true,
         sequence = 0,
         timer: ReturnType<typeof setTimeout> | undefined;
     let requestId = "";
     const pendingJob = ref("");
-    const checking = ref(true);
     function message(e: unknown) {
         return e instanceof Error ? e.message : "请求失败，请重试";
     }
@@ -68,12 +85,14 @@
     const reading = reportReader();
     async function readReport() {
         const isLatest = reading();
+        loadingReport.value = true;
         try {
             const data = await props.call<{ report: typeof report.value; pending_job?: { id: string } }>(
                 "/me/learning-report",
             );
             if (!active || !isLatest()) return;
             report.value = data.report;
+            reportError.value = "";
             if (data.pending_job && !generating.value) {
                 generating.value = true;
                 await poll(data.pending_job.id);
@@ -81,7 +100,7 @@
         } catch (e) {
             if (active && isLatest()) reportError.value = message(e);
         } finally {
-            if (active && isLatest()) checking.value = false;
+            if (active && isLatest()) loadingReport.value = false;
         }
     }
     async function poll(id: string) {
@@ -111,7 +130,7 @@
         }
     }
     async function generate() {
-        if (generating.value || checking.value) return;
+        if (generating.value || loadingReport.value) return;
         generating.value = true;
         reportError.value = "";
         reading();
@@ -139,19 +158,42 @@
 </script>
 <template>
     <div class="round-records">
-        <section class="report-panel">
-            <h2>整体学习报告</h2>
+        <section class="report-panel" aria-labelledby="report-heading">
+            <header class="report-header">
+                <div class="report-summary">
+                    <h2 id="report-heading">整体学习报告</h2>
+                    <small v-if="report" class="report-times">
+                        <span>生成于 {{ reportTime(report.generated_at) }}</span>
+                        <span>数据截至 {{ reportTime(report.data_cutoff) }}</span>
+                    </small>
+                    <small v-else-if="!reportError" role="status">{{
+                        loadingReport ? "正在读取报告…" : generating ? "正在分析学习记录…" : "暂无已生成报告"
+                    }}</small>
+                </div>
+                <NButton
+                    type="primary"
+                    :loading="generating"
+                    :disabled="generating || loadingReport"
+                    @click="generate"
+                    >{{ reportAction }}</NButton
+                >
+            </header>
+            <NAlert v-if="reportError" type="error" role="alert">
+                <div class="report-retry">
+                    <span>{{ reportError }}</span>
+                    <NButton
+                        v-if="!pendingJob"
+                        text
+                        :loading="loadingReport"
+                        :disabled="loadingReport"
+                        @click="readReport"
+                    >
+                        <template #icon><RefreshCw :size="15" /></template>
+                        重新读取已有报告
+                    </NButton>
+                </div>
+            </NAlert>
             <p v-if="report" class="report-text">{{ report.report }}</p>
-            <p v-else>暂无已生成报告</p>
-            <small v-if="report"
-                >生成于 {{ new Date(report.generated_at * 1000).toLocaleString() }} · 数据截至
-                {{ new Date(report.data_cutoff * 1000).toLocaleString() }}</small
-            >
-            <NAlert v-if="reportError" type="error">{{ reportError }}</NAlert>
-            <NButton :loading="generating" :disabled="generating || checking" @click="generate">{{
-                generating ? "报告生成中" : pendingJob ? "继续查询报告" : "生成 / 更新整体报告"
-            }}</NButton>
-            <NButton v-if="reportError && !pendingJob" @click="readReport">重新读取已有报告</NButton>
         </section>
         <slot name="statistics" />
         <section class="round-panel">
@@ -236,13 +278,67 @@
         padding: 18px 0;
         border-bottom: 1px solid #e7eeeb;
     }
+    .report-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+        container-type: inline-size;
+    }
+    .report-header,
+    .report-retry {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+    }
+    .report-summary {
+        display: grid;
+        gap: 4px;
+    }
+    .report-summary h2 {
+        font-size: 21px;
+        line-height: 1.4;
+    }
+    .report-times {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 16px;
+        font-variant-numeric: tabular-nums;
+    }
+    .report-retry .n-button {
+        color: var(--pine);
+        min-height: 24px;
+    }
     .report-text {
+        border-top: 1px solid var(--edge);
+        padding-top: 16px;
         white-space: pre-wrap;
         line-height: 1.8;
+        font-size: 16px;
     }
-    small {
-        display: block;
-        color: #667870;
-        margin-bottom: 12px;
+    @container (max-width: 560px) {
+        .report-header {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 4px 8px;
+        }
+        .report-summary {
+            display: contents;
+        }
+        .report-summary small {
+            grid-row: 2;
+            grid-column: 1 / -1;
+        }
+        .report-summary h2 {
+            font-size: 18px;
+            line-height: 34px;
+        }
+        .report-times {
+            flex-direction: column;
+        }
+        .report-retry {
+            gap: 8px;
+        }
     }
 </style>

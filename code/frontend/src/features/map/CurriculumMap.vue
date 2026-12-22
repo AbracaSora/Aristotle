@@ -40,7 +40,7 @@
     } from "./course";
     import { usePointHighlight } from "./pointHighlight";
     import { changeView } from "./viewChange";
-    import { directory, needsCorrection, subjectTitle, type Lesson, type ProgressTable } from "./journey";
+    import { directory, needsCorrection, resumePoint, subjectTitle, type Lesson, type ProgressTable } from "./journey";
 
     const props = defineProps<{ account: string; active: boolean; call: CourseCall }>();
     const emit = defineEmits<{ start: [lesson: Lesson] }>();
@@ -307,8 +307,8 @@
         } catch {
             /* Storage is optional. */
         }
-        if (!locations.value.has(recent.value) || !canPractice(progress.value[recent.value])) recent.value = "";
-        const resume = locations.value.get(recent.value);
+        const resume = resumePoint(locations.value, progress.value, recent.value);
+        if (!resume) recent.value = "";
         return resume?.subject ?? subjects.value.find((s) => s.chapters.length) ?? subjects.value[0];
     }
 

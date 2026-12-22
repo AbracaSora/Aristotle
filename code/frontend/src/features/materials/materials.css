@@ -1,0 +1,175 @@
+.materials {
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.materials :is(h2, h3) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 22px;
+    color: #123e32;
+    line-height: 1.4;
+    font-weight: 650;
+}
+.materials h3 {
+    font-size: 18px;
+}
+.materials .mat-count {
+    font-size: 16px;
+    color: var(--quiet);
+    font-weight: 400;
+}
+.materials :is(.mat-stack, .mat-field, .mat-blocks) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 16px;
+    min-width: 0;
+}
+.materials .mat-blocks {
+    gap: 24px;
+}
+.materials .mat-field {
+    gap: 8px;
+    font-weight: 600;
+}
+.materials .mat-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--pine);
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+}
+.materials .mat-link:hover {
+    text-decoration: underline;
+}
+.materials :is(.mat-row, .mat-actions) {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.materials .mat-row {
+    justify-content: space-between;
+    row-gap: 8px;
+}
+.materials .mat-hint {
+    font-size: 14px;
+    font-weight: 400;
+    color: #49645a;
+}
+.materials .mat-check {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    cursor: pointer;
+}
+.materials input[type="checkbox"] {
+    margin: 4px 0 0;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--pine);
+}
+.materials :is(.mat-field > input, .mat-field > textarea, .mat-field > select, .mat-btn) {
+    font: inherit;
+    font-weight: 400;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--ink);
+    border-radius: 8px;
+    border: 1px solid #aec5b9;
+    padding: 8px 12px;
+    background: white;
+}
+.materials .mat-field > textarea {
+    resize: vertical;
+    min-height: 148px;
+}
+.materials :is(input, textarea)::placeholder {
+    color: #60746b;
+}
+.materials .n-base-selection {
+    --n-height: 44px !important;
+    --n-font-size: 16px !important;
+    --n-border-radius: 8px !important;
+    --n-placeholder-color: #60746b !important;
+    --n-border: 1px solid #aec5b9 !important;
+}
+.materials .mat-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding-inline: 18px;
+    font-weight: 600;
+    color: var(--pine);
+}
+.materials .mat-btn:hover:enabled {
+    background: var(--mist);
+}
+.materials .mat-btn.primary {
+    background: var(--pine);
+    border-color: var(--pine);
+    color: white;
+}
+.materials .mat-btn.primary:hover:enabled {
+    background: #0a4435;
+}
+.materials [role="alert"] {
+    color: #993623;
+}
+.materials :is(input, textarea, select, summary):focus-visible {
+    outline: 2px solid var(--pine);
+    outline-offset: 2px;
+}
+.materials summary {
+    color: var(--pine);
+    cursor: pointer;
+    font-weight: 600;
+}
+.materials .mat-copy {
+    white-space: pre-wrap;
+    margin-top: 16px;
+}
+@media (max-width: 700px) {
+    .materials h2 {
+        font-size: 20px;
+    }
+}
+
+.student-shell .workspace main:has(> .materials) {
+    max-width: none;
+    padding-inline: 0;
+    padding-top: 0;
+}
+.materials > :is([role="tabpanel"], [role="alert"]) {
+    width: 100%;
+    max-width: 1430px;
+    margin-inline: auto;
+    padding-inline: clamp(24px, 4vw, 64px);
+}
+@media (max-width: 700px) {
+    .materials > :is([role="tabpanel"], [role="alert"]) {
+        padding-inline: 15px;
+    }
+}
+
+.student-shell:has(.materials.asking) :is(.workspace, main, .materials, #materials-panel-1) {
+    display: flex;
+    flex-direction: column;
+}
+.student-shell:has(.materials.asking) :is(main, .materials, #materials-panel-1) {
+    flex: 1 0 auto;
+}
+.student-shell .workspace main:has(.materials.asking) {
+    width: 100%;
+    padding-bottom: 0;
+}

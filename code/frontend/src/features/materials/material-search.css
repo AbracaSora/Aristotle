@@ -1,0 +1,353 @@
+.qa {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    gap: 24px;
+    width: 100%;
+    max-width: 860px;
+    margin: 0 auto;
+    padding-top: 8px;
+}
+.intro header {
+    margin-block: auto;
+}
+
+header {
+    color: var(--pine);
+    text-align: center;
+}
+.book-mark {
+    display: grid;
+    place-items: center;
+    margin: 0 auto 12px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--mist);
+}
+.qa header h2 {
+    justify-content: center;
+    font-size: clamp(22px, 3vw, 28px);
+    margin-bottom: 8px;
+}
+header p {
+    color: var(--quiet);
+}
+.composer {
+    background: white;
+    border: 1px solid #b8cec2;
+    border-radius: 20px;
+    padding: 18px 18px 10px;
+    box-shadow: 0 6px 24px #153e2c0a;
+    transition:
+        border-color 160ms,
+        box-shadow 160ms;
+}
+.composer:focus-within {
+    border-color: var(--pine);
+    box-shadow: 0 0 0 3px #17553a12;
+}
+.composer textarea {
+    display: block;
+    width: 100%;
+    padding: 0 2px;
+    min-height: 76px;
+    max-height: 32vh;
+    resize: none;
+    field-sizing: content;
+    font: inherit;
+    color: var(--ink);
+    border: 0;
+    background: none;
+}
+.qa .composer textarea:focus-visible {
+    outline: none;
+}
+.toolbar,
+.picker,
+.suggestions span,
+.suggestions button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.toolbar {
+    margin-top: 6px;
+}
+.picker {
+    position: relative;
+    min-width: 0;
+    color: var(--pine);
+}
+.scope {
+    max-width: 38%;
+}
+.mode {
+    flex: none;
+}
+.picker svg {
+    position: absolute;
+    pointer-events: none;
+    left: 12px;
+}
+.picker svg:last-child {
+    left: auto;
+    right: 10px;
+}
+.picker select {
+    appearance: none;
+    min-width: 0;
+    width: 100%;
+    height: 34px;
+    font-size: 14px;
+    color: inherit;
+    background: #eff5f0;
+    border: 0;
+    border-radius: 10px;
+    padding: 0 30px 0 36px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.picker select:hover:enabled {
+    background: var(--mist);
+}
+.toolbar span {
+    margin-left: auto;
+    margin-right: 6px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.toolbar .mat-btn.primary {
+    flex: none;
+    min-height: 34px;
+    padding: 4px 14px;
+    font-size: 15px;
+    border-radius: 10px;
+}
+.qa form.mat-stack {
+    gap: 10px;
+}
+.send-info {
+    display: grid;
+    gap: 8px;
+    padding-inline: 4px;
+}
+.send-info .mat-check {
+    gap: 8px;
+    line-height: 22px;
+}
+.send-info input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+}
+.send-info .mat-link {
+    font-size: 14px;
+}
+.suggestions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin-top: 12px;
+}
+.suggestions button {
+    background: none;
+    border: 0;
+    color: var(--pine);
+    font-size: 14px;
+    text-align: left;
+    line-height: 1.5;
+    padding: 5px 0;
+    gap: 4px;
+}
+.suggestions button svg {
+    flex: none;
+    color: var(--pine);
+}
+.suggestions button:hover {
+    color: var(--pine);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+@media (max-width: 359px) {
+    :global(body:has(.materials .qa)) {
+        min-width: 0;
+    }
+}
+@media (max-width: 700px) {
+    .composer {
+        padding: 12px;
+    }
+    .toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .scope {
+        max-width: none;
+    }
+    .picker svg:first-child {
+        display: none;
+    }
+    .picker select {
+        padding-left: 10px;
+    }
+    .toolbar span {
+        margin-left: 2px;
+    }
+    .suggestions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 4px;
+    }
+    .suggestions button {
+        justify-content: space-between;
+        min-height: 36px;
+    }
+    .picker select,
+    .toolbar .mat-btn.primary {
+        min-height: 38px;
+    }
+    .send-info .mat-link {
+        margin-left: auto;
+        min-height: 32px;
+    }
+    header p {
+        font-size: 14px;
+    }
+}
+.thread-actions .back {
+    margin-right: auto;
+}
+.thread-actions {
+    gap: 16px;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+.turn {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    scroll-margin: 24px;
+}
+.turn + .turn {
+    margin-top: 36px;
+}
+.user-bubble {
+    justify-self: end;
+    width: fit-content;
+    max-width: min(82%, 620px);
+    padding: 11px 18px;
+    border-radius: 20px 20px 5px 20px;
+    background: #e4efe8;
+    color: #163c32;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.qa form {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: auto;
+    padding: 12px 0 max(16px, env(safe-area-inset-bottom));
+    background: var(--paper);
+}
+.qa.intro form {
+    margin-top: 0;
+}
+.qa:not(.intro) .composer {
+    padding: 12px 14px 10px;
+}
+.qa:not(.intro) textarea {
+    min-height: 48px;
+}
+@media (max-width: 700px) {
+    .user-bubble {
+        max-width: 90%;
+    }
+}
+
+.pending,
+.results {
+    scroll-margin: 24px;
+}
+.question-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+    gap: 8px;
+}
+.edit-question {
+    justify-self: end;
+}
+.edit-question,
+.chosen {
+    font-size: 14px;
+}
+.chosen {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+.chosen summary {
+    cursor: pointer;
+    color: var(--pine);
+}
+.chosen p {
+    margin-top: 4px;
+}
+
+.qa :deep(.thinking) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--quiet);
+    font-size: 14px;
+}
+.qa :deep(.thinking)::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--pine);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .qa :deep(.thinking)::before {
+        animation: breathe 1.2s ease-in-out infinite;
+    }
+    .fresh :deep(.answer-md) {
+        animation: arrive 300ms ease-out both;
+    }
+    .toolbar button:active:enabled {
+        transform: scale(0.96);
+    }
+    .toolbar button:disabled svg {
+        transition: transform 180ms;
+    }
+    .toolbar button[aria-busy="true"] svg {
+        transform: translate(3px, -3px);
+    }
+}
+@keyframes arrive {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+@keyframes breathe {
+    0%,
+    100% {
+        opacity: 0.45;
+        transform: scale(0.75);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.15);
+    }
+}

@@ -1,9 +1,10 @@
 <script setup lang="ts">
     import { questionContext } from "./masterySheet";
     import { ref, onBeforeUnmount, onMounted, watch } from "vue";
-    import { ArrowLeft, ChevronDown, CircleCheck, LockKeyhole } from "lucide-vue-next";
-    import { courseLabel, type CourseCall, type CourseProgress } from "./course";
-    import { goal, subjectTitle, unlocks, type Lesson } from "./journey";
+    import { ArrowLeft } from "lucide-vue-next";
+    import { type CourseCall, type CourseProgress } from "./course";
+    import { subjectTitle, unlocks, type Lesson } from "./journey";
+    import PersonalPractice from "./PersonalPractice.vue";
     import PointIntro from "./PointIntro.vue";
     import { changeView } from "./viewChange";
     import PresetPractice from "./PresetPractice.vue";
@@ -28,17 +29,20 @@
         if (directId && !open) emit("back");
     });
 
-    const adaptive = ref(false);
     const progress = ref(props.lesson.before[point.id]);
-    // 只在尚未作答时介绍知识点，确认后再挂载预设练习。
-    const introducing = ref(!directId && progress.value.completed_count === 0);
+    // 普通练习先展示简介，只有直接进入小测时跳过。
+    type LessonView = "intro" | "drill" | "practice";
+    const openingDrill = ref(false);
+    const view = ref<LessonView>(directId ? "practice" : "intro");
     const prerequisites = point.prerequisite_ids.flatMap((id) => {
         const previous = props.lesson.catalog.get(id);
         return previous ? [previous.point.name] : [];
     });
-    function beginPractice() {
+    function showView(next: LessonView) {
+        questionContext(null);
         void changeView(() => {
-            introducing.value = false;
+            openingDrill.value = false;
+            view.value = next;
             window.scrollTo(0, 0);
         });
     }
@@ -75,34 +79,48 @@
 </script>
 <template>
     <section class="lesson" aria-label="知识点答题">
-        <header class="lesson-top">
-            <button v-if="paperOpen" type="button" class="lesson-back" @click="closePaper">
-                <ArrowLeft :size="16" />{{ directId ? "返回学习地图" : "返回本轮结果" }}
-            </button>
-            <button v-else type="button" class="lesson-back" @click="$emit('back')">
+        <header v-if="view === 'intro'" class="lesson-top">
+            <button type="button" class="lesson-back" @click="$emit('back')">
                 <ArrowLeft :size="16" />返回学习地图
             </button>
             <div class="lesson-context">
                 <span>{{ subjectTitle(subject) }} / {{ chapter.name }}</span>
-                <template v-if="!introducing">
-                    /
-                    <h1>{{ point.name }}</h1></template
-                >
-                <span v-if="paperOpen"> / 最终小测</span>
             </div>
         </header>
+        <section
+            v-if="openingDrill || view === 'drill'"
+            v-show="view === 'drill'"
+            class="practice-stage"
+            aria-label="个人 AI 加练"
+        >
+            <PersonalPractice
+                :call="call"
+                :knowledge-id="point.id"
+                @ready="showView('drill')"
+                @back="showView('intro')"
+            />
+        </section>
         <PointIntro
-            v-if="introducing"
+            v-if="view === 'intro'"
+            :resume="progress.completed_count > 0"
+            :opening-drill="openingDrill"
+            @drill="openingDrill = true"
             :point="point"
+            :call="call"
             :total="progress.total_count"
             :prerequisites="prerequisites"
-            @begin="beginPractice"
+            @begin="showView('practice')"
         />
-        <section v-else aria-label="课程掌握进度" :class="{ 'lesson-results': showingResults && !paperOpen }">
+        <section
+            v-else-if="view === 'practice'"
+            aria-label="课程掌握进度"
+            :class="{ 'lesson-results': showingResults && !paperOpen }"
+        >
             <p v-if="error" role="alert">
                 进度未同步。{{ error }} <button type="button" class="soft" @click="refresh">重试</button>
             </p>
             <PresetPractice
+                :account="account"
                 v-if="!directId"
                 v-show="!paperOpen"
                 :knowledge-id="point.id"
@@ -112,23 +130,8 @@
                 :syncing="syncing || !!error"
                 @back="$emit('back')"
                 @changed="refresh"
-                @adaptive="adaptive = $event"
                 @results="showingResults = $event"
             />
-            <details v-if="showingResults" v-show="!paperOpen" class="milestone">
-                <summary>
-                    <component :is="progress.prerequisite_qualified ? CircleCheck : LockKeyhole" :size="17" />
-                    {{ syncing ? "正在同步课程进度…" : goal(progress) }}
-                    <ChevronDown :size="15" class="disclosure-arrow" />
-                </summary>
-                <div>
-                    <h3>课程进度 · {{ courseLabel(progress) }}</h3>
-                    <span
-                        >{{ adaptive ? "本轮原题答对" : "各题最近一次答对" }}
-                        {{ progress.latest_correct_count }} 道</span
-                    >
-                </div>
-            </details>
             <KeepAlive>
                 <FinalPaper
                     v-if="showingResults || directId"
@@ -142,7 +145,11 @@
                     @open="openPaper"
                     @changed="refresh"
                     @back="directId ? closePaper() : emit('back')"
-                />
+                >
+                    <button v-if="paperOpen" type="button" class="lesson-back" @click="closePaper">
+                        <ArrowLeft :size="16" />{{ directId ? "返回学习地图" : "返回本轮结果" }}
+                    </button>
+                </FinalPaper>
             </KeepAlive>
         </section>
     </section>

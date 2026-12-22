@@ -1,7 +1,7 @@
-import { ref } from "vue";
-import { ApiError, createApiClient } from "./api";
+import { reactive, ref } from "vue";
+import { ApiError, createApiClient, isConflict } from "./api";
 import { withStatusRetry } from "./modelTasks";
-import type { HistoryPage, KnowledgeGraph, LearningState, LoginResult, Material, User } from "./types";
+import type { HistoryPage, LoginResult, User } from "./types";
 
 // 会话存储
 const TOKEN_KEY = "aristotle-api-token";
@@ -25,8 +25,6 @@ function writeStorage(key: string, value: string | null) {
 export function useLearning() {
     // 账号与学习数据
     const user = ref<User | null>(null);
-    const graph = ref<KnowledgeGraph | null>(null);
-    const state = ref<LearningState | null>(null);
     const history = ref<HistoryPage>({
         items: [],
         total: 0,
@@ -34,12 +32,10 @@ export function useLearning() {
         limit: 50,
         offset: 0,
     });
-    const materials = ref<Material[]>([]);
 
     // 请求状态
     const error = ref("");
     const busy = ref(false);
-    const mutating = ref(false);
 
     // 会话版本与请求上下文
     let epoch = 0;
@@ -49,9 +45,6 @@ export function useLearning() {
 
     // 会话清理与错误处理
     function clearData() {
-        graph.value = null;
-        state.value = null;
-        materials.value = [];
         history.value = {
             items: [],
             total: 0,
@@ -82,37 +75,35 @@ export function useLearning() {
     }
 
     // 带会话校验的接口调用
-    async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+    async function call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
         const context = capture();
         try {
             const value = await withStatusRetry(
                 path,
                 method,
-                () => context.api.request<T>(path, method, body),
+                () => context.api.request<T>(path, method, body, signal),
                 () => current(context),
             );
             if (!current(context)) throw new Error("会话已切换，请重新操作。");
             return value;
         } catch (reason) {
-            report(reason, context);
+            // These panels show their own retryable errors. Expired sessions still need global handling.
+            const local = /^\/knowledge-points\/[^/]+\/(portrait|progress-detail)$/.test(path);
+            const expired = reason instanceof ApiError && reason.status === 401;
+            const conflict =
+                isConflict(reason) &&
+                (/^\/(tasks|ai-practices|ai-tests|materials|explanations)(\/|$)/.test(path) ||
+                    /^\/knowledge-points\/[^/]+\/ai-(tests|practices)$/.test(path));
+            if (!signal?.aborted && !conflict && (!local || expired)) report(reason, context);
             throw reason;
         }
     }
 
     // 学习数据加载与会话恢复
-    async function hydrate(context = capture()) {
+    async function loadHistory(context = capture()) {
         if (context.user?.role !== "student") return;
-        const [nextGraph, nextState, nextHistory, nextMaterials] = await Promise.all([
-            context.api.request<KnowledgeGraph>("/knowledge"),
-            context.api.request<LearningState>("/learning-state"),
-            context.api.request<HistoryPage>("/history?limit=50"),
-            context.api.request<{ items: Material[] }>("/materials"),
-        ]);
-        if (!current(context)) return;
-        graph.value = nextGraph;
-        state.value = nextState;
-        history.value = nextHistory;
-        materials.value = nextMaterials.items;
+        const next = await context.api.request<HistoryPage>("/history?limit=50");
+        if (current(context)) history.value = next;
     }
 
     async function restore() {
@@ -125,7 +116,7 @@ export function useLearning() {
             const restoredUser = await context.api.request<User>("/auth/me");
             if (!current(context)) return;
             user.value = restoredUser;
-            await hydrate();
+            await loadHistory();
         } catch (reason) {
             report(reason, context);
         } finally {
@@ -133,9 +124,12 @@ export function useLearning() {
         }
     }
 
+    const loginDeadlines = reactive(new Map<string, number>());
     // 登录、注册与退出
     async function authenticate(action: "login" | "register", username: string, password: string) {
         if (busy.value) return false;
+        for (const [name, until] of loginDeadlines) if (until <= Date.now()) loginDeadlines.delete(name);
+        if (action === "login" && loginDeadlines.has(username)) return false;
         busy.value = true;
         clearSession();
         error.value = "";
@@ -146,10 +140,13 @@ export function useLearning() {
             api = createApiClient(result.access_token);
             user.value = result.user;
             writeStorage(TOKEN_KEY, result.access_token);
-            await hydrate();
+            await loadHistory();
             return true;
         } catch (reason) {
-            report(reason, context);
+            if (action === "login" && reason instanceof ApiError && reason.retryAfter) {
+                loginDeadlines.set(username, Date.now() + reason.retryAfter * 1000);
+            } else if (reason instanceof ApiError && reason.status === 401) error.value = reason.message;
+            else report(reason, context);
             return false;
         } finally {
             busy.value = false;
@@ -157,7 +154,7 @@ export function useLearning() {
     }
 
     async function logout() {
-        if (busy.value || mutating.value) return false;
+        if (busy.value) return false;
         busy.value = true;
         error.value = "";
         const context = capture();
@@ -180,68 +177,11 @@ export function useLearning() {
         error.value = "";
         const context = capture();
         try {
-            await hydrate(context);
+            await loadHistory(context);
         } catch (reason) {
             report(reason, context);
         } finally {
             busy.value = false;
-        }
-    }
-
-    async function addMaterial(title: string, text: string, knowledgeId: string) {
-        if (mutating.value) return false;
-        mutating.value = true;
-        error.value = "";
-        const context = capture();
-        try {
-            const row = await context.api.request<Material>("/materials", "POST", {
-                title,
-                text,
-                knowledge_id: knowledgeId,
-            });
-            if (!current(context)) return false;
-            materials.value = [...materials.value, row];
-            return true;
-        } catch (reason) {
-            report(reason, context);
-            return false;
-        } finally {
-            mutating.value = false;
-        }
-    }
-
-    async function updateMaterial(material: Material, knowledgeId: string, confirmed: boolean) {
-        if (mutating.value) return;
-        mutating.value = true;
-        error.value = "";
-        const context = capture();
-        try {
-            const row = await context.api.request<Material>(`/materials/${material.id}`, "PATCH", {
-                knowledge_id: knowledgeId,
-                confirmed,
-            });
-            if (!current(context)) return;
-            materials.value = materials.value.map((m) => (m.id === row.id ? row : m));
-        } catch (reason) {
-            report(reason, context);
-        } finally {
-            mutating.value = false;
-        }
-    }
-
-    async function removeMaterial(id: string) {
-        if (mutating.value) return;
-        mutating.value = true;
-        error.value = "";
-        const context = capture();
-        try {
-            await context.api.request(`/materials/${id}`, "DELETE");
-            if (!current(context)) return;
-            materials.value = materials.value.filter((m) => m.id !== id);
-        } catch (reason) {
-            report(reason, context);
-        } finally {
-            mutating.value = false;
         }
     }
 
@@ -273,21 +213,15 @@ export function useLearning() {
     return {
         call,
         user,
-        graph,
-        state,
         history,
-        materials,
         error,
         busy,
-        mutating,
         restore,
+        loginDeadlines,
         login: (name: string, password: string) => authenticate("login", name, password),
         register: (name: string, password: string) => authenticate("register", name, password),
         logout,
         refresh,
-        addMaterial,
-        updateMaterial,
-        removeMaterial,
         loadMore,
         reportError,
     };

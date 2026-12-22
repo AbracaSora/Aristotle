@@ -1,13 +1,22 @@
 <script setup lang="ts">
     import { onMounted, ref } from "vue";
     import { NButton } from "naive-ui";
-    import { ArrowRight, BookOpen } from "lucide-vue-next";
-    import type { CoursePoint } from "./course";
+    import { ArrowRight, BookOpen, Sparkles } from "lucide-vue-next";
+    import PointPortrait from "./PointPortrait.vue";
+    import type { CourseCall, CoursePoint } from "./course";
     import introductions from "./pointIntros.json";
 
-    const props = defineProps<{ point: CoursePoint; total: number; prerequisites: string[] }>();
-    defineEmits<{ begin: [] }>();
+    const props = defineProps<{
+        point: CoursePoint;
+        call: CourseCall;
+        total: number;
+        prerequisites: string[];
+        resume: boolean;
+        openingDrill?: boolean;
+    }>();
+    defineEmits<{ begin: []; drill: [] }>();
 
+    const showPortrait = import.meta.env.VITE_SHOW_POINT_PORTRAIT === "true";
     const title = ref<HTMLElement>();
     const name = props.point.name.trim();
     const description = props.point.description?.trim();
@@ -27,10 +36,14 @@
             本节从「{{ prerequisites.join("」、「") }}」出发，学习「{{ name }}」的基本概念和应用。
         </p>
         <p v-else>本节将通过 {{ total }} 道练习，帮助你理解「{{ name }}」的基本概念和应用。</p>
+        <PointPortrait v-if="showPortrait" :knowledge-id="point.id" :call="call" />
         <footer>
             <span>共 {{ total }} 道练习题</span>
-            <NButton type="primary" size="large" class="solid" @click="$emit('begin')">
-                开始练习 <ArrowRight :size="18" />
+            <NButton secondary type="primary" size="large" :loading="openingDrill" @click="$emit('drill')">
+                <template #icon><Sparkles :size="17" /></template>个人 AI 加练
+            </NButton>
+            <NButton type="primary" size="large" class="solid" :disabled="openingDrill" @click="$emit('begin')">
+                {{ resume ? "继续练习" : "开始练习" }} <ArrowRight :size="18" />
             </NButton>
         </footer>
     </section>
@@ -38,9 +51,15 @@
 
 <style scoped>
     .point-intro {
-        max-width: 640px;
-        margin: clamp(48px, 14vh, 150px) auto 40px;
+        width: 100%;
+        max-width: 720px;
+        margin-inline: auto;
         overflow-wrap: anywhere;
+    }
+    @media (max-width: 700px) {
+        .point-intro {
+            margin-block: clamp(16px, 3vh, 48px) 40px;
+        }
     }
     .intro-label,
     footer {
@@ -66,10 +85,13 @@
         white-space: pre-line;
     }
     footer {
-        justify-content: space-between;
-        margin-top: 36px;
+        flex-wrap: wrap;
+        margin-top: 24px;
         padding-top: 22px;
         border-top: 1px solid #dbe6df;
         color: var(--quiet);
+    }
+    footer > span {
+        margin-right: auto;
     }
 </style>

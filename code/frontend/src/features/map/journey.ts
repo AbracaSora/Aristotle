@@ -39,20 +39,9 @@ export function needsCorrection(row: CourseProgress) {
     );
 }
 
-// 推荐顺序与练习目标
-export function suggest(ids: string[], progress: ProgressTable, recent: string, next: string[] = []) {
-    const candidates = ids.map((id) => progress[id]).filter((row) => canPractice(row));
-    const partial = candidates.filter(
-        (row) => needsCorrection(row) || (row.completed_count > 0 && row.completed_count < row.total_count),
-    );
-    return (
-        partial.find((row) => row.knowledge_id === recent) ??
-        partial[0] ??
-        candidates.find((row) => !row.completed_count && next.includes(row.knowledge_id)) ??
-        candidates.find((row) => !row.completed_count) ??
-        candidates.find((row) => row.status !== "mastered") ??
-        candidates[0]
-    );
+// 仅恢复当前目录中仍可练习的上次学习位置
+export function resumePoint(catalog: Lesson["catalog"], progress: ProgressTable, id: string) {
+    return canPractice(progress[id]) ? catalog.get(id) : undefined;
 }
 
 export function goal(row: CourseProgress) {

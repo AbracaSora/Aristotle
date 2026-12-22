@@ -47,6 +47,7 @@ class ConsentInput(Input):
 
 
 class ExplainInput(Input):
+    previous_job_id: str | None = Field(default=None, min_length=1, max_length=80)
     knowledge_id: RetrievalKey
     query: str = Field(default="请解释这个知识点的核心规则与常见误区。", min_length=1, max_length=500)
     source_keys: list[Annotated[str, Field(max_length=200)]] = Field(min_length=1, max_length=6)
@@ -196,18 +197,17 @@ def install_assistance_routes(app, services):
         check_knowledge(ctx.db, body.knowledge_id)
         if not body.allow_external:
             raise ProviderFailure("consent_required", "请明确允许将本次问题和选定来源发送给生成模型。")
+        if body.previous_job_id:
+            previous = owned(ctx.db, ServiceJob, body.previous_job_id, ctx.user)
+            if previous.kind != "live_explanation" or not previous.params.get("query"):
+                raise HTTPException(409, "上一轮问答不可用，请新建问题。")
         units = explanation_sources(ctx, body)
         if body.attempt_id:
             attempt = owned(ctx.db, Attempt, body.attempt_id, ctx.user)
             question = ctx.db.get(Question, attempt.question_key)
             if not question or question.knowledge_id != body.knowledge_id:
                 raise HTTPException(409, "作答记录与知识点不匹配")
-        params = {
-            **body.model_dump(exclude={"allow_external"}),
-            "material_ids": sorted(
-                {units[key].material_id for key in body.source_keys if units[key].material_id}
-            ),
-        }
+        params = explanation_params(body, units)
         job = create_job(ctx.db, ctx.user, "live_explanation", params)
         result = view(job)
         dispatch(background, ctx.request, job)
@@ -295,6 +295,18 @@ def install_assistance_routes(app, services):
         result = view(job)
         dispatch(background, ctx.request, job)
         return result
+
+
+def explanation_params(body, units):
+    return {
+        **body.model_dump(exclude={"allow_external"}),
+        "selected_sources": [
+            {"title": units[key].title, "location": units[key].location} for key in body.source_keys
+        ],
+        "material_ids": sorted(
+            {units[key].material_id for key in body.source_keys if units[key].material_id}
+        ),
+    }
 
 
 def explanation_sources(ctx, body):

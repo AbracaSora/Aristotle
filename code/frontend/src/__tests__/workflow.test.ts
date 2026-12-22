@@ -11,7 +11,7 @@ it("选择知识点前只加载课程，明确开始练习才创建任务", asyn
         .fn()
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce({ id: "t", questions: [{ key: "q" }], next_question_key: "q" });
+        .mockResolvedValueOnce({ id: "t", questions: [{ key: "q" }], policy_version: "mastery-v4", attempts: [] });
     await readCourseMap(call);
     expect(call.mock.calls).toEqual([["/subjects"], ["/progress"]]);
     await openPreset(call, "linear");
@@ -98,7 +98,10 @@ it("预设练习和小测各自只有一个挂载点与写入入口", () => {
     expect(owners(/<FinalPaper\b/g)).toEqual([map + "LessonSpace.vue"]);
     expect(owners(/["'`]\/tasks["'`]\s*,\s*["']POST["']/g)).toEqual([map + "course.ts"]);
     expect(owners(/\/retry-preset\b/g)).toEqual([map + "course.ts"]);
-    expect(owners(/\/attempts["'`]\s*,\s*["']POST["']/g)).toEqual([map + "usePresetAnswers.ts"]);
+    expect(owners(/\/attempts["'`]\s*,\s*["']POST["']/g)).toEqual([]);
+    expect(owners(/<MasteryPractice\b/g)).toEqual([map + "PresetPractice.vue"]);
+    expect(owners(/<TutorPanel\b/g)).toEqual(["../App.vue"]);
+    expect(owners(/QuestionAssistant|presetTutor|next_question_key/g)).toEqual([]);
     expect(owners(/\/ai-tests["'`]/g)).toEqual([map + "paperState.ts"]);
     expect(owners(/\/diagnostics\b/g)).toEqual([]);
 });

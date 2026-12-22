@@ -1,21 +1,16 @@
-import { enterLinear } from "./fixtures/course";
+import { finishSheet, enterLinear } from "./fixtures/course";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openPaper(page: Page) {
+    const account = { username: "paper_" + crypto.randomUUID().slice(0, 12), password: crypto.randomUUID() };
+    expect((await page.request.post("/api/v1/auth/register", { data: account })).ok()).toBeTruthy();
     await page.goto("/");
+    await page.getByRole("textbox", { name: "账号" }).fill(account.username);
+    await page.getByRole("textbox", { name: "密码" }).fill(account.password);
     await page.getByRole("button", { name: /进入学习空间/ }).click();
-    await page.getByRole("link", { name: "Aristotle 首页" }).click();
     const practice = await enterLinear(page);
-    const submit = practice.getByRole("button", { name: "提交本题" });
-    const advance = practice.getByRole("button", { name: /^(下一题|查看本轮结果)$/ });
-    for (let i = 0; i < 3; i++) {
-        await expect(submit).toBeVisible();
-        await practice.getByRole("radio").first().check();
-        await submit.click();
-        const last = (await advance.innerText()).includes("查看本轮结果");
-        await advance.click();
-        if (last) break;
-    }
+    await finishSheet(practice);
+    await expect(practice.locator(".qualifications")).toContainText("可参加");
     return page.getByRole("region", { name: "最终小测" });
 }
 
@@ -258,7 +253,7 @@ test("地图展开后按卷号直达作答或解析，不创建预设任务", as
         return route.fulfill({ json: { ...row, questions, result, error: null } });
     });
     const back = page.getByRole("button", { name: "返回学习地图", exact: true });
-    await back.click();
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     const point = page.locator(".curriculum-node").filter({ has: page.getByText("线性结构基础", { exact: true }) });
     await point.locator(".point-toggle").click();
     const enter = point.getByRole("button", { name: "开始小测" });
@@ -329,7 +324,7 @@ test("地图新增小测先加载，生成失败后重试自动进入第一题�
         });
     });
     const back = page.getByRole("button", { name: "返回学习地图", exact: true });
-    await back.click();
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     const point = page.locator(".curriculum-node").filter({ has: page.getByText("线性结构基础", { exact: true }) });
     await point.locator(".point-toggle").click();
     await expect(point.locator(".n-select")).toContainText("新增小测");
@@ -337,6 +332,7 @@ test("地图新增小测先加载，生成失败后重试自动进入第一题�
     await point.getByRole("button", { name: "生成并开始" }).click();
     try {
         await expect(paper.getByRole("status")).toContainText("正在生成小测");
+        await expect(back).toHaveCount(0);
         await expect(paper.getByRole("radio")).toHaveCount(0);
         await expect(page.getByText("小测不存在")).toHaveCount(0);
     } finally {
@@ -382,7 +378,7 @@ test("从已交卷切换到新增时只接受新卷，旧卷回执不会打开�
         ];
         return route.fulfill({ json: { ...fresh, questions, result: null, error: null } });
     });
-    await page.getByRole("button", { name: "返回学习地图", exact: true }).click();
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     const point = page.locator(".curriculum-node").filter({ has: page.getByText("线性结构基础", { exact: true }) });
     await point.locator(".point-toggle").click();
     const select = point.locator(".n-select");
@@ -401,22 +397,79 @@ test("从已交卷切换到新增时只接受新卷，旧卷回执不会打开�
     expect(new Set(creates).size).toBe(2);
 });
 
+test("小测交卷冲突后只读结果，同步断线可手动刷新且不重交", async ({ page }) => {
+    const paper = await openPaper(page);
+    await paper.getByRole("button", { name: "生成并开始" }).click();
+    for (let i = 1; i <= 6; i++) {
+        await paper.getByRole("radio").first().check();
+        if (i < 6) await paper.getByRole("button", { name: "下一题" }).click();
+    }
+    let writes = 0;
+    await page.route("**/ai-tests/*/submit", async (route) => {
+        writes++;
+        expect((await route.fetch()).ok()).toBeTruthy();
+        await route.fulfill({ status: 409, json: { error: { message: "试卷已在另一窗口提交" } } });
+    });
+    await page.route("**/ai-tests/*", (r) => r.fulfill({ status: 503, json: {} }), { times: 3 });
+    await paper.getByRole("button", { name: "提交整卷" }).click();
+    await page.getByRole("button", { name: "确认交卷" }).click();
+    await expect(paper).toContainText("未能同步最新试卷", { timeout: 10000 });
+    await expect(paper.getByRole("button", { name: "重试提交" })).toBeDisabled();
+    await paper.getByRole("button", { name: "刷新试卷" }).click();
+    await expect(paper.getByRole("heading", { name: /小测结果/ })).toBeVisible();
+    expect(writes).toBe(1);
+});
+
+test("小测申请冲突后从历史恢复在途卷，不重发申请", async ({ page }) => {
+    const paper = await openPaper(page);
+    let writes = 0;
+    await page.route("**/knowledge-points/*/ai-tests", async (route) => {
+        writes++;
+        expect((await route.fetch()).ok()).toBeTruthy();
+        await route.fulfill({ status: 409, json: { error: { message: "已有试卷" } } });
+    });
+    await paper.getByRole("button", { name: "生成并开始" }).click();
+    await expect(paper).toContainText("已有试卷");
+    await expect(paper.getByRole("radio").first()).toBeVisible();
+    expect(writes).toBe(1);
+});
+
+test("小测重开遇到其他窗口已放弃时重读原卷，不再次申请", async ({ page }) => {
+    const paper = await openPaper(page);
+    await paper.getByRole("button", { name: "生成并开始" }).click();
+    await paper.getByRole("radio").last().check();
+    const writes: string[] = [];
+    page.on("request", (r) => {
+        if (r.method() === "POST" && r.url().includes("/ai-tests")) writes.push(r.url());
+    });
+    await page.route("**/ai-tests/*/abandon", async (route) => {
+        expect((await route.fetch()).ok()).toBeTruthy();
+        await route.fulfill({ status: 409, json: { error: { message: "其他窗口已放弃本卷" } } });
+    });
+    await paper.getByRole("button", { name: "放弃本卷并重开" }).click();
+    await expect(paper).toContainText("其他窗口已放弃本卷");
+    await expect(paper).toContainText("已失效");
+    await expect(paper.getByRole("radio")).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+});
+
 test("从地图返回和刷新后恢复同一卷的题号与选择", async ({ page }) => {
     const paper = await openPaper(page);
     await paper.getByRole("button", { name: "生成并开始" }).click();
     await paper.getByRole("radio").last().check();
     await paper.getByRole("button", { name: "下一题" }).click();
     await page.getByRole("button", { name: "返回本轮结果" }).click();
-    await page.getByRole("button", { name: "返回学习地图", exact: true }).first().click();
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     const point = page.locator(".curriculum-node").filter({ has: page.getByText("线性结构基础", { exact: true }) });
     await point.locator(".point-toggle").click();
     await expect(point).toContainText("「继续学习」重练预设题，保留小测进度。");
     await point.getByRole("button", { name: "继续学习" }).click();
-    await expect(page.getByRole("region", { name: "课程预设练习" }).locator("legend")).toContainText("第 1 题");
-    await page.getByRole("button", { name: "返回学习地图", exact: true }).click();
+    await page.getByRole("button", { name: "继续练习", exact: true }).click();
+    await expect(page.getByText("本轮练习已完成")).toBeVisible();
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     await point.locator(".point-toggle").click();
     const resume = point.getByRole("button", { name: "继续小测" });
-    await expect(point.locator(".n-select")).toContainText("已答 1/5");
+    await expect(point.locator(".n-select")).toContainText("已答 1/6");
     await resume.click();
     await expect(paper.locator("legend")).toContainText("第 2 题");
     await paper.getByRole("button", { name: "第 4 题，未答" }).click();

@@ -59,3 +59,29 @@ it("收到响应头后仍限制读取正文的时间", async () => {
     await vi.advanceTimersByTimeAsync(15001);
     await failure;
 });
+
+it("停止等待会取消助手请求，不会当作超时或重试", async () => {
+    const controller = new AbortController();
+    const fetchRequest = vi.fn(
+        (_path: string, options: RequestInit) =>
+            new Promise<Response>((_, reject) => {
+                options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+            }),
+    );
+    vi.stubGlobal("fetch", fetchRequest);
+    const pending = createApiClient().request("/learning-assistant", "POST", {}, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toBe(controller.signal.reason);
+    expect(fetchRequest).toHaveBeenCalledOnce();
+    expect(fetchRequest.mock.calls[0][1].signal?.aborted).toBe(true);
+});
+
+it("助手的 502 错误只提示一次，不自动重复生成", async () => {
+    const fetchRequest = vi.fn(
+        async () => new Response(JSON.stringify({ error: { message: "答疑暂不可用" } }), { status: 502 }),
+    );
+    vi.stubGlobal("fetch", fetchRequest);
+    const result = createApiClient().request("/learning-assistant", "POST", {});
+    await expect(result).rejects.toMatchObject({ status: 502, message: "答疑暂不可用" });
+    expect(fetchRequest).toHaveBeenCalledOnce();
+});

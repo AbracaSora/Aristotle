@@ -72,6 +72,7 @@ def job_view(job):
         "created_at": job.created_at,
         "result": job.result,
         "knowledge_id": job.params.get("knowledge_id"),
+        "material_id": job.params.get("material_id") if job.kind == "live_index" else None,
         "attempt_id": job.params.get("attempt_id"),
         "notice": "真实模型任务，不自动发布或改变学习证据。"
         if job.kind.startswith("live_")

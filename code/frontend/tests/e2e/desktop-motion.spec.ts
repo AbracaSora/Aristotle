@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enterLinear } from "./fixtures/course";
+import { finishSheet, enterLinear } from "./fixtures/course";
 
 async function openMap(page: Page) {
     const account = { username: "motion_" + Date.now(), password: crypto.randomUUID() };
@@ -89,86 +89,47 @@ test("桌面地图后台绘制，连续缩放有中间帧，减少动态效果�
     expect(errors).toEqual([]);
 });
 
-test("桌面换题按新题号更新，过渡期间操作区和题目分别由浏览器处理", async ({ page }) => {
+test("桌面换题按新题号更新，保留选择且顶部操作区不跳动", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openMap(page);
     await expect(page.getByRole("navigation", { name: "科目" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^(开始练习|继续学习|复习知识点)$/ })).toHaveCount(0);
     const quiz = await enterLinear(page);
-    const submit = quiz.getByRole("button", { name: "提交本题" });
+    const buttons = quiz.locator(".sheet-index button");
+    await expect(buttons).toHaveCount(12);
+    await expect(quiz.getByRole("button", { name: /提交本题|问助手|平台提示/ })).toHaveCount(0);
+    const submit = quiz.getByRole("button", { name: "整卷提交" });
     await expect(submit).toBeDisabled();
-    await expect(quiz.getByRole("button", { name: /获取提示/ })).toBeVisible();
-    await expect(page.locator(".milestone")).toBeHidden();
-    await expect(page.getByRole("region", { name: "最终小测" })).toBeHidden();
-    const position = await submit.boundingBox();
-    const rows = quiz.locator(".option-row");
-    const last = await rows.last().boundingBox();
-    expect(position!.y - last!.y - last!.height).toBeCloseTo(40, 0);
-    await expect(quiz).toHaveCSS("box-shadow", "none");
-    await expect(rows.first()).toHaveCSS("border-radius", "0px");
-    const correct = rows.filter({ has: page.getByText("一对一", { exact: true }) }).getByRole("radio");
-    await correct.check();
-    await expect(correct).toBeChecked();
-    await expect.poll(() => submit.boundingBox()).toEqual(position);
-    await submit.click();
-    await expect(quiz.getByRole("status")).toContainText("答对了");
-    await expect(quiz.getByRole("button", { name: /追问解析/ })).toBeVisible();
-    await expect(quiz.locator(".verdict p")).not.toBeEmpty();
+    const top = (await submit.boundingBox())!.y;
     const next = quiz.getByRole("button", { name: "下一题" });
-    // 解析在选项下方展开，主按钮随内容下移并保持横向对齐。
-    await expect
-        .poll(async () => {
-            const feedback = await quiz.locator(".verdict").boundingBox();
-            const button = await next.boundingBox();
-            if (!feedback || !button) return null;
-            return { ...button, y: Math.round(button.y - feedback.y - feedback.height) };
-        })
-        .toEqual({ ...position, y: 40 });
-    const snapshots = page.evaluate(
-        () =>
-            new Promise<string[]>((resolve) => {
-                const names = new Set<string>();
-                function collect(e: AnimationEvent) {
-                    if (e.pseudoElement) names.add(e.pseudoElement);
-                }
-                document.addEventListener("animationstart", collect);
-                setTimeout(() => {
-                    document.removeEventListener("animationstart", collect);
-                    resolve([...names]);
-                }, 1500);
-            }),
-    );
+    const previous = quiz.getByRole("button", { name: "上一题" });
+    await expect(previous).toBeDisabled();
+    await quiz.getByRole("radio").first().check();
     await next.click();
     await expect(quiz.locator("legend")).toContainText("第 2 题");
-    await expect(quiz.getByRole("button", { name: /获取提示/ })).toBeVisible();
-    await expect(quiz.locator(".verdict")).toHaveCount(0);
+    await expect(buttons.nth(1)).toHaveAttribute("aria-current", "step");
+    expect((await submit.boundingBox())!.y).toBeCloseTo(top, 0);
     await expect(quiz.getByRole("radio").first()).not.toBeChecked();
-    expect(await snapshots).toEqual(
-        expect.arrayContaining(["::view-transition-new(practice-question)", "::view-transition-group(answer-actions)"]),
-    );
+    await previous.click();
+    await expect(quiz.getByRole("radio").first()).toBeChecked();
+    await expect(quiz.getByText("本轮已答 1 / 12 题")).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await buttons.last().click();
+    await expect(next).toBeDisabled();
+    await expect(quiz.locator("legend")).toContainText("第 12 题");
 });
 
-test("窄屏答错后解析完整显示在操作栏上方", async ({ page }) => {
+test("窄屏交卷回看时错题解析完整显示", async ({ page }) => {
     await openMap(page);
     const quiz = await enterLinear(page);
     await page.setViewportSize({ width: 320, height: 568 });
-    await quiz
-        .locator(".option-row")
-        .filter({ has: page.getByText("一对多", { exact: true }) })
-        .getByRole("radio")
-        .check();
-    await quiz.getByRole("button", { name: "提交本题" }).click();
-    const verdict = quiz.getByRole("status");
-    await expect(verdict).toBeFocused();
-    await expect(verdict).toBeInViewport({ ratio: 1 });
-    await expect
-        .poll(async () => {
-            const panel = await verdict.boundingBox();
-            const controls = await quiz.locator(".study-controls").boundingBox();
-            return panel && controls && panel.y + panel.height <= controls.y;
-        })
-        .toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await finishSheet(quiz, 12);
+    await quiz.getByRole("button", { name: "回看试卷" }).click();
+    await expect(quiz.locator(".wrong")).toContainText("你的选择");
+    const feedback = quiz.locator(".feedback").last();
+    await feedback.scrollIntoViewIfNeeded();
+    await expect(feedback).toBeInViewport();
+    expect(await feedback.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
 });
 
 test("地图指南可跳过和重开，跨章解锁只定位可练的先修点", async ({ page }) => {

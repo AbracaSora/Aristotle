@@ -10,8 +10,6 @@
     margin-bottom: 22px;
 }
 .records-header h1 {
-    border-left: 1px solid var(--edge);
-    padding-left: 18px;
     font-size: 26px;
     margin-right: auto;
 }

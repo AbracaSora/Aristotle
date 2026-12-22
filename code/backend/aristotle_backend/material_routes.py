@@ -48,7 +48,16 @@ def checked_view(db, job):
             else:
                 interrupt(job, "任务过期，请检查后重新申请。")
         db.commit()
-    return job_view(job)
+    return _personal_job(job)
+
+
+def _personal_job(job):
+    data = job_view(job)
+    if job.kind == "live_explanation":
+        data["query"] = job.params.get("query")
+        data["selected_sources"] = job.params.get("selected_sources", [])
+        data["previous_job_id"] = job.params.get("previous_job_id")
+    return data
 
 
 def pdf_parser(parser: Literal["local", "mineru"] = Form("local"), allow_mineru: bool = Form(False)):

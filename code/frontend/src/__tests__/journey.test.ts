@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { directory, goal, subjectTitle, suggest, unlocks } from "../features/map/journey";
+import { directory, goal, subjectTitle, resumePoint, unlocks } from "../features/map/journey";
 import type { CourseProgress } from "../features/map/course";
 
 const a: CourseProgress = {
@@ -30,14 +30,15 @@ const subject = {
     ],
 };
 
-it("优先继续最近的未完成练习，跳过锁定和无题项", () => {
-    expect(suggest(["a", "b"], { a, b }, "b")).toEqual(b);
-    expect(suggest(["a", "b"], { a, b: locked }, "b")).toEqual(a);
-    expect(suggest(["a", "b"], { a: { ...a, total_count: 0 }, b: locked }, "")).toBeUndefined();
-    expect(
-        suggest(["a", "b"], { a: { ...a, completed_count: 3 }, b: { ...b, completed_count: 0 } }, "a")?.knowledge_id,
-    ).toBe("b");
-    expect(suggest(["a"], { a: { ...a, completed_count: 3, status: "mastered" } }, "")?.knowledge_id).toBe("a");
+it("恢复最近的练习，跳过锁定、无题和已离开目录的知识点", () => {
+    const catalog = directory([subject]);
+    expect(resumePoint(catalog, { a, b }, "b")).toEqual(catalog.get("b"));
+    expect(resumePoint(catalog, { a, b: locked }, "b")).toBeUndefined();
+    expect(resumePoint(catalog, { a: { ...a, total_count: 0 } }, "a")).toBeUndefined();
+    expect(resumePoint(catalog, { deleted: a }, "deleted")).toBeUndefined();
+    expect(resumePoint(catalog, { a: { ...a, completed_count: 3, status: "mastered" } }, "a")).toEqual(
+        catalog.get("a"),
+    );
 });
 
 it("只展示后端确认的新解锁后继点", () => {

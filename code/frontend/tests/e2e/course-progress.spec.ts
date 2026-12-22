@@ -1,8 +1,8 @@
-import { availableFlag } from "./fixtures/course";
+import { availableFlag, finishSheet } from "./fixtures/course";
 import { expect, test } from "@playwright/test";
 import { explain, readStep } from "./fixtures/student-demo";
 
-test("全部答错仍锁定，订正两题解锁，最终小测通过才显示掌握", async ({ page }) => {
+test("全部答错仍锁定，独立答对三分之二解锁，最终小测通过才显示掌握", async ({ page }) => {
     if (!test.info().config.metadata.studentDemo) test.setTimeout(75_000);
     await page.goto("/");
     await page.getByRole("textbox", { name: "账号" }).fill("student2");
@@ -49,7 +49,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await canvas.click({ position: flag });
     await expect(root).toHaveAttribute("style", /background-color/);
     await expect(child).not.toHaveAttribute("style", /background-color/);
-    await expect(root).toContainText("共 3 道练习题");
+    await expect(root).toContainText("共 12 道练习题");
     await expect(root).not.toContainText("完成全部练习且答对至少");
     await expect(root.locator(".point-title")).toBeFocused();
     await expect(root).not.toHaveAttribute("style", /background-color/);
@@ -61,120 +61,58 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await start.click();
     const intro = page.getByRole("region", { name: "知识点简介" });
     await expect(intro).toContainText("线性结构把元素");
-    await expect(intro).toContainText("共 3 道练习题");
+    await expect(intro).toContainText("共 12 道练习题");
     await expect(page.getByRole("radio")).toHaveCount(0);
     await page.getByRole("button", { name: "返回学习地图" }).click();
     await start.click();
     await expect(intro).toBeVisible();
     expect(tasks).toHaveLength(0);
     await intro.getByRole("button", { name: "开始练习" }).click();
-    await expect(page.getByRole("button", { name: "返回学习地图" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "保存并暂停" })).toBeVisible();
     expect(scopeChanges).toHaveLength(0);
     const entry = page.getByRole("region", { name: "课程掌握进度" });
     const practice = entry.getByRole("region", { name: "课程预设练习" });
     await expect(practice.locator("legend")).toBeVisible();
     expect(tasks).toHaveLength(1);
-    const correctTexts = ["一对一", "0", "连续存储空间"];
-    const wrongTexts = ["一对多", "1", "必须不连续"];
-    for (let i = 0; i < 3; i++) {
-        // Select by frozen option text; displayed option order may change per task.
-        await expect(practice.locator("legend")).toContainText(`第 ${i + 1} 题`);
-        await readStep(practice.locator("legend"), "question");
-        await practice
-            .locator(".option-row")
-            .filter({ has: page.getByText(wrongTexts[i], { exact: true }) })
-            .getByRole("radio")
-            .check();
-        await practice.getByRole("button", { name: "提交本题" }).click();
-        await expect(practice.getByRole("status")).toContainText("答错了");
-        await expect(practice.getByRole("status")).toContainText("你选了");
-        await expect(practice.locator(".right .option-text")).toHaveText(correctTexts[i]);
-        await expect(practice.locator(".wrong")).toContainText("你的选择");
-        await expect(practice.locator(".right")).toContainText("正确答案");
-        await expect(practice.getByRole("status")).not.toContainText("本题考查");
-        await expect(practice.getByText(`本轮已答 ${i + 1} / 3 题`)).toBeVisible();
-        await practice.getByRole("button", { name: "打开本题助手" }).click();
-        const assistant = page.getByRole("dialog", { name: "本题助手" });
-        await expect(assistant.getByRole("button", { name: "解释上一题" })).toHaveCount(0);
-        await expect(assistant.getByRole("log")).not.toContainText(await practice.locator("legend span").innerText());
-        await expect(assistant.getByRole("group", { name: "快捷提问" }).getByRole("button")).toHaveCount(4);
-        await expect(assistant.getByRole("button", { name: "分析我的错误" })).toBeVisible();
-        await expect(assistant.getByRole("button", { name: "给我提示" })).toHaveCount(0);
-        await assistant.getByRole("button", { name: "解释本题" }).click();
-        await expect(assistant.locator(".reply p")).toHaveText(await practice.locator(".verdict p").innerText());
-        await assistant.getByRole("button", { name: "关闭本题助手" }).click();
-        await readStep(practice.getByRole("status"), "feedback");
-        const match = (await practice.getByRole("status").innerText()).match(/正确选项 ([A-H])/);
-        expect(match).toBeTruthy();
-
-        await practice.getByRole("button", { name: i < 2 ? "下一题" : "查看本轮结果" }).click();
+    const progressDetails = practice.getByRole("region", { name: "学习资格" });
+    const paper = entry.getByRole("region", { name: "最终小测" });
+    const retry = practice.getByRole("button", { name: "重新练习" });
+    const back = page.getByRole("tab", { name: "学习地图", exact: true });
+    async function resumeResult() {
+        await root.getByRole("button", { name: /^(继续学习|订正练习|复习|开始学习)$/ }).click();
+        await intro.getByRole("button", { name: /^(开始|继续)练习$/ }).click();
+        await expect(progressDetails).toBeVisible();
     }
-    const progressDetails = entry.locator(".milestone summary");
-    await expect(practice.getByRole("progressbar", { name: "本轮进度" })).toHaveCount(0);
-    await expect(entry.getByText(/各题最近一次答对 0 道/)).toBeHidden();
-    await progressDetails.click();
-    await expect(entry.getByText(/各题最近一次答对 0 道/)).toBeVisible();
-    await expect(practice.locator(".review-disclosure")).toHaveCount(0);
-    await expect(practice).toContainText("待复习 3 题");
-    await expect(entry).toHaveClass(/lesson-results/);
-    await expect(entry).toHaveCSS("border-top-width", "1px");
-    await expect(practice).toHaveCSS("box-shadow", "none");
-    await expect(entry.getByRole("region", { name: "最终小测" })).toHaveCSS("box-shadow", "none");
-    await explain(page, "三道预设题全部完成，最近答对数仍是零。");
-    await page.getByRole("button", { name: "返回学习地图" }).click();
-    await expect(child.getByRole("button", { name: "开始学习" })).toHaveCount(0);
+    await finishSheet(practice, 12);
+    await expect(progressDetails).toContainText("待达标");
+    await expect(progressDetails).toContainText("待解锁");
+    await practice.getByRole("button", { name: "回看试卷" }).click();
+    await expect(practice.locator(".wrong")).toContainText("你的选择");
+    await expect(practice.locator(".right")).toContainText("正确答案");
+    await expect(practice.locator(".feedback")).toContainText("答错了");
+    await expect(practice.getByRole("button", { name: "错题变式" })).toBeEnabled();
+    await practice.getByRole("button", { name: "返回本轮结果" }).click();
+    await back.click();
     await expect(child.getByRole("button", { name: "前往解锁" })).toBeEnabled();
-    await explain(page, "回到地图：先修正确率不足，后继知识点仍然锁定。");
-    await expect(root).toContainText("再订正 2 题");
-    await root.getByRole("button", { name: "订正练习" }).click();
-    await expect(page.getByText("本次为复习模式", { exact: true })).toBeVisible();
-    await expect(practice.getByText("本轮已答 0 / 3 题")).toBeVisible();
-    for (let i = 0; i < 2; i++) {
-        await expect(practice.locator("legend")).toContainText(`第 ${i + 1} 题`);
-        await readStep(practice.locator("legend"), "question");
-        await practice
-            .locator(".option-row")
-            .filter({ has: page.getByText(/^(一对一|0|连续存储空间)$/) })
-            .getByRole("radio")
-            .check();
-        await practice.getByRole("button", { name: "提交本题" }).click();
-        await expect(practice.getByText(`本轮已答 ${i + 1} / 3 题`)).toBeVisible();
-        await readStep(practice.getByRole("status"), "feedback");
-        await practice.getByRole("button", { name: "下一题" }).click();
-    }
-    await map();
+    await resumeResult();
+    await retry.click();
+    await expect(practice.locator(".sheet-index button")).toHaveCount(9);
+    await finishSheet(practice, 3);
+    await expect(progressDetails).toContainText("已满足");
+    await expect(progressDetails).toContainText("待解锁");
+    await explain(page, "重练独立答对 6/9，达到先修要求。仍有错题，小测尚未解锁。");
+    await back.click();
     await expect(child.getByRole("button", { name: "开始学习" })).toBeEnabled();
-    await expect(child).not.toContainText(/推荐起点|推荐下一步/);
-    await expect(child.locator(".prerequisites")).toBeHidden();
     const toggle = child.locator(".point-toggle");
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.press("Enter");
     await expect(child.getByRole("button", { name: /先修已达标.*线性结构基础/ })).toBeVisible();
-    await expect(child.getByRole("button", { name: "进入小测" })).toBeDisabled();
-    await expect(child.locator(".point-details")).not.toContainText(/最近答对|最终小测/);
     await toggle.press("Space");
     await expect(child.locator(".prerequisites")).toBeHidden();
-    await explain(page, "订正两题后，前驱达到 2/3，后继「栈的概念」已经解锁。");
-    await root.getByRole("button", { name: "继续学习" }).click();
-    await expect(practice.getByText("本轮已答 2 / 3 题")).toBeVisible();
-    const paper = entry.getByRole("region", { name: "最终小测" });
-    await expect(entry.locator(".milestone")).toHaveCount(0);
-    await expect(paper).toHaveCount(0);
-    await practice
-        .locator(".option-row")
-        .filter({ has: page.getByText(/^(一对多|1|必须不连续)$/) })
-        .getByRole("radio")
-        .check();
-    await practice.getByRole("button", { name: "提交本题" }).click();
-    const results = practice.getByRole("button", { name: "查看本轮结果" });
-    await expect(results).toBeVisible();
-    await expect(entry.locator(".milestone")).toHaveCount(0);
-    await expect(paper).toHaveCount(0);
-    await results.click();
-    await expect(progressDetails).toContainText("已满足先修要求");
-    await progressDetails.click();
-    await expect(entry.getByRole("heading", { name: "课程进度 · 预设题已完成" })).toBeVisible();
-    await expect(entry.locator(".milestone")).toContainText("各题最近一次答对 2 道");
+    await resumeResult();
+    await retry.click();
+    await finishSheet(practice);
+    await expect(progressDetails).toContainText("可参加");
+    await expect(progressDetails).toContainText("未掌握");
     await explain(page, "达到先修门槛后还可以参加最终小测。本场演示使用受控模型出卷。");
     await entry.getByRole("button", { name: /生成并开始/ }).click();
     await expect(paper.locator("legend")).toBeVisible();
@@ -217,12 +155,12 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await first.check();
     await next.click();
     await next.click();
-    for (let i = 3; i <= 5; i++) {
+    for (let i = 3; i <= 6; i++) {
         await expect(paper.getByRole("group")).toHaveCount(1);
         await expect(paper.locator("legend")).toContainText("第 " + i + " 题");
         await readStep(paper.getByRole("group"), "question");
         await first.check();
-        if (i < 5) await next.click();
+        if (i < 6) await next.click();
     }
     await expect(handIn).toHaveCount(0);
     await paper.getByRole("button", { name: "补答第 2 题" }).click();
@@ -230,10 +168,10 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await first.check();
     await expect(handIn).toBeEnabled();
     const nav = paper.getByRole("navigation", { name: "小测题号" });
-    await nav.getByRole("button", { name: "第 5 题，已答" }).click();
-    await expect(paper.locator("legend")).toContainText("第 5 题");
+    await nav.getByRole("button", { name: "第 6 题，已答" }).click();
+    await expect(paper.locator("legend")).toContainText("第 6 题");
     await expect(first).toBeChecked();
-    await expect(paper.getByText("已答 5 / 5 题")).toBeVisible();
+    await expect(paper.getByText("已答 6 / 6 题")).toBeVisible();
     expect(submissions).toHaveLength(0);
     await handIn.click();
     await page.getByRole("button", { name: "继续检查" }).click();
@@ -245,7 +183,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await explain(page, "最终小测通过，当前知识点才显示「已掌握」。");
     await expect(paper.getByRole("status")).toContainText("小测通过");
     await expect(paper.getByRole("button", { name: /追问解析/ })).toBeVisible();
-    expect(submissions).toEqual([["A", "A", "A", "A", "A"]]);
+    expect(submissions).toEqual([Array(6).fill("A")]);
     const detail = paper.getByRole("button", { name: /第 1 题 · 正确/ });
     await detail.press("Enter");
     await expect(paper.getByText("正确答案 A 栈顶")).toBeVisible();
@@ -256,7 +194,7 @@ test("全部答错仍锁定，订正两题解锁，最终小测通过才显示�
     await detail.press("Space");
     await expect(detail).toHaveAttribute("aria-expanded", "false");
     await page.getByRole("button", { name: "返回本轮结果" }).click();
-    await expect(entry.getByRole("heading", { name: "课程进度 · 已掌握" })).toBeVisible();
+    await expect(progressDetails).toContainText("已掌握");
     await paper.getByRole("button", { name: "查看结果" }).click();
     await expect(paper.getByRole("status")).toContainText("小测通过");
 });
