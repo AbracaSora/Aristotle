@@ -15,6 +15,7 @@ export function requestTimeout(path: string, method: string, upload = false) {
             path === "/retrieval/search" ||
             path.includes("/hints/") ||
             path.endsWith("/submit") ||
+            /^\/jobs\/[^/]+\/run$/.test(path) ||
             /\/ai-(tests|practices)$/.test(path))
     )
         return 75000;
@@ -25,6 +26,7 @@ export function createApiClient(token = "", base = import.meta.env.VITE_API_BASE
     return {
         async request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
             let response: Response;
+            let data: any;
             const controller = new AbortController();
             const timeout = setTimeout(
                 () => controller.abort(),
@@ -41,20 +43,21 @@ export function createApiClient(token = "", base = import.meta.env.VITE_API_BASE
                     ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
                     signal: controller.signal,
                 });
+                if (response.status === 204) return undefined as T;
+                try {
+                    data = await response.json();
+                } catch (error) {
+                    if (controller.signal.aborted) throw error;
+                    throw new ApiError(response.ok ? 502 : response.status, "服务返回了无法读取的响应，请稍后重试。");
+                }
             } catch (reason) {
-                if (reason instanceof DOMException && reason.name === "AbortError") {
+                if (reason instanceof ApiError) throw reason;
+                if (controller.signal.aborted || (reason instanceof DOMException && reason.name === "AbortError")) {
                     throw new ApiError(408, "学习服务响应超时，请稍后重试。");
                 }
                 throw new ApiError(0, "无法连接学习服务，请检查连接后重试。");
             } finally {
                 clearTimeout(timeout);
-            }
-            if (response.status === 204) return undefined as T;
-            let data: any;
-            try {
-                data = await response.json();
-            } catch {
-                throw new ApiError(response.status || 502, "服务返回了无法读取的响应，请稍后重试。");
             }
             if (!response.ok) {
                 const fields = data?.error?.fields

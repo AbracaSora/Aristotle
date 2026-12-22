@@ -288,7 +288,8 @@ def install_assistance_routes(app, services):
         params = {
             key: value
             for key, value in previous.params.items()
-            if key not in ("provider_namespace", "prompt_version", "request_fingerprint")
+            if key
+            not in ("provider_namespace", "prompt_version", "request_fingerprint", "budget_until", "deadline")
         }
         job = create_job(ctx.db, ctx.user, previous.kind, params)
         result = view(job)

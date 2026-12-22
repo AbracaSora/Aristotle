@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { pollIntervalMs } from "../../modelTasks";
     import { usePaperDraft } from "./paperDraft";
     import FinalPaperPage from "./FinalPaperPage.vue";
     import { ChevronDown } from "lucide-vue-next";
@@ -122,7 +123,7 @@
                     error.value = cause instanceof Error ? cause.message : "小测状态暂时无法读取";
                 }
             });
-        }, 1500);
+        }, pollIntervalMs.paper);
     }
 
     // 先显示最新卷，后台补齐更早的摘要后再给出连续卷号。

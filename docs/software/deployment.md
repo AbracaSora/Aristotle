@@ -68,6 +68,8 @@ test -s code/frontend/dist/index.html
 | ARISTOTLE_CORS_ORIGINS | 正式 HTTPS 客户端源地址 |
 | ARISTOTLE_INLINE_WORKER | 0，任务由独立 worker 领取 |
 | ARISTOTLE_LLM_BASE_URL、ARISTOTLE_LLM_MODEL、ARISTOTLE_LLM_API_KEY | 生成服务地址、模型名和后端密钥；智能体功能验收需具备服务额度 |
+| ARISTOTLE_MODEL_TIMEOUT、ARISTOTLE_MODEL_RETRIES | 普通交互默认单次 30 秒，总计 65 秒。重试默认 0，仅明确限流可重试。助手与向量时限默认跟随普通交互。 |
+| ARISTOTLE_FINAL_TEST_TIMEOUT、ARISTOTLE_FINAL_TEST_BUDGET | 报告、小测、加练和订正共用，默认 120、240 秒。数据库中的[管理设置](backend_api.md#管理台与资料删除)优先。API 与工作进程须加载同一环境，改环境变量后一起重启。同步调用的代理等待时间须覆盖 65 秒预算及传输耗时。 |
 | ARISTOTLE_EMBEDDING_BASE_URL、ARISTOTLE_EMBEDDING_MODEL、ARISTOTLE_EMBEDDING_API_KEY、ARISTOTLE_EMBEDDING_DIMENSIONS | 向量服务与实际维度。另设请求超时、重试与每日限额，见[配置样例](../../.env.example) |
 
 在可信管理员 shell 中加载专用环境文件（值按 shell 兼容格式保存），并在目标发布目录执行：

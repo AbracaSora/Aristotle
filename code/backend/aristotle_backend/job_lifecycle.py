@@ -1,6 +1,6 @@
 """Deadlines, claim ownership and redacted failures shared by background jobs."""
 
-from .model_policy import ProviderFailure
+from .model_policy import JOB_PURPOSES, ProviderFailure
 
 # Processing budget ends first. Only allow a short grace period for durable result storage.
 RECOVERY_GRACE = 30
@@ -38,3 +38,16 @@ def interrupt(job, message, code="interrupted"):
         "error": message,
         "retryable": False,
     }
+
+
+def overdue(job, now):
+    if job.status not in ("running", "queued"):
+        return False
+    if job.kind == "import":
+        if job.status == "queued":
+            return job.created_at + IMPORT_QUEUE_TTL < now
+        ttl = IMPORT_CLOUD_TTL if job.params.get("parser") == "mineru" else IMPORT_LOCAL_TTL
+        return job.result.get("started_at", job.created_at) + ttl < now
+    if job.kind in JOB_PURPOSES:
+        return job.params.get("deadline", job.created_at + LEGACY_CLAIM_TTL) < now
+    return False

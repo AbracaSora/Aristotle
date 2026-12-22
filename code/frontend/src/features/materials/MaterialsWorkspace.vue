@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { pollIntervalMs } from "../../modelTasks";
     import MaterialSearch from "./MaterialSearch.vue";
     import { NSelect } from "naive-ui";
     import { computed, onUnmounted, ref, onMounted } from "vue";
@@ -101,7 +102,7 @@
     ]);
     const timer = setInterval(() => {
         if (!busy.value && jobs.value.some((j) => ["queued", "running"].includes(j.status))) void run(refresh);
-    }, 3000);
+    }, pollIntervalMs.materials);
     onUnmounted(() => clearInterval(timer));
     function resultText(result: unknown) {
         if (!result || typeof result !== "object") return "";

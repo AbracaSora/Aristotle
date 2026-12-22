@@ -1,4 +1,5 @@
 import base64
+import time
 from typing import Literal
 from uuid import uuid4
 
@@ -19,7 +20,8 @@ from .flow_schemas import (
     ModelJobInput,
 )
 from .flow_support import chunks_view, job_view, provider_settings
-from .import_jobs import enqueue_context, run_import
+from .import_jobs import enqueue_context, expire_import, run_import
+from .job_lifecycle import interrupt, overdue
 from .material_imports import MAX_PDF_BYTES
 from .material_targets import (
     Target,
@@ -34,6 +36,19 @@ from .schemas import CandidateInput
 from .workflow import (
     reject,
 )
+
+
+def checked_view(db, job):
+    now = time.time()
+    if overdue(job, now):
+        db.refresh(job, with_for_update=True)
+        if overdue(job, now):
+            if job.kind == "import":
+                expire_import(job)
+            else:
+                interrupt(job, "任务过期，请检查后重新申请。")
+        db.commit()
+    return job_view(job)
 
 
 def pdf_parser(parser: Literal["local", "mineru"] = Form("local"), allow_mineru: bool = Form(False)):
@@ -189,7 +204,7 @@ def install(app, dependencies, services):
     def own_jobs(user=Depends(student), db=Depends(get_db)):
         return {
             "items": [
-                job_view(j)
+                checked_view(db, j)
                 for j in db.scalars(
                     select(ServiceJob)
                     .where(
@@ -207,7 +222,7 @@ def install(app, dependencies, services):
         job = owned(db, ServiceJob, job_id, user)
         if job.kind in ("learning_report", "final_generation_failure"):
             reject(404, "任务不存在")
-        return job_view(job)
+        return checked_view(db, job)
 
     @app.post("/api/v1/jobs/{job_id}/run", tags=["任务状态"])
     def run_job(job_id: str, request: Request, user=Depends(current_user), db=Depends(get_db)):

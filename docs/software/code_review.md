@@ -11,6 +11,7 @@
 
 - SM-111　报告误用 30 秒超时，回收期限也未读管理配置。按用途解析同一份配置，长任务沿用原小测字段。新报告保存预算截止时间，排队超时禁止外发。核查 [策略与管理接口回归](../../tests/integration/test_model_policies.py)，涵盖空值继承、异常配置、未知用途和旧报告保留。独立模拟服务延迟 32 秒后成功，不代表线上模型质量。
 - SM-112　进程中断会留下进行中的任务，网络断开可能重复请求。按创建时间固定预算，领取后校验归属，过期或撤权后忽略返回值。只有明确限流且配置了重试才可再发。将旧的 503 重试要求拆成明确限流可重试、503 禁止重发两个用例，更新读取超时的重发断言，保留两次额度预留断言。复核 [超时与重试](../../tests/integration/test_job_lifetimes.py)、[出卷和评语](../../tests/integration/curriculum/test_paper_budget.py) 及[授权撤回](../../tests/integration/test_model_assistance.py)。
+- SM-113　资料列表曾在工作进程停止后持续显示处理中，显式重试还会把旧截止时间算入请求指纹。列表和详情现在按归属复核，重试沿用原业务输入。前端统一状态查询重试与刷新间隔，模型时限由管理接口提供。复核[重试和会话切换](../../code/frontend/src/__tests__/model-tasks.test.ts)及[管理、断线与报告续查](../../code/frontend/tests/e2e/model-policies.spec.ts)。
 
 ## 可靠性与测试执行复审
 

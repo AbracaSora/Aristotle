@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { pollIntervalMs } from "../modelTasks";
     import { sourceLocation } from "../sourceLocation";
     import { computed, onBeforeUnmount, ref, watch } from "vue";
     import { encouragement } from "./encouragement";
@@ -72,20 +73,16 @@
         clearTimeout(timer);
     });
 
-    function display(job: Job, count = 0) {
+    function display(job: Job) {
         if (!active) return;
         if (job.status === "queued" || job.status === "running") {
-            if (count >= 120) {
-                fail("等待超时，请稍后重试。");
-                return;
-            }
             timer = setTimeout(async () => {
                 try {
-                    display(await props.call<Job>("/jobs/" + job.id), count + 1);
+                    display(await props.call<Job>("/jobs/" + job.id));
                 } catch (e) {
                     fail(e);
                 }
-            }, 1000);
+            }, pollIntervalMs.explanation);
             return;
         }
         busy.value = false;

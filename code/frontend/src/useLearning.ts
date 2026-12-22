@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { ApiError, createApiClient } from "./api";
+import { withStatusRetry } from "./modelTasks";
 import type { HistoryPage, KnowledgeGraph, LearningState, LoginResult, Material, User } from "./types";
 
 // 会话存储
@@ -84,7 +85,12 @@ export function useLearning() {
     async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
         const context = capture();
         try {
-            const value = await context.api.request<T>(path, method, body);
+            const value = await withStatusRetry(
+                path,
+                method,
+                () => context.api.request<T>(path, method, body),
+                () => current(context),
+            );
             if (!current(context)) throw new Error("会话已切换，请重新操作。");
             return value;
         } catch (reason) {

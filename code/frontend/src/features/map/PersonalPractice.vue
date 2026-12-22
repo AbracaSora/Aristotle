@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { pollIntervalMs } from "../../modelTasks";
     import { ref, computed, onBeforeUnmount, onMounted, watch } from "vue";
     import { NButton, NAlert } from "naive-ui";
     import type { CourseCall, CourseQuestion, CourseFeedback } from "./course";
@@ -54,7 +55,7 @@
         }
         row.value = result;
         if (["completed", "abandoned"].includes(result.status)) requestId = "";
-        if (result.status === "generating") timer = setTimeout(() => void run(() => read(id)), 1500);
+        if (result.status === "generating") timer = setTimeout(() => void run(() => read(id)), pollIntervalMs.paper);
         if (result.status === "generation_failed") {
             error.value = result.error?.message || "出题失败，请重新申请";
             requestId = "";

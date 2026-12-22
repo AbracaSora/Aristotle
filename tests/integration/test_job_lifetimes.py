@@ -126,3 +126,43 @@ def test_expired_report_rejects_result_from_previous_owner(app, client, login, m
     job = client.post(REPORT, headers=h, json={"request_id": "late"}).json()
     assert client.get(REPORT + "/jobs/" + job["id"], headers=h).json()["error_code"] == "interrupted"
     assert client.get(REPORT, headers=h).json() == {"report": None}
+
+
+@pytest.mark.parametrize("kind", ["live_index", "import"])
+def test_status_read_reclaims_overdue_owned_job_without_worker(client, app, login, kind):
+    with app.state.sessions() as db:
+        job = ServiceJob(
+            id="stopped",
+            user_id="student1",
+            kind=kind,
+            status="queued",
+            created_at=1,
+            params={"deadline": 1},
+            result={},
+        )
+        db.add(job)
+        db.commit()
+    url = "/api/v1/jobs/stopped"
+    assert client.get(url, headers=login("student2")).status_code == 404
+    assert client.get(url, headers=login()).json()["status"] == "failed"
+
+
+def test_student_job_list_can_reclaim_own_expired_entries(client, app, login):
+    with app.state.sessions() as db:
+        db.add(
+            ServiceJob(
+                id="expired",
+                user_id="student1",
+                kind="import",
+                status="queued",
+                created_at=1,
+                params={"pdf_base64": "discard"},
+                result={},
+            )
+        )
+        db.commit()
+    assert client.get("/api/v1/jobs", headers=login("student2")).json()["items"] == []
+    jobs = client.get("/api/v1/jobs", headers=login()).json()["items"]
+    assert jobs[0]["status"] == "failed"
+    with app.state.sessions() as db:
+        assert db.get(ServiceJob, "expired").params.get("pdf_base64") is None

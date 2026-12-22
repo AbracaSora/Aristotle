@@ -10,7 +10,14 @@ from sqlalchemy.sql.functions import coalesce
 
 from .curriculum import lock_user
 from .db import Graph, LearningScope, ServiceJob, User
-from .job_lifecycle import IMPORT_CLOUD_TTL, IMPORT_LOCAL_TTL, IMPORT_QUEUE_TTL, interrupt, owns_claim
+from .job_lifecycle import (
+    IMPORT_CLOUD_TTL,
+    IMPORT_LOCAL_TTL,
+    IMPORT_QUEUE_TTL,
+    interrupt,
+    overdue,
+    owns_claim,
+)
 from .material_imports import import_segments, persist_import
 from .material_targets import require_target, require_targets
 from .mineru_client import ENGINE
@@ -47,7 +54,7 @@ def claim_import(sessions, job_id, include_mock):
         job = db.scalar(query.order_by(ServiceJob.created_at).with_for_update(skip_locked=True).limit(1))
         if not job:
             return None
-        if job.created_at < time.time() - IMPORT_QUEUE_TTL:
+        if overdue(job, time.time()):
             expire_import(job)
             db.commit()
             return None
@@ -155,8 +162,7 @@ def finish_import(sessions, claim, work, parsed):
         db.refresh(job, with_for_update=True)
         if not owns_claim(job, "claim_id", claim[1]):
             return None
-        ttl = IMPORT_CLOUD_TTL if job.params.get("parser") == "mineru" else IMPORT_LOCAL_TTL
-        if job.result["started_at"] < time.time() - ttl:
+        if overdue(job, time.time()):
             expire_import(job)
             db.commit()
             return None

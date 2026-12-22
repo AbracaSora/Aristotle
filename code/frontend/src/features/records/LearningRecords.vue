@@ -2,6 +2,8 @@
     import { onMounted, onUnmounted, ref } from "vue";
     import { NButton, NAlert } from "naive-ui";
     import { createRequestId } from "../../requestId";
+    import { ApiError } from "../../api";
+    import { pollIntervalMs, reportFailure } from "../../modelTasks";
     import { sourceLabel, reportReader } from "./roundPresentation";
     import type { CourseCall } from "../map/course";
     import RoundQuestion from "./RoundQuestion.vue";
@@ -27,6 +29,8 @@
         sequence = 0,
         timer: ReturnType<typeof setTimeout> | undefined;
     let requestId = "";
+    const pendingJob = ref("");
+    const checking = ref(true);
     function message(e: unknown) {
         return e instanceof Error ? e.message : "请求失败，请重试";
     }
@@ -65,41 +69,53 @@
     async function readReport() {
         const isLatest = reading();
         try {
-            const data = await props.call<{ report: typeof report.value }>("/me/learning-report");
-            if (active && isLatest()) report.value = data.report;
+            const data = await props.call<{ report: typeof report.value; pending_job?: { id: string } }>(
+                "/me/learning-report",
+            );
+            if (!active || !isLatest()) return;
+            report.value = data.report;
+            if (data.pending_job && !generating.value) {
+                generating.value = true;
+                await poll(data.pending_job.id);
+            }
         } catch (e) {
             if (active && isLatest()) reportError.value = message(e);
+        } finally {
+            if (active && isLatest()) checking.value = false;
         }
     }
     async function poll(id: string) {
+        pendingJob.value = id;
         try {
             const job = await props.call<{ status: string; error_code?: string }>(
                 "/me/learning-report/jobs/" + encodeURIComponent(id),
             );
             if (!active) return;
             if (job.status === "queued" || job.status === "running") {
-                timer = setTimeout(() => void poll(id), 2000);
+                timer = setTimeout(() => void poll(id), pollIntervalMs.report);
                 return;
             }
-            generating.value = false;
+            pendingJob.value = "";
             requestId = "";
             if (job.status === "succeeded") await readReport();
-            else
-                reportError.value =
-                    job.error_code === "provider_quota_exhausted"
-                        ? "模型服务的免费额度已用完。已有报告仍可查看。"
-                        : `生成失败（${job.error_code || job.status}），可重新生成。`;
+            else reportError.value = reportFailure(job.error_code);
+            generating.value = false;
         } catch (e) {
-            if (active) {
-                generating.value = false;
+            if (!active) return;
+            generating.value = false;
+            if (e instanceof ApiError && [403, 404].includes(e.status)) {
+                pendingJob.value = "";
+                requestId = "";
                 reportError.value = message(e);
-            }
+            } else reportError.value = "暂时无法读取任务状态。可继续查询，无需重新生成。";
         }
     }
     async function generate() {
-        if (generating.value) return;
+        if (generating.value || checking.value) return;
         generating.value = true;
         reportError.value = "";
+        reading();
+        if (pendingJob.value) return poll(pendingJob.value);
         requestId ||= createRequestId();
         try {
             const job = await props.call<{ id: string }>("/me/learning-report", "POST", { request_id: requestId });
@@ -132,10 +148,10 @@
                 {{ new Date(report.data_cutoff * 1000).toLocaleString() }}</small
             >
             <NAlert v-if="reportError" type="error">{{ reportError }}</NAlert>
-            <NButton :loading="generating" :disabled="generating" @click="generate">{{
-                generating ? "报告生成中" : "生成 / 更新整体报告"
+            <NButton :loading="generating" :disabled="generating || checking" @click="generate">{{
+                generating ? "报告生成中" : pendingJob ? "继续查询报告" : "生成 / 更新整体报告"
             }}</NButton>
-            <NButton v-if="reportError" @click="readReport">重新读取已有报告</NButton>
+            <NButton v-if="reportError && !pendingJob" @click="readReport">重新读取已有报告</NButton>
         </section>
         <slot name="statistics" />
         <section class="round-panel">

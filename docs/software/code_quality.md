@@ -1,5 +1,15 @@
 # 代码质量检查与重构
 
+## 模型任务复核
+
+基线 `568d219` 的报告沿用普通交互单次 30 秒，固定 95 秒回收。现在报告、出卷、加练和变式共用长任务策略，任务记录排队截止时间，后台和状态接口均可识别过期任务。见[复审 SM-111～113](code_review.md#模型任务复审)和[接口说明](backend_api.md#管理台与资料删除)。
+
+| 本地复核 | 结果 |
+|---|---|
+| 完整护栏，按提交比较 | `864f423` 变更 294 行，可执行行覆盖 125/128。`f727776` 变更 380 行，覆盖 155/164，495 项通过、1 项仅 PostgreSQL 适用，核心文件最低分支覆盖 83.33%。两批重复块、模块环和阻断扫描项均为 0。 |
+| 加入资料列表与重试回归后 | 独立 PostgreSQL 测试库逐例隔离 schema，441 项通过。前端 76 项通过，格式检查和生产构建通过。不同测试集有重叠。 |
+| 慢请求与页面操作 | 在浏览器申请报告后刷新页面，本机模拟上游延迟 32 秒，客户端只申请一次并续查成功。下一次手动更新收到 503，旧报告仍可读。另测[管理配置、断线与续查](../../code/frontend/tests/e2e/model-policies.spec.ts)。没有使用真实学生资料重放线上请求。 |
+
 ## 合并后复验
 
 [336ab2b](https://github.com/AbracaSora/Aristotle/commit/336ab2b1b90c868fe757a86cb49007f1007e5ba6) 的[后端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50790430231)、[前端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50790430006)和 [SonarCloud](https://github.com/AbracaSora/Aristotle/commit/336ab2b1b90c868fe757a86cb49007f1007e5ba6/checks)均通过。以下结果对应这个版本。新的运行结果以各次提交的工作流为准。

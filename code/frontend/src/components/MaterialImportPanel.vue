@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { pollIntervalMs } from "../modelTasks";
     import { sourceLocation } from "../sourceLocation";
     import { ref, onMounted, watch, onBeforeUnmount } from "vue";
     import { NButton, NInput, NSelect, NAlert, NTag } from "naive-ui";
@@ -86,7 +87,7 @@
             if (row.status === "succeeded" || row.status === "failed") {
                 emit("refresh");
                 await loadJobs();
-            } else timer = setTimeout(() => poll(id, current), 1200);
+            } else timer = setTimeout(() => poll(id, current), pollIntervalMs.materialImport);
         } catch (e) {
             if (current === ticket) error.value = e instanceof Error ? e.message : "任务状态读取失败";
         }

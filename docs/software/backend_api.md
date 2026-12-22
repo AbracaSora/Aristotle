@@ -212,6 +212,8 @@
 
 模型标注、资料解释和索引同样从排队起计时。恢复进程只回收超时的领取记录，不重发结果不明的请求。配置了重试时，仅对模型服务明确返回的 HTTP 429 在剩余预算和预留额度内重试一次。连接中断、读取超时、5xx 和输出无效都不会自动重发。
 
+`GET /jobs`、`GET /jobs/{job_id}` 读取本人资料任务时也能回收过期项。手动重试仅复用原业务输入，重新计算时限和模型版本，重复提交相同内容可复用正在处理的同一任务。浏览器对这些状态读和报告、试卷详情读遇到临时网络错误时最多重查两次，切换账号即停止。不自动重发生成或交卷请求。
+
 ## 管理台与资料删除
 
 `GET /api/v1/admin/provider-settings` 返回表单 `settings`、配置状态 `generation` 和实际限制 `active_limits`、`final_test_limits`。其中 `generation.models` 是服务端允许的模型名，`generation.model` 是当前选择或后端默认值，`generation.configured` 只说明配置完整。管理员的调用统计来自 `GET /api/v1/admin/model-calls` 最近 100 条记录的 `external_calls`，一次重试也计入实际请求。禁用或配置无效时，限制字段为 null。
