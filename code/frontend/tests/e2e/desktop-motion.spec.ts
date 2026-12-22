@@ -97,7 +97,7 @@ test("桌面换题按新题号更新，保留选择且顶部操作区不跳动",
     const quiz = await enterLinear(page);
     const buttons = quiz.locator(".sheet-index button");
     await expect(buttons).toHaveCount(12);
-    await expect(quiz.getByRole("button", { name: /提交本题|问助手|平台提示/ })).toHaveCount(0);
+    await expect(quiz.getByRole("button", { name: /提交本题|问助手/ })).toHaveCount(0);
     const submit = quiz.getByRole("button", { name: "整卷提交" });
     await expect(submit).toBeDisabled();
     const top = (await submit.boundingBox())!.y;
@@ -221,4 +221,26 @@ test("手机从旗帜详情前往解锁，抽屉关闭后高亮先修卡片", as
     await expect(card).toBeInViewport();
     await expect(card.locator(".point-title")).toBeFocused();
     await expect(card).not.toHaveAttribute("style", /background-color/);
+});
+
+test("普通卷直达加练并返回原题，平台提示与助手共享", async ({ page }) => {
+    await openMap(page);
+    const quiz = await enterLinear(page);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("下一题").click();
+    await quiz.getByRole("radio").first().check();
+    await button("AI 加练").click();
+    await expect(button("申请加练")).toBeEnabled();
+    await button("返回练习").click();
+    await expect(quiz.locator("legend")).toContainText("第 2 题");
+    await expect(quiz.getByRole("radio").first()).toBeChecked();
+    let requests = 0;
+    page.on("request", (r) => {
+        if (r.url().includes("/hints/")) requests++;
+    });
+    await button("平台提示").click();
+    await expect(quiz.locator(".tip")).toContainText("约束条件");
+    await button("打开学习助手").click();
+    await expect(page.locator(".tutor .platform-result")).toContainText("约束条件");
+    expect(requests).toBe(1);
 });

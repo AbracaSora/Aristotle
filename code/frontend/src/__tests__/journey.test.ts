@@ -56,7 +56,7 @@ it("区分做完、达标和掌握并保留发布名称", () => {
     expect(goal(a)).toContain("还剩 2 题");
     expect(goal({ ...a, total_count: 0 })).toContain("没有练习题");
     const complete = { ...a, completed_count: 3 };
-    expect(goal(complete)).toContain("再订正 2 题");
+    expect(goal(complete)).not.toContain("再订正");
     expect(goal({ ...complete, prerequisite_qualified: true })).toBe("已满足先修要求");
     expect(goal({ ...complete, latest_correct_count: 3 })).not.toContain("已掌握");
 });

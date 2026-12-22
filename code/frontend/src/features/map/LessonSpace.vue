@@ -33,6 +33,7 @@
     // 普通练习先展示简介，只有直接进入小测时跳过。
     type LessonView = "intro" | "drill" | "practice";
     const openingDrill = ref(false);
+    const drillOrigin = ref<"intro" | "practice">("intro");
     const view = ref<LessonView>(directId ? "practice" : "intro");
     const prerequisites = point.prerequisite_ids.flatMap((id) => {
         const previous = props.lesson.catalog.get(id);
@@ -41,6 +42,7 @@
     function showView(next: LessonView) {
         questionContext(null);
         void changeView(() => {
+            if (next === "drill" && view.value !== "drill") drillOrigin.value = view.value;
             openingDrill.value = false;
             view.value = next;
             window.scrollTo(0, 0);
@@ -96,8 +98,9 @@
             <PersonalPractice
                 :call="call"
                 :knowledge-id="point.id"
-                @ready="showView('drill')"
-                @back="showView('intro')"
+                :from-practice="drillOrigin === 'practice'"
+                @ready="openingDrill && showView('drill')"
+                @back="showView(drillOrigin)"
             />
         </section>
         <PointIntro
@@ -128,6 +131,7 @@
                 :unlocked="unlocked"
                 :progress="progress"
                 :syncing="syncing || !!error"
+                @drill="showView('drill')"
                 @back="$emit('back')"
                 @changed="refresh"
                 @results="showingResults = $event"

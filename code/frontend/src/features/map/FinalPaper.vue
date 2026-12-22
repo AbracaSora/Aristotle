@@ -85,7 +85,7 @@
         } catch (e) {
             if (!alive) return;
             if (isConflict(e)) {
-                conflict.value = e.message;
+                conflict.value = e.message.includes("submission_id") ? "这份小测的提交状态已变化。" : e.message;
                 try {
                     await syncPaper();
                 } catch {
@@ -193,6 +193,9 @@
         const id = paper.value?.test_id || createdId;
         if (id) await read(id);
         else await loadLatest();
+        if (submission.value && paper.value?.status === "submitted") {
+            conflict.value = "该试卷已提交，已为你同步最新结果。";
+        }
         submission.value = "";
         submittedAnswers = undefined;
         createId.value = "";

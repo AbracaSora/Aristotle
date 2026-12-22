@@ -1,4 +1,6 @@
 <script setup lang="ts">
+    import LegacyQuestionChat from "./LegacyQuestionChat.vue";
+    import { legacyTutor } from "./legacyTutor";
     import TutorExcerpt from "./TutorExcerpt.vue";
     import { useTutorChat, type Focus } from "./useTutorChat";
     import PlatformHintAction from "./PlatformHintAction.vue";
@@ -31,6 +33,14 @@
     const focus = ref<Focus | null>(null);
     const log = ref<HTMLElement>();
     const topic = ref("question");
+    const legacySlot = inject(legacyTutor, null);
+    const legacy = computed(() => (legacySlot?.value?.knowledgeId === props.point.id ? legacySlot.value : undefined));
+    const legacyActive = computed(() => !!legacy.value && topic.value === "question");
+    watch(legacy, () => {
+        open.value = false;
+        topic.value = "question";
+        focus.value = null;
+    });
     const inQuestion = computed(() => !!focus.value && topic.value === "question");
     const hintSlot = inject(platformHint, null);
     const hint = computed(() => {
@@ -48,7 +58,7 @@
         }
     });
     function openTutor() {
-        if (!focus.value) window.dispatchEvent(new Event("learning-open-question"));
+        if (!legacy.value && !focus.value) window.dispatchEvent(new Event("learning-open-question"));
         open.value = true;
     }
     function setQuestion(event: Event) {
@@ -101,13 +111,13 @@
     >
         <section class="tutor">
             <header>
-                <NRadioGroup v-if="focus" size="small" v-model:value="topic" aria-label="学习助手范围">
+                <NRadioGroup v-if="focus || legacy" size="small" v-model:value="topic" aria-label="学习助手范围">
                     <NRadioButton value="question">本题答疑</NRadioButton>
                     <NRadioButton value="point">知识点</NRadioButton>
                 </NRadioGroup>
                 <h2 v-else>学习助手</h2>
                 <NButton
-                    v-if="chat.turns.length || chat.attempt || chat.draft"
+                    v-if="!legacyActive && (chat.turns.length || chat.attempt || chat.draft)"
                     class="clear-chat"
                     quaternary
                     circle
@@ -118,7 +128,14 @@
                 /></NButton>
                 <NButton quaternary circle aria-label="关闭学习助手" @click="open = false"><X :size="18" /></NButton>
             </header>
-            <div :key="inQuestion ? 'question' : 'point'" class="assistant-dialog">
+            <LegacyQuestionChat
+                v-if="legacy"
+                v-show="legacyActive"
+                :key="JSON.stringify([legacy.taskId, legacy.question.key, !!legacy.feedback])"
+                :context="legacy"
+                :call="call"
+            />
+            <div v-if="!legacyActive" :key="inQuestion ? 'question' : 'point'" class="assistant-dialog">
                 <div ref="log" role="log" aria-label="学习助手对话" class="messages" tabindex="0">
                     <p class="bubble assistant">
                         {{ inQuestion ? "这道题，想从哪一步开始？" : "关于「" + point.name + "」，你想了解什么？" }}

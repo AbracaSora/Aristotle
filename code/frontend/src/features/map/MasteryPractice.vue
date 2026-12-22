@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
-    import { ChevronLeft, BookOpen, Sparkles } from "lucide-vue-next";
+    import { Lightbulb, ChevronLeft, BookOpen, Sparkles } from "lucide-vue-next";
     import { NButton, NAlert, NModal } from "naive-ui";
     import { retryPreset, type CourseCall, type CourseProgress, type PresetTask } from "./course";
     import QualificationSummary from "./QualificationSummary.vue";
@@ -22,7 +22,7 @@
         unlocked?: string[];
         syncing?: boolean;
     }>();
-    const emit = defineEmits<{ changed: []; results: [value: boolean]; back: [] }>();
+    const emit = defineEmits<{ drill: []; changed: []; results: [value: boolean]; back: [] }>();
     const task = ref(props.initial);
     const { choices, notice, recovering, save, select, reload, wait, dirty } = usePracticeDraft(props.call, task);
     const position = practicePosition(props.account, props.knowledgeId);
@@ -124,6 +124,10 @@
             busy.value = false;
         }
     }
+    async function openDrill() {
+        if (dirty()) await save();
+        emit("drill");
+    }
     async function pause() {
         if (!submitted.value) await save();
         emit("back");
@@ -182,11 +186,26 @@
             :filled="new Set(Object.keys(choices))"
             :submitted="submitted"
             :targets="targets"
-            :hint="hint"
+            :hint="hint?.text"
             :notice="!submitted && !error ? notice : ''"
             @move="(i) => run(() => move(i))"
         >
             <template #actions>
+                <div v-if="!submitted" class="sheet-hint practice-tools">
+                    <NButton
+                        text
+                        type="primary"
+                        title="使用提示后，本题不计入独立答对"
+                        :loading="hint?.loading"
+                        :disabled="busy || !hint || !!hint.text"
+                        @click="hint?.request()"
+                    >
+                        <template #icon><Lightbulb :size="17" /></template>{{ hint?.text ? "已获取提示" : "平台提示" }}
+                    </NButton>
+                    <NButton text type="primary" :disabled="busy || recovering || !!pending" @click="run(openDrill)">
+                        <template #icon><Sparkles :size="17" /></template>AI 加练
+                    </NButton>
+                </div>
                 <NButton v-if="submitted" class="sheet-hint" text :disabled="busy" @click="showReview(false)">
                     <template #icon><ChevronLeft :size="18" /></template>返回本轮结果
                 </NButton>
@@ -211,6 +230,7 @@
                 </NButton>
             </template>
             <template #before>
+                <NAlert v-if="hint?.error && !error" type="warning">{{ hint.error }}</NAlert>
                 <NAlert v-if="error" type="warning">{{ error }}</NAlert>
                 <p v-if="submitted">
                     本卷答对 {{ task.attempts.filter((a) => a.correct).length }} / {{ task.questions.length }}；独立答对
@@ -258,5 +278,11 @@
         gap: 12px;
         color: var(--pine);
         font-size: 16px;
+    }
+    .practice-tools {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        margin-right: auto;
     }
 </style>

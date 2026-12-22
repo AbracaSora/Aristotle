@@ -104,5 +104,5 @@ export function usePlatformHint(
             if (slot.value === control.value) slot.value = undefined;
         });
     }
-    return text;
+    return control;
 }

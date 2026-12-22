@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import type { Round, RoundQuestionData } from "./features/records/roundTypes";
+    import { legacyTutor, type LegacyContext } from "./components/legacyTutor";
     import { createHintSlot, platformHint } from "./components/platformHint";
     import { provide, defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
     import { NConfigProvider, NLayout, NButton, NAlert, NSelect, NModal, NInput, zhCN } from "naive-ui";
@@ -121,6 +122,7 @@
     const page = ref("学习地图");
     const sidebarExpanded = ref(false);
     const lesson = shallowRef<Lesson>();
+    provide(legacyTutor, shallowRef<LegacyContext>());
     provide(platformHint, createHintSlot());
 
     function homePage() {

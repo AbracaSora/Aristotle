@@ -2,8 +2,9 @@
     import { isConflict } from "../../api";
     import { onMounted, ref, shallowRef } from "vue";
     import { NAlert, NButton, NSkeleton } from "naive-ui";
+    import LegacyPractice from "./LegacyPractice.vue";
     import MasteryPractice from "./MasteryPractice.vue";
-    import { openPreset, type PresetTask, type CourseProgress, type CourseCall } from "./course";
+    import { openPreset, type LegacyTask, type PresetTask, type CourseProgress, type CourseCall } from "./course";
 
     const props = defineProps<{
         account: string;
@@ -13,11 +14,12 @@
         unlocked?: string[];
         syncing?: boolean;
     }>();
-    const emit = defineEmits<{ changed: []; back: []; results: [visible: boolean] }>();
+    const emit = defineEmits<{ drill: []; changed: []; back: []; results: [visible: boolean] }>();
 
     const sheet = shallowRef<PresetTask>();
     const error = ref("");
     async function open() {
+        sheet.value = undefined;
         error.value = "";
         try {
             sheet.value = await openPreset(props.call, props.knowledgeId);
@@ -30,8 +32,20 @@
 </script>
 <template>
     <section class="practice-stage" aria-label="课程预设练习">
+        <LegacyPractice
+            :knowledge-id="knowledgeId"
+            v-if="sheet?.policy_version === 'mastery-v3'"
+            :initial="sheet as LegacyTask"
+            :call="call"
+            :syncing="syncing"
+            :unlocked="unlocked"
+            @changed="emit('changed')"
+            @reload="open"
+            @results="emit('results', $event)"
+            @back="emit('back')"
+        />
         <MasteryPractice
-            v-if="sheet"
+            v-else-if="sheet"
             :account="account"
             :initial="sheet"
             :progress="progress"
@@ -39,6 +53,7 @@
             :syncing="syncing"
             :call="call"
             :knowledge-id="knowledgeId"
+            @drill="emit('drill')"
             @changed="emit('changed')"
             @results="emit('results', $event)"
             @back="emit('back')"

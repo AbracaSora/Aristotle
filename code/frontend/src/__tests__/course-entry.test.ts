@@ -49,8 +49,8 @@ describe("知识点统一入口", () => {
         expect(call.mock.calls[0][0]).toBe("/tasks");
         expect(call).toHaveBeenCalledTimes(1);
     });
-    it("新版空卷和带续做字段的旧卷都不能开始", async () => {
-        for (const policy_version of ["mastery-v4", "mastery-v3", "mastery-v2", undefined]) {
+    it("新版空卷和未知版本都不能开始", async () => {
+        for (const policy_version of ["mastery-v4", "mastery-v5", "mastery-v2", undefined]) {
             const questions = policy_version === "mastery-v4" ? [] : task.questions;
             const call = vi
                 .fn()
@@ -60,6 +60,33 @@ describe("知识点统一入口", () => {
             );
             expect(call).toHaveBeenCalledTimes(1);
         }
+    });
+    it("旧卷按下一题续做，缺失或无效题号不可重开", async () => {
+        const old = { ...task, policy_version: "mastery-v3" };
+        const resumed = { ...old, next_question_key: "q" };
+        const call = vi
+            .fn()
+            .mockResolvedValueOnce(resumed)
+            .mockResolvedValueOnce(old)
+            .mockResolvedValueOnce({ ...old, next_question_key: "missing" });
+        expect(await openPreset(call, "stack")).toEqual(resumed);
+        await expect(openPreset(call, "stack")).rejects.toThrow("续做");
+        await expect(openPreset(call, "stack")).rejects.toThrow("续做");
+        expect(call).toHaveBeenCalledTimes(3);
+    });
+    it("旧卷已全部作答才进入复习，复习卷可从未答题继续", async () => {
+        const base = { ...task, policy_version: "mastery-v3", questions: [...task.questions, { key: "q2" }] };
+        const partial = { ...base, attempts: [{ question_key: "q" }], next_question_key: "q2" };
+        const finished = { ...base, attempts: [...partial.attempts, { question_key: "q2" }], next_question_key: null };
+        const call = vi
+            .fn()
+            .mockResolvedValueOnce(finished)
+            .mockResolvedValueOnce({ ...partial, id: "review" });
+        expect(await openPreset(call, "stack")).toMatchObject({ id: "review", next_question_key: "q2" });
+        expect(call.mock.calls[1]).toEqual(["/tasks/t/retry-preset", "POST"]);
+        const incomplete = vi.fn().mockResolvedValue({ ...partial, next_question_key: null });
+        await expect(openPreset(incomplete, "stack")).rejects.toThrow("续做");
+        expect(incomplete).toHaveBeenCalledTimes(1);
     });
     it("拒绝旧任务结构，不拼接诊断题", async () => {
         const call = vi.fn().mockResolvedValue({ questions: [{ key: "other" }] });

@@ -216,14 +216,14 @@ test("桌面知识点简介整体垂直居中，返回导航保留在顶部", as
     }
 });
 
-test("普通卷仅本题答疑可获取平台提示，失败可重试，换题后不串题", async ({ page }) => {
+test("普通卷与本题答疑共用平台提示，失败可重试，换题后不串题", async ({ page }) => {
     await openIntro(page, "hint-check");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const hint = button("获取本题提示");
     const sheet = page.locator(".mastery");
     await button("开始练习").click();
     await expect(sheet.locator("legend")).toBeVisible();
-    await expect(sheet.getByRole("button", { name: /平台提示|获取本题提示/ })).toHaveCount(0);
+    await expect(button("平台提示")).toBeEnabled();
     await button("打开学习助手").click();
     const chat = page.locator(".tutor");
     await expect(chat).toContainText("不计入独立答对");

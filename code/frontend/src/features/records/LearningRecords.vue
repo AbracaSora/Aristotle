@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { computed, onMounted, onUnmounted, ref } from "vue";
-    import { NButton, NAlert } from "naive-ui";
+    import { NButton, NAlert, NTag } from "naive-ui";
     import { RefreshCw } from "lucide-vue-next";
     import { createRequestId } from "../../requestId";
     import { ApiError } from "../../api";
@@ -216,11 +216,29 @@
                             · {{ new Date(row.submitted_at * 1000).toLocaleString("zh-CN") }}</strong
                         ><span>{{ expanded === row.id ? "收起" : "查看题目" }}</span>
                     </button>
-                    <p>
-                        独立结果 {{ row.corrections.independent_correct }}/{{ row.total }} · 必需订正
-                        {{ row.corrections.corrected }}/{{ row.corrections.required }} · 提示补证
-                        {{ row.corrections.hint_supplemented }}/{{ row.corrections.optional_hint_total }}
-                    </p>
+                    <div class="round-result">
+                        <NTag
+                            v-if="row.source === 'final_test'"
+                            round
+                            :bordered="false"
+                            size="small"
+                            :type="row.passed === true ? 'success' : row.passed === false ? 'warning' : 'default'"
+                        >
+                            {{ row.passed === true ? "已掌握" : row.passed === false ? "本卷未通过" : "暂无结果" }}
+                        </NTag>
+                        <span v-else-if="row.source === 'personal_practice'">已提交 {{ row.total }} 题</span>
+                        <template v-else>
+                            <span>独立答对 {{ row.corrections.independent_correct }}/{{ row.total }}</span>
+                            <span v-if="row.corrections.required"
+                                >已订正 {{ row.corrections.corrected }}/{{ row.corrections.required }}</span
+                            >
+                            <span v-if="row.corrections.optional_hint_total"
+                                >提示补证 {{ row.corrections.hint_supplemented }}/{{
+                                    row.corrections.optional_hint_total
+                                }}</span
+                            >
+                        </template>
+                    </div>
                     <div v-if="expanded === row.id">
                         <NAlert v-if="detailError" type="error"
                             >{{ detailError }} <NButton @click="expand(row)">重试详情</NButton></NAlert
@@ -241,6 +259,15 @@
     </div>
 </template>
 <style scoped>
+    .round-result {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        margin-top: 8px;
+        font-size: 14px;
+        color: #48655c;
+        font-variant-numeric: tabular-nums;
+    }
     .round-toggle {
         display: flex;
         justify-content: space-between;

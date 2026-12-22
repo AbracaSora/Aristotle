@@ -104,9 +104,30 @@ export function requireMasteryTask(task: PresetTask) {
     return task;
 }
 
+export interface LegacyTask extends PresetTask {
+    policy_version: "mastery-v3";
+    next_question_key: string | null;
+}
+
+function requireLegacy(task: PresetTask): LegacyTask {
+    if (task?.policy_version !== "mastery-v3" || !task.id || !task.questions?.length || !Array.isArray(task.attempts))
+        throw new Error("旧版练习数据异常，请重新加载。");
+    const done = new Set(task.attempts.map((a) => a.question_key));
+    const next = task.questions.find((q) => !done.has(q.key))?.key ?? null;
+    if (!("next_question_key" in task) || task.next_question_key !== next)
+        throw new Error("练习续做位置异常，请重新加载。");
+    return task as LegacyTask;
+}
+
+export async function retryLegacy(call: CourseCall, id: string) {
+    return requireLegacy(await requestRetry(call, id));
+}
+
 export async function openPreset(call: CourseCall, knowledgeId: string) {
     const task = await call<PresetTask>("/tasks", "POST", { mode: "practice", knowledge_id: knowledgeId });
-    return requireMasteryTask(task);
+    if (task?.policy_version !== "mastery-v3") return requireMasteryTask(task);
+    const old = requireLegacy(task);
+    return old.next_question_key === null ? retryLegacy(call, old.id) : old;
 }
 
 // 试卷摘要与试卷详情
@@ -131,5 +152,9 @@ export interface Paper extends PaperRef {
 }
 
 export async function retryPreset(call: CourseCall, taskId: string) {
-    return requireMasteryTask(await call<PresetTask>("/tasks/" + taskId + "/retry-preset", "POST"));
+    return requireMasteryTask(await requestRetry(call, taskId));
+}
+
+function requestRetry(call: CourseCall, taskId: string) {
+    return call<PresetTask>("/tasks/" + taskId + "/retry-preset", "POST");
 }

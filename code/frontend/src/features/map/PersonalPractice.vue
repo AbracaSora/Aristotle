@@ -17,7 +17,13 @@
         feedback: CourseFeedback[];
         error?: { message: string } | null;
     }
-    const props = defineProps<{ call: CourseCall; knowledgeId: string; taskId?: string; questionKey?: string }>();
+    const props = defineProps<{
+        call: CourseCall;
+        knowledgeId: string;
+        taskId?: string;
+        questionKey?: string;
+        fromPractice?: boolean;
+    }>();
     const emit = defineEmits<{ changed: []; abandoned: []; back: []; ready: [] }>();
     const row = ref<Practice>();
     const checked = ref(false);
@@ -183,7 +189,8 @@
 </script>
 <template>
     <section class="drill" :class="{ 'practice-session': sheet }">
-        <h3 v-if="!taskId && !sheet">个人 AI 加练</h3>
+        <NSpin v-if="fromPractice && !checked && !error && !sheet" description="正在读取加练进度…" />
+        <h3 v-else-if="!taskId && !sheet">个人 AI 加练</h3>
         <p
             v-if="resumed && (row?.status === 'ready' || row?.status === 'generating')"
             role="status"
@@ -223,7 +230,7 @@
             :filled="new Set(row.feedback.map((answer) => answer.question_key))"
             :index="index"
             :feedback="feedback"
-            :hint="hint"
+            :hint="hint?.text"
             :disabled="busy || !!pending"
             @move="index = $event"
         >
@@ -294,7 +301,7 @@
             >结束本轮{{ taskId ? "变式" : "加练" }}</NButton
         >
         <button v-if="!taskId && !sheet" type="button" class="lesson-back" @click="emit('back')">
-            <ArrowLeft :size="16" />返回知识点简介
+            <ArrowLeft :size="16" />{{ fromPractice ? "返回练习" : "返回知识点简介" }}
         </button>
     </section>
 </template>

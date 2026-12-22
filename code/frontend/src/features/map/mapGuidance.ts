@@ -11,10 +11,13 @@ export function practiceAction(row?: CourseProgress) {
 
 export function practiceHint(row?: CourseProgress) {
     if (!row || !canPractice(row) || row.completed_count < row.total_count) return "";
-    if (row.prerequisite_qualified && row.status !== "mastered" && row.ai_test_eligible) {
-        return "已满足先修要求，通过最终小测即可掌握";
+    if (row.status === "mastered") return "";
+    if (row.ai_test_eligible) {
+        if (row.prerequisite_qualified === false) return "可参加小测，独立通过即可满足先修要求";
+        return "已取得小测资格，通过最终小测即可掌握";
     }
-    return goal(row);
+    if (needsCorrection(row)) return row.prerequisite_qualified ? "先修已达标，订正错题后可参加小测" : goal(row);
+    return "";
 }
 
 // 先修标签与可达路径

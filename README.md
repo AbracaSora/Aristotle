@@ -1,6 +1,6 @@
 # Aristotle 408
 
-[团队交接与运行方法](docs/software/student_backend_handoff.md) · [更新日志](CHANGELOG.md) · [接口文档](docs/software/backend_api.md) · [测试与部署](tests/run_checks.md) · [安全对照](docs/software/security_baseline.md)
+[团队交接与运行方法](docs/software/student_backend_handoff.md) · [更新日志](docs/software/CHANGELOG.md) · [接口文档](docs/software/backend_api.md) · [测试与部署](tests/run_checks.md) · [安全对照](docs/software/security_baseline.md)
 
 Aristotle 408 帮助学生按知识点练习计算机考研四科。学生在地图上自主选点，完成练习、订正与小测，在学习记录中按轮回看作答。学习助手可按授权查阅本人的进度或笔记。
 
@@ -47,7 +47,7 @@ uv run python scripts/run_learning_space.py
 
 ### 学习记录更新（2026-12-16）
 
-[查看全部更新，包括学习地图、预设练习、小测和后端改动](CHANGELOG.md)
+[查看全部更新，包括学习地图、预设练习、小测和后端改动](docs/software/CHANGELOG.md)
 
 统计区去掉了多余的外框，认知分布与正确率并排展示，点击科目可查看章节表现。作答记录仍在统计下方，页首新增带条数的直达入口。题目默认只显示对错图标和一行题干，展开后可查看时间、标签、答案和解析，也可直接反馈问题。
 

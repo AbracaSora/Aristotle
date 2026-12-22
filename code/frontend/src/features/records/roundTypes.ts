@@ -16,6 +16,7 @@ export interface Round {
     id: string;
     knowledge_name: string;
     source: string;
+    passed?: boolean;
     submitted_at: number;
     total: number;
     correct: number;

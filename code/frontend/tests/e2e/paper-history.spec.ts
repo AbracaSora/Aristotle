@@ -408,15 +408,20 @@ test("小测交卷冲突后只读结果，同步断线可手动刷新且不重�
     await page.route("**/ai-tests/*/submit", async (route) => {
         writes++;
         expect((await route.fetch()).ok()).toBeTruthy();
-        await route.fulfill({ status: 409, json: { error: { message: "试卷已在另一窗口提交" } } });
+        await route.fulfill({
+            status: 409,
+            json: { error: { message: "已提交试卷不能修改，重试必须使用原 submission_id 与原内容" } },
+        });
     });
     await page.route("**/ai-tests/*", (r) => r.fulfill({ status: 503, json: {} }), { times: 3 });
     await paper.getByRole("button", { name: "提交整卷" }).click();
     await page.getByRole("button", { name: "确认交卷" }).click();
     await expect(paper).toContainText("未能同步最新试卷", { timeout: 10000 });
+    await expect(paper).not.toContainText("submission_id");
     await expect(paper.getByRole("button", { name: "重试提交" })).toBeDisabled();
     await paper.getByRole("button", { name: "刷新试卷" }).click();
     await expect(paper.getByRole("heading", { name: /小测结果/ })).toBeVisible();
+    await expect(paper).toContainText("已为你同步最新结果");
     expect(writes).toBe(1);
 });
 
@@ -462,7 +467,9 @@ test("从地图返回和刷新后恢复同一卷的题号与选择", async ({ pa
     await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     const point = page.locator(".curriculum-node").filter({ has: page.getByText("线性结构基础", { exact: true }) });
     await point.locator(".point-toggle").click();
-    await expect(point).toContainText("「继续学习」重练预设题，保留小测进度。");
+    await expect(point).toContainText("已取得小测资格，通过最终小测即可掌握");
+    await expect(point.getByRole("button", { name: "继续小测" })).toBeEnabled();
+    await expect(point.locator(".n-select")).toContainText("已答 1/6");
     await point.getByRole("button", { name: "继续学习" }).click();
     await page.getByRole("button", { name: "继续练习", exact: true }).click();
     await expect(page.getByText("本轮练习已完成")).toBeVisible();

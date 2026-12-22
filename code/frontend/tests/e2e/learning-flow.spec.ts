@@ -25,7 +25,7 @@ test("学生在地图直接练习、请求本题答疑和平台提示并返回�
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("打开学习助手").click();
     await expect(assistant.getByRole("group", { name: "快捷提问" }).getByRole("button")).toHaveCount(4);
-    await expect(practice.getByRole("button", { name: /问助手|平台提示/ })).toHaveCount(0);
+    await expect(practice.getByRole("button", { name: /问助手|获取本题提示/ })).toHaveCount(0);
     const input = assistant.getByRole("textbox");
     await input.fill("能提示第一步吗？");
     const sent = page.waitForRequest("**/learning-assistant");
@@ -220,7 +220,11 @@ test("手机列表与地图切换，键盘作答后从地图继续未完成练�
     await expect(current).toContainText("线性结构基础");
     const resume = current.getByRole("button", { name: /^(开始|继续)学习$/ });
     await expect(resume).toBeVisible();
-    await expect(current.locator(".waymark")).toHaveCount(0);
+    // 整卷草稿只记录上次学习位置，正式进度要等交卷后才更新。
+    await expect(current.locator(".waymark")).toHaveText("上次学习");
+    await expect(page.locator(".curriculum-node .waymark")).toHaveCount(1);
+    await expect(current.locator(".point-progress")).toHaveCount(0);
+    await expect(current).not.toContainText("已答 1/12");
     await expect(current.locator(".point-toggle")).toHaveCount(0);
     await expect(current.locator(".point-details")).toHaveCount(0);
     await expect(current).not.toContainText("最近答对");

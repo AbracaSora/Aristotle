@@ -31,7 +31,7 @@
 
 个人 AI 加练复用普通卷的题号和翻题布局，仍按题提交。右上角「返回」只退出页面，重新进入时恢复在途加练。「结束本轮加练」才调用放弃接口。
 
-地图点选、高亮与定位不会创建任务。当前界面用 `knowledge_id` 申请普通练习，按取得的 `policy_version` 展示。新版允许整卷草稿与提交，不要求 `next_question_key`。新版即使收到该键为空也不会自动重开。旧版根据该键续做，显式为 `null` 时进入复习，缺少该键时提示重新加载。交卷、变式和小测后重新拉取共享进度。知识点掌握后没有待订正状态。旧版交互见 [当时的接口记录](https://github.com/AbracaSora/Aristotle/blob/6ccb785/docs/software/backend_api.md)。
+地图点选、高亮与定位不会创建任务。当前界面用 `knowledge_id` 申请普通练习，按取得的 `policy_version` 展示。新版允许整卷草稿与提交，不要求 `next_question_key`。新版即使收到该键为空也不会自动重开。旧版 `mastery-v3` 根据该键续做，向 `POST /tasks/{id}/attempts` 逐题提交。该键显式为 `null` 且全部已答时再次进入调用 `retry-preset` 复习。缺失或与作答记录不符时提示重新加载。交卷、变式和小测后重新拉取共享进度。知识点掌握后没有待订正状态。旧版预设题答疑从 `GET /retrieval/sources` 筛选允许外发的公共资料，提交 `POST /explanations`，作答后附带 `attempt_id`。新版答疑仍使用 `POST /learning-assistant`。旧版交互见 [当时的接口记录](https://github.com/AbracaSora/Aristotle/blob/6ccb785/docs/software/backend_api.md)。
 
 ## 学习流程联调注意事项
 
@@ -44,7 +44,7 @@
 | 判断能否进入下一步 | `progress-detail` 的 latest_correct_count 表示原分，independent_correct_count 表示本卷独立答对数。correction_question_keys 为剩余错题，supplemental_question_keys 为可独立补证的提示题。永久资格看 prerequisite_qualified、ai_test.eligible 和通过卷，历史普通卷依据见 qualification_papers。 |
 | 小测生成失败 | 新版按 test_id 轮询失败原因。失败只保留任务回执，原 request_id 重放同一失败，新请求可重用正式卷号，排除最近有效卷的题干。普通重开或取得掌握后未交变式终止，原有已交记录仍可回看。 |
 | 长任务预算 | 最终小测、个人加练、变式和整体报告共用 `long_generation`。默认单次 120 秒、含排队总预算 240 秒。兼容环境变量 `ARISTOTLE_FINAL_TEST_TIMEOUT`、`ARISTOTLE_FINAL_TEST_BUDGET`。任务创建时保存截止时间，排队占用预算。到期后预留 30 秒保存结果，不能用来继续调用模型。调大时限不延长在途任务。 |
-| 统一学习记录 | `GET /learning-records` 按轮分页，`GET /learning-records/{round_id}` 展开。加练逐题提交后可查，变式归原题。 |
+| 统一学习记录 | `GET /learning-records` 按轮分页，小测使用该轮 `passed` 显示结果，`GET /learning-records/{round_id}` 展开。加练逐题提交后可查，变式归原题。 |
 | 报告和答疑 | `POST /me/learning-report` 仅传 request_id，返回 202。查询 `GET /me/learning-report/jobs/{job_id}`，成功后读 `GET /me/learning-report`。聊天用 `POST /learning-assistant`，模型可按授权调用只读工具。 |
 | 资料 | `POST /material-imports/selected` 或 `POST /material-imports/pdf/selected` 至少传一个 targets 值。授权向量化后需运行 import_worker 或 model_jobs 消费队列。按用途选 embedding、explanation 或 practice。 |
 
@@ -72,7 +72,7 @@
 
 ## 平台提示
 
-新版普通练习和个人 AI 加练共用「学习助手 → 本题答疑 → 获取本题提示」。该按钮只调用下方对应的提示接口，不发送聊天内容。知识点对话、已提交题目回看、变式和最终小测不显示此操作。
+新版普通练习和个人 AI 加练共用「学习助手 → 本题答疑 → 获取本题提示」。普通卷还可直接点「平台提示」，与助手共享本题提示状态。两个入口只调用下方对应的提示接口，不发送聊天内容。知识点对话、已提交题目回看、变式和最终小测不显示此操作。
 
 普通卷交卷前、个人加练逐题提交前可获取提示。成功提示才计入独立证据和画像计算。学生与助手的自由对话不计入提示。
 

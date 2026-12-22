@@ -32,11 +32,7 @@ export function unlocks(lesson: Lesson, rows: CourseProgress[]) {
 }
 
 export function needsCorrection(row: CourseProgress) {
-    return (
-        row.completed_count >= row.total_count &&
-        row.prerequisite_qualified === false &&
-        row.latest_correct_count < row.required_correct_count
-    );
+    return row.status === "completed" && row.completed_count >= row.total_count && row.ai_test_eligible === false;
 }
 
 // 仅恢复当前目录中仍可练习的上次学习位置
@@ -46,11 +42,11 @@ export function resumePoint(catalog: Lesson["catalog"], progress: ProgressTable,
 
 export function goal(row: CourseProgress) {
     const remaining = Math.max(0, row.total_count - row.completed_count);
-    const missing = Math.max(0, row.required_correct_count - row.latest_correct_count);
     if (!row.total_count) return "暂时没有练习题";
-    if (remaining) return `还剩 ${remaining} 题，完成全部练习且答对至少 ${row.required_correct_count} 题可满足先修要求`;
+    if (remaining) return `还剩 ${remaining} 题`;
     if (row.prerequisite_qualified) return "已满足先修要求";
-    return missing ? `再订正 ${missing} 题可满足先修要求` : "查看最新课程进度";
+    if (row.prerequisite_qualified === false) return "先修未达标，查看错题与提示补证";
+    return "查看最新课程进度";
 }
 
 // 科目显示名称

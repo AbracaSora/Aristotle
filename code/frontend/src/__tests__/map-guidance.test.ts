@@ -50,9 +50,9 @@ it("地图未做完时不展示剩余题数和先修门槛", () => {
     expect(practiceHint({ ...partial, completed_count: 2, latest_correct_count: 2 })).toBe("");
 });
 
-it("小测通过仍可待订正，先修达标后才转为复习", () => {
-    expect(practiceAction(passed)).toBe("订正练习");
-    expect(practiceHint(passed)).toContain("再订正 1 题");
+it("小测通过后不再提示订正", () => {
+    expect(practiceAction(passed)).toBe("复习");
+    expect(practiceHint(passed)).toBe("");
     expect(resumePoint(catalog, { a: passed }, "a")?.point).toBe(a);
     expect(practiceAction(qualified)).toBe("复习");
     expect(resumePoint(catalog, { a: qualified }, "a")?.point).toBe(a);
@@ -102,4 +102,15 @@ it("已开放显示全部先修，未解锁只显示服务端确认未达标的�
         { id: "b", qualified: false },
     ]);
     expect(prerequisiteTags(point, {})).toEqual([]);
+});
+
+it("原分不能代替独立答对数或后端小测资格", () => {
+    const done: CourseProgress = { ...row, status: "completed", completed_count: 3, latest_correct_count: 2 };
+    expect(practiceAction(done)).toBe("订正练习");
+    expect(practiceHint(done)).toContain("补证");
+    expect(practiceHint({ ...done, latest_correct_count: 1 })).toBe(practiceHint(done));
+    expect(practiceHint({ ...done, prerequisite_qualified: true })).toContain("错题");
+    const eligible = { ...done, ai_test_eligible: true };
+    expect(practiceAction(eligible)).toBe("继续学习");
+    expect(practiceHint(eligible)).toContain("可参加小测");
 });

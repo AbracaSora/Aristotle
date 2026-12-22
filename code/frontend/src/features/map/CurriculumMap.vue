@@ -229,7 +229,6 @@
     }
 
     // 练习入口与旗帜选择
-    const repeatHint = "「继续学习」重练预设题，保留小测进度。";
     let returnPoint = "";
     function start(id: string, paperEntry?: Lesson["paperEntry"]) {
         const location = locations.value.get(id);
@@ -565,8 +564,7 @@
                                 >前往解锁</NButton
                             >
                         </div>
-                        <p v-if="correction" class="goal">{{ hint }}</p>
-                        <p v-else-if="completed && action === '继续学习'" class="repeat-note">{{ repeatHint }}</p>
+                        <p v-if="hint" :class="correction ? 'goal' : 'repeat-note'">{{ hint }}</p>
                         <NCollapseTransition v-if="expandable" :show="expanded === p.id">
                             <div class="point-details">
                                 <span v-if="tags.length">{{ action ? "先修知识" : "待达标的先修知识" }}</span>
@@ -616,8 +614,7 @@
                 /></NButton>
                 <h2 ref="sheetTitle">{{ current.point.name }}</h2>
                 <p>{{ statusText(selected) }}</p>
-                <p v-if="current.completed && current.action === '继续学习'">{{ repeatHint }}</p>
-                <p v-else-if="current.hint">{{ current.hint }}</p>
+                <p v-if="current.hint">{{ current.hint }}</p>
                 <p v-if="current.target">
                     先学「{{ current.target.chapter.name }}」中的「{{ current.target.point.name }}」。
                 </p>
