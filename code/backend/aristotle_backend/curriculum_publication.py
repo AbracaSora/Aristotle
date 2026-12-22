@@ -17,12 +17,12 @@ from .db import (
     Graph,
     LearningScope,
     PresetSet,
-    Question,
     StandardQuestion,
     SystemSetting,
     TaskProgress,
 )
 from .publication_access import check_open_practice, preserve_access
+from .question_rows import QuestionRows
 
 SUBJECT_IDS = {"data-structures", "computer-organization", "operating-systems", "computer-networks"}
 
@@ -148,15 +148,15 @@ def validate_preset_questions(p, catalog):
             raise ValueError("预设题必须存在、已发布且主知识点匹配")
 
 
-def validate_question(db, q, catalog, demo):
-    row = db.get(Question, q.key)
+def validate_question(rows, q, catalog, demo):
+    row = rows.items.get(q.key)
     if not row or row.status != "published" or q.review_status != "published":
         raise ValueError("未审核发布题不能进入预设集合")
     if not demo and (row.dataset == "demo-seed" or q.dataset == "demo-seed"):
         raise ValueError("正式课程不能发布演示题；演示导入必须显式启用")
     validate_question_references(q, catalog)
     validate_frozen_question(q, row)
-    old = db.get(StandardQuestion, q.key)
+    old = rows.frozen.get(q.key)
     if old and old.data != q.model_dump(mode="json"):
         raise ValueError("已有题目元数据不可覆盖，请发布新题目版本")
 
@@ -229,7 +229,7 @@ def persist_points(db, body, catalog, now):
     db.flush()
 
 
-def persist_snapshots(db, body, catalog):
+def persist_snapshots(db, body, catalog, rows):
     points, questions = catalog.points, catalog.questions
     for p in points.values():
         preset = p.preset_set
@@ -246,7 +246,7 @@ def persist_snapshots(db, body, catalog):
                 )
             )
     for q in questions.values():
-        if not db.get(StandardQuestion, q.key):
+        if q.key not in rows.frozen:
             db.add(StandardQuestion(key=q.key, data=q.model_dump(mode="json")))
     setting = db.get(SystemSetting, "curriculum-tags")
     if not setting:
@@ -315,12 +315,13 @@ def persist_catalog(db, body: CurriculumPublication, *, demo=False, now=None):
     validate_graph(
         [{"id": p.id, "name": p.name, "prerequisites": p.prerequisite_ids} for p in catalog.points.values()]
     )
+    rows = QuestionRows.load(db, list(catalog.questions))
     for question in catalog.questions.values():
-        validate_question(db, question, catalog, demo)
+        validate_question(rows, question, catalog, demo)
     persist_graph(db, body, catalog)
     persist_hierarchy(db, catalog)
     persist_points(db, body, catalog, now)
-    persist_snapshots(db, body, catalog)
+    persist_snapshots(db, body, catalog, rows)
 
 
 def validate_question_references(q, catalog):

@@ -236,3 +236,24 @@ def test_diagnostic_supplement_validates_each_question(change, message):
     question = json.loads(path.read_text().splitlines()[0])
     with pytest.raises(ValueError, match=message):
         validate_resource_question(question | change, {"DS-stack"})
+
+
+def test_resource_publication_batches_question_reads(app):
+    from sqlalchemy import event
+
+    reads = []
+
+    def record(_connection, _cursor, statement, *_args):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select") and (" from questions " in sql or " from standard_questions " in sql):
+            reads.append(sql)
+
+    event.listen(app.state.engine, "before_cursor_execute", record)
+    try:
+        for expected in (650, 0):
+            reads.clear()
+            assert import_resource_demo(app.state.sessions)["inserted_questions"] == expected
+            # Two chunks of up to 500 keys, at most six lookups each for both versioned tables.
+            assert 0 < len(reads) <= 12
+    finally:
+        event.remove(app.state.engine, "before_cursor_execute", record)

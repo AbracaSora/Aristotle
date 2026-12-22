@@ -7,6 +7,10 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## 课程题目发布复审
+
+- SM-119　[资源导入](../../code/backend/aristotle_backend/resource_seed.py)和[课程发布](../../code/backend/aristotle_backend/curriculum_publication.py)重复逐题查库。按版本键每批最多读 500 条，复用当前事务读到的版本快照。保留正式发布拒绝演示题、重复 ID 检查、冻结内容校验和整批事务。复核首次及重复导入的查询上限，原有作答保留、版本冲突和非法发布回归见[质量记录](code_quality.md#演示题库导入开销)。
+
 ## 后端验收用例复审
 
 - SM-118　通用请求合法不保证符合新版业务规则。增加[小测配比边界](../../tests/unit/test_cases.md)和[后端场景 I06 至 I09](../../tests/integration/test_cases.md)。以相同总分、不同错误维度比较两份重练卷，用受控模型核对七个演示点的小测配比和掌握凭证。另查已有会话跨迁移保留，以及有登录审计时禁止直接降级删表。
