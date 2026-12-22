@@ -182,3 +182,18 @@ def rich_bank(curriculum, app):
         publish_curriculum(db, CurriculumPublication.model_validate(data))
         db.commit()
     return data
+
+
+@pytest.fixture
+def scripted(app, provider):
+    requests, replies = [], []
+
+    def reply(request):
+        data = json.loads(request.content)
+        requests.append(data)
+        value = replies.pop(0)
+        message = value(data) if callable(value) else value
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    app.state.model_transport = httpx.MockTransport(reply)
+    return requests, replies

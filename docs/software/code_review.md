@@ -7,6 +7,10 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## 助手资料检索复审
+
+- SM-122　原答疑工具只查关键词。接入向量后，初次实测中缓存和调度问题多引用了栈笔记。[检索实现](../../code/backend/aristotle_backend/tutor_retrieval.py)只允许混合排序首位仅凭语义入选，后续片段须有关键词支持。复测同一组 8 个问题符合预期。另验外部查询授权、向量请求期间撤权及切换服务，见[回归用例](../../tests/integration/curriculum/test_tutor_retrieval.py)。真实学生讲义上的召回率仍待独立评估。
+
 ## 课程题目发布复审
 
 - SM-121　负责人决定先将待审题包用于正式课程。[发布入口](../../code/backend/aristotle_backend/bank_release.py)要求显式核对摘要，单独冻结版本并保留待审来源。发布前核对用户、资料、答题、小测及备份可恢复性。正式发布保持拒绝演示题的校验。SM-120 的人工审题工作仍待完成。

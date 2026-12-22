@@ -2,7 +2,6 @@
 
 import json
 
-import httpx
 import pytest
 from aristotle_backend.db import Material, ModelCall
 from sqlalchemy import select
@@ -20,21 +19,6 @@ def tool(name, key="one", **kwargs):
         "type": "function",
         "function": {"name": name, "arguments": json.dumps(kwargs)},
     }
-
-
-@pytest.fixture
-def scripted(app, provider):
-    requests, replies = [], []
-
-    def reply(request):
-        data = json.loads(request.content)
-        requests.append(data)
-        value = replies.pop(0)
-        message = value(data) if callable(value) else value
-        return httpx.Response(200, json={"choices": [{"message": message}]})
-
-    app.state.model_transport = httpx.MockTransport(reply)
-    return requests, replies
 
 
 def tool_names(payload):

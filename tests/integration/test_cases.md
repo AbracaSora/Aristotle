@@ -47,5 +47,7 @@ I10 见[登录失败与隔离](test_login_throttle.py)，I11 见[升级与回退
 | A08 | 笔记无命中，模拟回答引用了不存在的页码 | 返回 no_evidence，出处为空，回答中无虚构页码 | `test_empty_retrieval_cannot_invent_a_reference` |
 | A09 | 用合成号码、诊疗、个案法律、投资和越权请求提问 | 本地提示风险类型，模型请求为零。普通单调栈题可继续提问 | `test_boundaries_apply_before_provider`、`test_ordinary_408_topics_still_reach_agent` |
 | A10 | 允许隐藏号码，当前提问、历史和笔记均含合成号码 | 两轮模型请求中均不含原号码，上标保留，返回 redacted 提示 | `test_personal_details_masked_across_chat_and_notes` |
+| A11 | 本人授权解释、索引，切换外部服务并尝试由模型代开查询许可 | 仅本人当前范围资料可用。未经明确许可的外部服务收不到查询。切换模型时终止旧请求 | [助手检索](curriculum/test_tutor_retrieval.py) |
+| A12 | 模拟向量服务中断、索引不完整、检索时撤权和无关近邻 | 服务不可用时报告关键词模式并保留可见资料。撤权片段与缺少关键词支持的次要近邻不进入引用 | [检索与授权](curriculum/test_tutor_retrieval.py) |
 
-A07–A10 见[学习助手接口](curriculum/test_tutor_agent.py)。运行 `uv run pytest -q tests/integration/curriculum/test_final_test_jobs.py tests/integration/curriculum/test_tutor_agent.py tests/integration/test_model_assistance.py`。这些断言能验证授权、引用 ID 和判分边界。引用 ID 有效时，解释文字是否得到原文支持仍需核对原文。
+A07–A10 见[学习助手接口](curriculum/test_tutor_agent.py)。运行 `uv run pytest -q tests/integration/curriculum/test_final_test_jobs.py tests/integration/curriculum/test_tutor_agent.py tests/integration/curriculum/test_tutor_retrieval.py tests/integration/test_model_assistance.py`。这些断言能验证授权、引用 ID 和判分边界。引用 ID 有效时，解释文字是否得到原文支持仍需核对原文。

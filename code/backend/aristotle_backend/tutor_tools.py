@@ -10,10 +10,10 @@ from .providers import ProviderFailure, fingerprint
 from .record_history import statistics, timeline
 from .record_model import authorize
 from .record_summary import bounded_timeline
-from .retrieval import keyword_search
 from .schemas import Input, Text
 from .source_units import SourceScope, SourceUnit
 from .tutor_boundary import mask, masked_content
+from .tutor_retrieval import Notes, TutorSearch
 
 
 class NoArguments(Input):
@@ -21,7 +21,7 @@ class NoArguments(Input):
 
 
 class MaterialQuery(Input):
-    query: Text = Field(max_length=120, description="本知识点的检索关键词，尽量简短")
+    query: Text = Field(max_length=120, description="当前概念的简短问题或检索词，不含个人信息")
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ class TutorScope:
     cutoff: float
     masked: bool = field(default=False, init=False)
     excerpts: list[SourceUnit] = field(default_factory=list, init=False)
+    retrieval: TutorSearch = field(default_factory=TutorSearch, init=False)
 
     def available(self, body):
         if not self.point:
@@ -66,7 +67,9 @@ class TutorScope:
             )
         if body.include_materials:
             tools["search_materials"] = ReadTool(
-                "按关键词查本人授权用于解释的本点和所属章节笔记，返回片段及出处。", self.search, MaterialQuery
+                "在本人授权的本点及所属章节笔记中检索，返回匹配片段、出处与检索方式。",
+                self.search,
+                MaterialQuery,
             )
         return tools
 
@@ -126,15 +129,19 @@ class TutorScope:
             }
 
     def search(self, query):
+        if not self.point:
+            raise ProviderFailure("source_unavailable", "请先指定知识点，再查询笔记。")
         with self.sessions() as db:
             self.check(db)
-            sources = SourceScope(db, self.student, self.point).authorized()
-            hits = keyword_search([unit for unit in sources.values() if unit.material_id], query, 3)
-            self.excerpts.extend(sources[row["id"]] for row in hits)
-            items = [{key: row[key] for key in ("title", "location", "text")} for row in hits]
+            safe = mask(query)
+            self.masked |= safe != query
+            context = Notes(db, self.student, self.point, self.validate)
+            hits = self.retrieval.lookup(context, safe)
+            self.excerpts.extend(hits)
+            items = [{"title": u.title, "location": u.location, "text": u.text} for u in hits]
             clean = masked_content(items)
             self.masked |= items != clean
-            return {"mode": "keyword", "items": clean}
+            return {**self.retrieval.trace[-1], "items": clean}
 
     def references(self, include_ids=False):
         result = []

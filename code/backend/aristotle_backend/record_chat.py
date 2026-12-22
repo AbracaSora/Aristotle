@@ -14,6 +14,7 @@ from .record_history import history
 from .schemas import Input, Text
 from .tutor_agent import Turn, run
 from .tutor_boundary import Notice, boundary, finish_reply, masked_content
+from .tutor_retrieval import TutorSearch
 from .tutor_tools import TutorScope
 
 
@@ -32,6 +33,7 @@ class ChatRequest(Input):
     include_reference_ids: bool = Field(default=False, strict=True)
     redact_private: bool = Field(default=False, strict=True)
     include_materials: bool = Field(default=False, strict=True)
+    allow_external_query: bool = Field(default=False, strict=True)
 
 
 class ChatOutput(Input):
@@ -49,6 +51,7 @@ class ChatResult(ChatOutput):
     tool_trace: list[str]
     references: list[Reference]
     notice: Notice | None = None
+    retrieval_trace: list[dict[str, str]] | None = None
 
 
 def plain_text(value):
@@ -104,8 +107,14 @@ def chat(ctx, body):
     start_task_budget(ctx.db, started, "learning_chat")
     app = ctx.request.app.state
     scope = TutorScope(app.sessions, ctx.user.id, body.knowledge_id, app.clock())
+    transport = getattr(app, "model_transport", None)
+    scope.retrieval = TutorSearch(
+        body.allow_external_query,
+        getattr(app, "embedding_transport", transport),
+        ctx.db.info["model_deadline"],
+    )
     turn = Turn(
-        ModelContext(ctx.db, ctx.user.id, getattr(app, "model_transport", None)),
+        ModelContext(ctx.db, ctx.user.id, transport),
         scope.available(body),
         scope.validate,
         lambda data: decode_reply(data, content.get("question", {})),
@@ -114,7 +123,12 @@ def chat(ctx, body):
     reply = finish_reply(run(turn, content), scope, raw != content)
     sources = set(content) - {"message"}
     sources.update(name.removeprefix("learning_") for name in reply["tool_trace"])
-    return {**reply, "sources": sorted(sources), "references": scope.references(body.include_reference_ids)}
+    return {
+        **reply,
+        "sources": sorted(sources),
+        "references": scope.references(body.include_reference_ids),
+        "retrieval_trace": scope.retrieval.trace or None,
+    }
 
 
 def submitted_question(ctx, body):

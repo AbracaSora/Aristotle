@@ -2,6 +2,8 @@
 
 ## 四科题库验收
 
+本机默认 PostgreSQL 库备份、迁移后发布 `408-course-v1`，逐一核对 4,872 题答案、来源与组卷就绪状态，账号、资料、作答和小测记录保持一致。另用同一正式包在临时 SQLite 库经 HTTP 接口按先修顺序完成 203 张首练卷（2,436 条作答），在隔离副本完成 203 张小测卷（1,722 题）。小测由受控模型响应生成，检查配比、通过条件和状态落库。正式课程可用性与人工审题进度分开记录。
+
 [正式题包回归](../../tests/integration/curriculum/test_bank_release.py)验证只读预览、摘要变化、换版保护、重复发布、旧卷续答与失败回滚。独立 PostgreSQL 上的发布、课程契约和迁移共 43 项通过。业务备份副本从 0009 升级到 0010 后，原有 32 张表行数一致。首次发布新增 4,872 题，再次新增 0 题。按冻结选项 ID 逐题核对答案文本，覆盖 24 章、203 点。
 
 [集成用例 I12](../../tests/integration/test_cases.md)以知识图的点集为准。最初只有 795 道普通题，要求 4,872 道时测试失败。保留 650 道原题和首批 145 道补充题，按缺口增加数据结构 1,261 道、组成原理 791 道、操作系统 937 道、计算机网络 1,088 道。合并后按点检查四维题量与答案位置，逐一把每个维度设为最弱，验证 6+1+1+1 的重练和 3+1+1+1 的复习。检查整卷无重复、优先用未见题和按点覆盖客户端的小测参数。
@@ -54,6 +56,10 @@
 在根目录运行 `uv sync --locked --python 3.12`、`npm ci --prefix tools/quality --ignore-scripts` 和 `uv run --locked python scripts/check_guardrails.py --full`。复核指定差异时在最后一条命令末尾加 `--base <基线提交>`。详见[完整测试方法](../../tests/run_checks.md)和[评审记录](code_review.md)。
 
 ## 模型与检索验证
+
+- 助手检索初次完整检查发现两处圈复杂度为 12，另有一处可能将空知识点传给检索。拆出向量维度匹配和候选筛选后，`scores` 降至 9、`merge_hits` 降至 7，限值仍为 10。入口在读取数据库前拒绝空范围，并用独立测试验证。
+
+- [助手检索测试](../../tests/integration/curriculum/test_tutor_retrieval.py)覆盖跨学生、范围、外发许可、调用中撤权、索引变化和服务故障。本机 BGE-M3（1,024 维）与 PostgreSQL/pgvector 实测使用三篇自编笔记和真实 LangGraph 执行，聊天模型按脚本选择工具。LIFO 和 round robin 经术语扩展分别命中栈和调度。三条自然语言改述分别命中栈、调度、缓存。天气、二分法、TCP 拥塞控制均未引用笔记。初版后两条改述多引了栈。修复后仅排序首位可凭语义入选，纯语义候选余弦相似度至少 0.55，关键词候选命中比例至少 0.5，单次最多三段。数值仅用于助手选取出处，八个样例不能代表总体准确率。
 
 - [Micu 实测](quality_evidence/micu_models.json)使用自编材料。默认模型 `deepseek-v4.1-flash` 验证了答疑、出题、提示、报告、资料解释和标注。候选 `glm-5.3-flash` 仅验证[管理员切换](quality_evidence/micu_selector.png)后的工具答疑。题目等价性和学习效果仍需独立评估。
 - [本机 BGE-M3 对照](quality_evidence/local_bge.json)验证检索和授权隔离。一次查询中队列笔记排在栈和树之前，不能据此推断整体检索精度。[早期 PDF 对照](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/pdf_retrieval_check.md)保留抽取与在线解析差异。

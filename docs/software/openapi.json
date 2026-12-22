@@ -11129,6 +11129,11 @@
             "type": "boolean",
             "title": "Include Materials",
             "default": false
+          },
+          "allow_external_query": {
+            "type": "boolean",
+            "title": "Allow External Query",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -11176,6 +11181,23 @@
                 "type": "null"
               }
             ]
+          },
+          "retrieval_trace": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Trace"
           }
         },
         "additionalProperties": false,

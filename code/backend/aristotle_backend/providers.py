@@ -333,6 +333,8 @@ def request_model(context, purpose, cfg, request):
 
 def embed(context, texts, *, validate_sources=None):
     cfg = provider_config("embedding")
+    if context.expected_namespace and cfg.namespace != context.expected_namespace:
+        raise ProviderFailure("settings_changed", "资料检索期间向量模型已切换，请重试。")
 
     def decode(body):
         data = body["data"]
