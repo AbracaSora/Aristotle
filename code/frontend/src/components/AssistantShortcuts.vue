@@ -23,8 +23,8 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         width: fit-content;
         max-width: 100%;
-        gap: 8px;
-        margin-top: 12px;
+        gap: 6px;
+        margin-top: 8px;
     }
     .shortcuts button {
         display: flex;
@@ -34,8 +34,8 @@
         border: 1px solid #d9e4db;
         background: white;
         color: #285a49;
-        padding: 5px 12px;
-        min-height: 34px;
+        padding: 3px 10px;
+        min-height: 29px;
         border-radius: 18px;
         cursor: pointer;
         font-size: 14px;

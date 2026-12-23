@@ -147,10 +147,9 @@
                 <div ref="log" role="log" aria-label="学习助手对话" class="messages" tabindex="0">
                     <p class="bubble assistant">
                         {{ inQuestion ? "这道题，想从哪一步开始？" : "关于「" + point.name + "」，你想了解什么？" }}
-                        <small class="evidence">我可以讲解 408 概念和解题思路。重要结论请对照教材核实。</small>
                     </p>
                     <AssistantShortcuts
-                        v-if="!chat.confirming"
+                        v-if="!chat.confirming && !chat.pending && !chat.turns.length"
                         :items="shortcuts"
                         :disabled="chat.pending"
                         @select="chat.send(shortcuts[$event].message)"
@@ -220,24 +219,38 @@
                     </div>
                 </div>
                 <form @submit.prevent="!chat.confirming && chat.send()">
-                    <p v-if="chat.confirming" class="confirm-note">请核对下方授权。再次发送会消耗一次调用额度。</p>
+                    <p v-if="chat.confirming" class="confirm-note">
+                        请核对「参考资料」中的授权。再次发送会消耗一次调用额度。
+                    </p>
                     <PlatformHintAction
                         v-if="hint && !hint.text && !chat.confirming"
                         :hint="hint"
                         :pending="chat.pending"
                     />
-                    <div class="permissions">
-                        <small>勾选后允许查询，实际调用见回答下方。知识点关系不含成绩。</small>
-                        <NCheckbox v-model:checked="chat.stats" :disabled="chat.pending"
-                            >本次参考这个知识点的学习记录</NCheckbox
-                        >
-                        <NCheckbox v-model:checked="chat.materials" :disabled="chat.pending"
-                            >允许查阅本点及本章已授权解释的个人资料</NCheckbox
-                        >
-                        <NCheckbox v-if="chat.materials" v-model:checked="chat.external" :disabled="chat.pending"
-                            >仅本次允许向外部向量服务发送检索词</NCheckbox
-                        >
-                    </div>
+                    <details class="permissions" :key="Number(chat.pending)">
+                        <summary>
+                            参考资料<span v-if="chat.stats || chat.materials">
+                                · {{ Number(chat.stats) + Number(chat.materials) }}</span
+                            >
+                        </summary>
+                        <div>
+                            <NCheckbox
+                                v-model:checked="chat.stats"
+                                :disabled="chat.pending"
+                                title="本次参考这个知识点的学习记录"
+                                >学习记录</NCheckbox
+                            >
+                            <NCheckbox
+                                v-model:checked="chat.materials"
+                                :disabled="chat.pending"
+                                title="允许查阅本点及本章已授权解释的个人资料"
+                                >已授权的个人资料</NCheckbox
+                            >
+                            <NCheckbox v-if="chat.materials" v-model:checked="chat.external" :disabled="chat.pending"
+                                >仅本次允许向外部向量服务发送检索词</NCheckbox
+                            >
+                        </div>
+                    </details>
                     <div v-if="chat.confirming" class="confirm-actions">
                         <NButton size="small" @click="chat.confirming = false">取消</NButton>
                         <NButton size="small" type="primary" @click="chat.regenerate()">确认发送</NButton>
@@ -275,7 +288,8 @@
                         </NButton>
                     </div>
                     <small id="tutor-keys" class="input-help"
-                        >Enter 发送 · Shift+Enter 换行
+                        ><span>Enter 发送 · Shift+Enter 换行</span>
+                        <span>AI 回答仅供参考</span>
                         <span v-if="chat.draft.length >= 3600" role="status"
                             >{{ chat.draft.length }} / 4000</span
                         ></small
@@ -346,13 +360,25 @@
         gap: 10px;
     }
     .permissions {
+        margin-bottom: 10px;
+        font-size: 14px;
+        color: #115945;
+    }
+    .permissions summary {
+        width: fit-content;
+        cursor: pointer;
+        line-height: 28px;
+    }
+    .permissions > div {
         display: grid;
         gap: 6px;
-        margin-bottom: 12px;
+        padding-top: 6px;
     }
-    .permissions small {
-        font-size: 14px;
-        color: #46645b;
+    .input-help {
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        font-size: 12px;
+        color: #63756e;
     }
     .permissions :deep(.n-checkbox__label) {
         font-size: 14px;

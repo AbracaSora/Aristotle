@@ -53,11 +53,12 @@ test("知识点快捷提问保留草稿与授权，使用和本题答疑相同�
     await expect(suggestions.getByRole("button")).toHaveCount(4);
     const welcome = (await panel.locator(".messages:visible > .bubble").first().boundingBox())!;
     const prompts = (await suggestions.boundingBox())!;
-    expect(prompts.y - welcome.y - welcome.height).toBeCloseTo(12, 0);
+    expect(prompts.y - welcome.y - welcome.height).toBeCloseTo(8, 0);
     expect(prompts.x).toBeCloseTo(welcome.x, 0);
     const input = panel.getByRole("textbox");
     await input.fill("我的草稿");
-    await panel.getByText("本次参考这个知识点的学习记录").click();
+    await panel.locator(".permissions summary").click();
+    await panel.getByText("学习记录", { exact: true }).click();
     await page.route("**/learning-assistant", (r) =>
         r.fulfill({ json: { answer: "**举例**", references: [{ title: "复习笔记", location: "第 1 段" }] } }),
     );
@@ -67,12 +68,16 @@ test("知识点快捷提问保留草稿与授权，使用和本题答疑相同�
     await expect(panel.locator(".student:visible")).toContainText("例子");
     await expect(panel.locator(".assistant strong")).toHaveText("举例");
     await expect(input).toHaveValue("我的草稿");
-    await panel.getByText("参考资料").click();
+    await expect(suggestions).toBeHidden();
+    await expect(panel.locator(".permissions summary")).toContainText("参考资料 · 1");
+    await panel.getByRole("log").getByText("参考资料").click();
     await expect(panel.getByText(/复习笔记/)).toBeVisible();
     expect((await composer.boundingBox())!.height).toBeCloseTo(baseline!.height, 0);
     await panel.getByRole("button", { name: "清空对话" }).click();
     await page.getByRole("button", { name: "取消", exact: true }).click();
     await expect(input).toHaveValue("我的草稿");
+    await expect(suggestions).toBeHidden();
+    await expect(panel.locator(".permissions summary")).toContainText("参考资料 · 1");
     await expect(panel.getByRole("log")).toContainText("举例");
     await panel.getByRole("button", { name: "清空对话" }).click();
     await page.getByRole("button", { name: "确认清空" }).click();
@@ -86,7 +91,8 @@ test("学习助手逐次授权外部检索，停止等待后可以重新提问",
     await panel.getByText("知识点", { exact: true }).click();
     const allow = panel.getByText(/仅本次允许/);
     await expect(allow).toHaveCount(0);
-    await panel.getByText(/允许查阅本点/).click();
+    await panel.locator(".permissions summary").click();
+    await panel.getByText("已授权的个人资料").click();
     await allow.click();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -197,7 +203,8 @@ test("知识点回看不携带授权、私人回答或历史上下文，清空�
     await input.fill("举例");
     await input.press("Enter");
     await expect(panel.getByText("普通回答")).toBeVisible();
-    await panel.getByText("本次参考这个知识点的学习记录").click();
+    await panel.locator(".permissions summary").click();
+    await panel.getByText("学习记录", { exact: true }).click();
     await input.fill("最近情况");
     await input.press("Enter");
     await expect(panel.getByText("私人回答")).toBeVisible();
