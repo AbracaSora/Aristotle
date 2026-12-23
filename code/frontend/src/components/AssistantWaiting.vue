@@ -17,6 +17,7 @@
 <template>
     <p role="status">
         <NSpin :size="14" /> 正在思考… <span aria-hidden="true">{{ seconds }} 秒</span>
-        <small v-if="seconds >= 15">生成时间较长，请勿重复提交。</small>
+        <small v-if="seconds >= 15">生成时间较长，请勿重复提交。</small
+        ><small v-else-if="seconds >= 5">仍在生成，可以停止等待。</small>
     </p>
 </template>

@@ -6,6 +6,7 @@
     import { explainLegacy, type LegacyContext } from "./legacyTutor";
     import { pollIntervalMs } from "../modelTasks";
     import type { Job } from "../types";
+    import ReplyActions from "./ReplyActions.vue";
     import AssistantWaiting from "./AssistantWaiting.vue";
     import AnswerMarkdown from "./markdown/AnswerMarkdown.vue";
     import AssistantShortcuts from "./AssistantShortcuts.vue";
@@ -15,6 +16,7 @@
         { label: props.context.feedback ? "追问解析" : "获取提示", icon: Lightbulb },
         { label: "出道类似题", icon: ListPlus },
     ]);
+    const input = ref<HTMLInputElement>();
     const draft = ref("");
     const allowed = ref(false);
     const busy = ref(false);
@@ -88,10 +90,19 @@
                     <details v-if="turn.sources.length">
                         <summary>参考资料</summary>
                         <small v-for="(source, j) in turn.sources" :key="j"
-                            >{{ source.title }} · {{ source.location }}</small
+                            >[{{ j + 1 }}] {{ source.title }} · {{ source.location }}</small
                         >
                     </details>
                 </div>
+                <ReplyActions
+                    v-if="turn.answer"
+                    :answer="turn.answer"
+                    :editable="i === turns.length - 1 && !busy && !draft"
+                    @edit="
+                        draft = turn.message;
+                        input?.focus();
+                    "
+                />
             </template>
         </div>
         <form @submit.prevent="send(draft)">
@@ -99,7 +110,7 @@
                 >允许本次将题目、提问、相关作答和公共资料发给模型</NCheckbox
             >
             <div class="composer" style="margin-top: 12px">
-                <input v-model="draft" maxlength="240" aria-label="本题提问" placeholder="问问这道题…" />
+                <input ref="input" v-model="draft" maxlength="240" aria-label="本题提问" placeholder="问问这道题…" />
                 <NButton
                     circle
                     type="primary"
@@ -109,6 +120,9 @@
                     ><ArrowUp :size="20"
                 /></NButton>
             </div>
+            <small class="input-help"
+                >Enter 发送<span v-if="draft.length >= 210" role="status">{{ draft.length }} / 240</span></small
+            >
         </form>
     </div>
 </template>

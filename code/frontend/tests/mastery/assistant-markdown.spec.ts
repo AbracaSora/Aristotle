@@ -155,3 +155,67 @@ test("超时后一次重试直接发送原问题，保留输入框和新草稿",
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toEqual(bodies[0]);
 });
+
+test("编辑问题保留原回答，支持换行、复制及长度提示", async ({ page }) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.route("**/learning-assistant", (r) => r.fulfill({ json: { answer: "**顺序存储**" } }));
+    await page.getByRole("button", { name: "打开学习助手" }).click();
+    const panel = page.getByRole("dialog", { name: "学习助手" });
+    const input = panel.getByRole("textbox");
+    await input.fill("如何存储");
+    await input.press("Enter");
+    await panel.getByRole("button", { name: "复制回答" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("**顺序存储**");
+    await panel.getByRole("button", { name: "编辑问题" }).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("如何存储");
+    await input.press("End");
+    await input.press("Shift+Enter");
+    await expect(input).toHaveValue("如何存储\n");
+    await input.fill("例".repeat(4000));
+    await expect(panel.getByText("4000 / 4000")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "编辑问题" })).toHaveCount(0);
+    await input.fill("如何存储数组");
+    await input.press("Enter");
+    await expect(panel.locator(".answer-md")).toHaveCount(2);
+});
+
+test("知识点回看不携带授权、私人回答或历史上下文，清空后不恢复", async ({ page }) => {
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const panel = page.getByRole("dialog", { name: "学习助手" });
+    const input = panel.getByRole("textbox");
+    await page.route("**/learning-assistant", (r) =>
+        r.fulfill({ json: { answer: r.request().postDataJSON().include_statistics ? "私人回答" : "普通回答" } }),
+    );
+    await button("打开学习助手").click();
+    await panel.getByText("知识点", { exact: true }).click();
+    await input.fill("举例");
+    await input.press("Enter");
+    await expect(panel.getByText("普通回答")).toBeVisible();
+    await panel.getByText("本次参考这个知识点的学习记录").click();
+    await input.fill("最近情况");
+    await input.press("Enter");
+    await expect(panel.getByText("私人回答")).toBeVisible();
+    async function reopen() {
+        await button("关闭学习助手").click();
+        await page.getByRole("tab", { name: "学习地图", exact: true }).click();
+        await page
+            .locator(".curriculum-node")
+            .filter({ hasText: "数据、逻辑结构与存储结构" })
+            .getByRole("button", { name: /开始学习|继续学习/ })
+            .click();
+        await button("打开学习助手").click();
+    }
+    await reopen();
+    await expect(panel.getByText("普通回答")).toBeVisible();
+    await expect(panel.getByText("私人回答")).toHaveCount(0);
+    const sent = page.waitForRequest("**/learning-assistant");
+    await input.fill("再次举例");
+    await input.press("Enter");
+    expect((await sent).postDataJSON()).toMatchObject({ include_statistics: false, exchanges: [] });
+    await expect(panel.locator(".answer-md")).toHaveCount(2);
+    await button("清空对话").click();
+    await button("确认清空").click();
+    await reopen();
+    await expect(panel.locator(".answer-md")).toHaveCount(0);
+});

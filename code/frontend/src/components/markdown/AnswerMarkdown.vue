@@ -5,20 +5,7 @@
     import { renderAnswer } from "./answerMarkdown";
     const props = defineProps<{ text: string }>();
     const html = computed(() => renderAnswer(props.text));
-    // HTTP on a LAN may lack Clipboard API. Copy the source, including trailing newlines.
-    function copyLocal(text: string) {
-        function write(event: ClipboardEvent) {
-            if (!event.clipboardData) return;
-            event.clipboardData.setData("text/plain", text);
-            event.preventDefault();
-        }
-        document.addEventListener("copy", write);
-        try {
-            if (!document.execCommand("copy")) throw new Error("copy");
-        } finally {
-            document.removeEventListener("copy", write);
-        }
-    }
+    import { copyText } from "./copyText";
     async function copy(event: MouseEvent) {
         const button = event.target;
         if (!(button instanceof HTMLButtonElement)) return;
@@ -26,8 +13,7 @@
         if (!code) return;
         try {
             const text = code.textContent ?? "";
-            if (navigator.clipboard) await navigator.clipboard.writeText(text);
-            else copyLocal(text);
+            await copyText(text);
             button.textContent = "已复制";
         } catch {
             window.getSelection()?.selectAllChildren(code);
