@@ -1,5 +1,9 @@
 # 代码质量检查与重构
 
+## 演示服务器更新脚本（SM-SERVER-UPDATE）
+
+Bash 语法检查、tests/start_server.sh 和 tests/update_server.sh 通过。后者使用真实题包摘要，模拟数据库不匹配、备份失败、取消与正常发布启动，未做远端恢复演练。完整检查 549 项通过、1 项跳过，仅依赖审计仍因 pypdf 6.21.4（CVE-2026-150312）失败，见 .local/guardrails/guardrails.json。
+
 ## 学习助手重试与进度说明（SM-TUTOR-RETRY）
 
 前端单测 118 项通过，生产构建成功。主流程浏览器测试 61 项通过。练习套件并行执行时共用账号和测试目录导致 3 项失败，独立串行复跑 19 项通过，覆盖 375 像素宽度下重试期间输入框可见、草稿保留、授权、清空确认和错误清除。模型超时通过拦截请求模拟，未在部署服务器上联调。本地记录见 `.local/front-main.log` 和 `.local/front-serial.log`。

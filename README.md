@@ -15,6 +15,15 @@ bash code/start.sh
 
 默认端口为 5173。自定义端口、首次部署和健康检查见[服务器部署说明](docs/software/deployment.md#课程演示服务器codexserver-分支)。
 
+如需同步新版题库，先用 Ctrl+C 停止旧应用，保留原 PostgreSQL 容器和 .env。在 codex/server 分支执行以下两条命令。
+
+```bash
+git pull --ff-only origin codex/server
+bash code/update-aristotle-server.sh
+```
+
+脚本在 ~/aristotle-backups 下备份并检查归档目录。核对目标库和题包后输入 APPLY，脚本会执行迁移、发布并启动服务。自定义端口可在第二条命令前加 PORT=8080。发布冲突时保留原卷并检查报错，勿清空数据库。
+
 ## 本地启动
 
 准备 Python 3.12、uv、Node.js 22 和运行中的 Docker。在仓库根目录执行以下命令。
