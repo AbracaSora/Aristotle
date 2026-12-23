@@ -51,7 +51,7 @@ test("本题答疑绑定当前题，换题清空聊天与统计选择，不提�
     const paper = await (await opened).json();
     const lesson = page.locator(".mastery");
     const chat = page.locator(".tutor");
-    const stats = chat.getByText("本次参考这个知识点的学习记录");
+    const stats = chat.getByText("学习记录", { exact: true });
     page.on("request", (req) => {
         if (req.method() === "POST" && !req.url().endsWith("/learning-assistant")) writes.push(req.url());
     });
@@ -84,8 +84,9 @@ test("本题答疑绑定当前题，换题清空聊天与统计选择，不提�
     await expect(chat.getByRole("textbox")).toHaveAttribute("placeholder", "问问这道题…");
     await resizeTutor(page);
     const pointMessage = await checkTopics(page);
+    await chat.locator(".permissions summary").click();
     await stats.click();
-    await chat.getByText("允许查阅本点及本章已授权解释的个人资料").click();
+    await chat.getByText("已授权的个人资料").click();
     await ask("第一项涉及什么概念？", 0, true);
     await button("下一题").click();
     await expect(lesson.locator("legend")).toContainText(paper.questions[1].stem);
@@ -135,7 +136,8 @@ test("助手显示本人授权资料的实际出处，撤权后不重发旧引�
     await consent(true);
     await button("打开学习助手").click();
     const chat = page.locator(".tutor");
-    await chat.getByText("允许查阅本点及本章已授权解释的个人资料").click();
+    await chat.locator(".permissions summary").click();
+    await chat.getByText("已授权的个人资料").click();
     for (const allowed of [true, false]) {
         if (!allowed) {
             await consent(false);
@@ -154,10 +156,11 @@ test("助手显示本人授权资料的实际出处，撤权后不重发旧引�
         expect(response.request().postDataJSON().include_reference_ids).toBe(true);
         if (allowed) {
             await expect(chat.getByRole("log")).toContainText(text);
-            await chat.getByText("参考资料").click();
+            await chat.getByRole("log").getByText("参考资料").click();
             await button("查看原文").click();
             await expect(chat.locator("blockquote")).toHaveText(text);
-            const toggle = chat.getByText("允许查阅本点及本章已授权解释的个人资料");
+            await chat.locator(".permissions summary").click();
+            const toggle = chat.getByText("已授权的个人资料");
             await toggle.click();
             await expect(chat.locator("blockquote")).toHaveCount(0);
             await toggle.click();
