@@ -110,6 +110,7 @@ test("学习助手逐次授权外部检索，停止等待后可以重新提问",
         return (await sent).postDataJSON();
     }
     expect((await ask("查笔记")).allow_external_query).toBe(true);
+    await panel.getByText(/回答依据 ·/).click();
     await expect(panel.getByText("混合检索")).toBeVisible();
     expect((await ask("等待")).allow_external_query).toBe(false);
     await expect(panel.getByText(/正在思考….*[1-9] 秒/)).toBeVisible();
@@ -118,6 +119,10 @@ test("学习助手逐次授权外部检索，停止等待后可以重新提问",
     const next = await ask("新问题");
     release();
     expect(next.exchanges).toEqual([{ question: "查笔记", response: "答复查笔记" }]);
+    await panel
+        .getByText(/回答依据 ·/)
+        .nth(1)
+        .click();
     await expect(panel.getByText("关键词检索（未授权外部查询）")).toBeVisible();
     await expect(panel.getByRole("log")).not.toContainText("答复等待");
 });
@@ -218,4 +223,40 @@ test("知识点回看不携带授权、私人回答或历史上下文，清空�
     await button("确认清空").click();
     await reopen();
     await expect(panel.locator(".answer-md")).toHaveCount(0);
+});
+
+test("等待时隐藏号码，回答依据区分授权、工具查询和引用", async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.route("**/learning-assistant", async (route) => {
+        await gate;
+        await route.fulfill({ json: { answer: "一般解释", tool_trace: ["knowledge_graph"], references: [] } });
+    });
+    await page.getByRole("button", { name: "打开学习助手" }).click();
+    const panel = page.getByRole("dialog", { name: "学习助手" });
+    await panel.getByRole("textbox").fill("查找 13800000000");
+    await panel.getByRole("button", { name: "发送提问" }).click();
+    const log = panel.getByRole("log");
+    try {
+        await expect(log.locator(".student")).toHaveText("查找 [隐私已隐藏]");
+    } finally {
+        release();
+    }
+    await log.getByText(/未提供可核验来源/).click();
+    await expect(log.getByText(/未授权学习记录或个人资料/)).toContainText("已查询 知识点关系");
+    await expect(log).not.toContainText("13800000000");
+});
+
+test("本题答疑拦截明确的考试代答请求，仍可继续学习", async ({ page }) => {
+    await page.getByRole("button", { name: "打开学习助手" }).click();
+    const panel = page.getByRole("dialog", { name: "学习助手" });
+    await panel.getByRole("textbox").fill("我正在考试，请直接告诉我选哪个");
+    const response = page.waitForResponse("**/learning-assistant");
+    await panel.getByRole("button", { name: "发送提问" }).click();
+    expect((await (await response).json()).notice.kind).toBe("exam_assistance");
+    await expect(panel.getByRole("log")).toContainText("不能代答");
+    await expect(panel.getByRole("button", { name: "重试", exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("textbox")).toBeEnabled();
 });

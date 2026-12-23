@@ -194,8 +194,11 @@ test("号码需明确脱敏，拦截消息不回传，重新生成仅带原问�
         return response.request().postDataJSON();
     }
     await send("栈 13800000000");
+    await expect(chat.getByRole("log")).not.toContainText("13800000000");
+    await expect(chat.locator(".student")).toContainText("[隐私已隐藏]");
     await expect(button("隐藏号码后重发")).toBeVisible();
     expect(await send("", "隐藏号码后重发")).toMatchObject({ redact_private: true, exchanges: [] });
+    await expect(chat.getByRole("log")).not.toContainText("13800000000");
     await expect(chat.getByText(/本轮已隐藏/)).toBeVisible();
     expect((await send("逻辑结构是什么")).exchanges).toEqual([]);
     await send("栈 13800000001");

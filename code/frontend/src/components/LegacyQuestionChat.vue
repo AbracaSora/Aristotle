@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { maskTutorNumbers } from "./tutorPrivacy";
     import { computed, nextTick, onBeforeUnmount, ref } from "vue";
     import { NButton, NCheckbox } from "naive-ui";
     import { ArrowUp, Lightbulb, ListPlus } from "lucide-vue-next";
@@ -83,9 +84,9 @@
             <p class="bubble assistant">这道题，想从哪一步开始？</p>
             <AssistantShortcuts :items="actions" :disabled="busy || !allowed" @select="send(actions[$event].label)" />
             <template v-for="(turn, i) in turns" :key="i">
-                <div class="bubble student">{{ turn.message }}</div>
+                <div class="bubble student">{{ maskTutorNumbers(turn.message) }}</div>
                 <div class="bubble assistant">
-                    <AnswerMarkdown v-if="turn.answer" :text="turn.answer" />
+                    <AnswerMarkdown v-if="turn.answer" :text="maskTutorNumbers(turn.answer)" />
                     <AssistantWaiting v-else :since="started" />
                     <details v-if="turn.sources.length">
                         <summary>参考资料</summary>
@@ -96,7 +97,7 @@
                 </div>
                 <ReplyActions
                     v-if="turn.answer"
-                    :answer="turn.answer"
+                    :answer="maskTutorNumbers(turn.answer)"
                     :editable="i === turns.length - 1 && !busy && !draft"
                     @edit="
                         draft = turn.message;

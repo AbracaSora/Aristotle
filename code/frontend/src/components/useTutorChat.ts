@@ -1,3 +1,4 @@
+import { maskTutorNumbers } from "./tutorPrivacy";
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
 import { ApiError } from "../api";
 import type { CourseCall } from "../features/map/course";
@@ -42,14 +43,17 @@ function accessLabel(stats: boolean, materials: boolean) {
 
 function makeTurn(request: Request, reply: Reply, access: { label: string; personal: boolean }) {
     const notice = reply.notice;
-    const hidden = request.redact || notice?.kind === "redacted";
+    const response = maskTutorNumbers(reply.answer);
+    const masked = maskTutorNumbers(request.message) !== request.message || response !== reply.answer;
+    const redacted = request.redact || notice?.kind === "redacted";
     return {
         question: request.message,
-        response: reply.answer,
+        response,
         access: access.label,
         personal: access.personal,
         notice,
-        hidden,
+        hidden: redacted || masked,
+        redacted,
         queries: (reply.tool_trace ?? []).map((id) => tools[id]).filter(Boolean),
         retrieval: (reply.retrieval_trace ?? []).map(retrievalLabel).filter(Boolean),
         references: notice?.blocked || notice?.kind === "no_evidence" ? [] : (reply.references ?? []),
@@ -190,7 +194,7 @@ export function useTutorChat(
         return execute({
             message: last.question,
             replace: true,
-            redact: last.hidden || last.notice?.kind === "privacy",
+            redact: last.redacted || last.notice?.kind === "privacy",
             typed: false,
         });
     }
