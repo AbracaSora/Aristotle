@@ -1,5 +1,13 @@
 # 代码质量检查与重构
 
+## PDF 解析方式与单次授权（SM-MINERU-UI）
+
+资料导入单测 13 项、桌面 Chromium 定向回归 5 项通过，资料工作区类型检查和变更文件格式检查通过。本地 PDF 使用隔离服务，MinerU 异常场景使用模拟响应。首次模拟单次 502 时统一轮询自动恢复，测试未等到手动查询按钮（`.local/mineru-ui.log`）。改为连续三次 502 后验证手动查询原任务且不重复上传，复跑通过（`.local/mineru-final.log`）。未运行完整质量检测。
+
+另用桌面 Chromium、临时数据库和隔离账号提交一份两页合成 PDF。真实任务从排队、处理到成功，返回 `mineru-pipeline`、2 个片段，无跳页。核对原文和片段后确认表格数值、公式和两页标识均可读，部分中文句号丢失。表格和公式按文本展示。详见本地记录 `.local/mineru-live/run.log`。
+
+默认护栏的静态检查通过，覆盖率为 `not_run`，总结果未通过。报告保留在 `.local/mineru-release-guard/guardrails.json`。
+
 ## 演示服务器更新脚本（SM-SERVER-UPDATE）
 
 Bash 语法检查、tests/start_server.sh 和 tests/update_server.sh 通过。后者使用真实题包摘要，模拟数据库不匹配、备份失败、取消与正常发布启动，未做远端恢复演练。完整检查 549 项通过、1 项跳过，仅依赖审计仍因 pypdf 6.21.4（CVE-2026-150312）失败，见 .local/guardrails/guardrails.json。

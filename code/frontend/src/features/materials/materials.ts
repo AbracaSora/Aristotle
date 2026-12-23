@@ -54,6 +54,7 @@ export interface Material {
     chunks: { id: string; text: string; location?: string }[];
 }
 export interface Catalog {
+    mineru_available?: boolean;
     chapters: Record<string, { name: string; points: string[] }>;
     points: Record<string, string>;
 }
@@ -90,9 +91,19 @@ export function validateImport(targets: string[], text: string, file?: File) {
     if (file) validatePdf(file);
     else if (!text.trim() || text.length > 20000) throw new Error("正文需为 1～20,000 字符。");
 }
+export type PdfParser = "local" | "mineru";
+
 export async function importMaterial(
     call: CourseCall,
-    input: { title: string; text: string; targets: string[]; permissions: Record<Purpose, boolean>; file?: File },
+    input: {
+        title: string;
+        text: string;
+        targets: string[];
+        permissions: Record<Purpose, boolean>;
+        file?: File;
+        parser?: PdfParser;
+        allowMineru?: boolean;
+    },
 ) {
     validateImport(input.targets, input.text, input.file);
     if (!input.file)
@@ -103,7 +114,11 @@ export async function importMaterial(
             targets: input.targets,
             ...Object.fromEntries(Object.entries(input.permissions).map(([k, v]) => [k + "_allowed", v])),
         });
+    const parser = input.parser ?? "local";
+    if (parser === "mineru" && input.allowMineru !== true) throw new Error("请授权本次 PDF 在线解析。");
     const form = new FormData();
+    form.append("parser", parser);
+    form.append("allow_mineru", String(parser === "mineru" && input.allowMineru === true));
     form.append("file", input.file);
     form.append("title", input.title);
     input.targets.forEach((t) => form.append("targets", t));

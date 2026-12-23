@@ -7,6 +7,10 @@
 
 本次由 AI 依据仓库的 `code-quality-guard` 进行自审，组员互审和教师签字仍待完成。评审项沿用课程模板。负面措辞的项目填写“是”表示已经排除该问题。[课程评审模板](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md) · [本轮门禁与重构对比](code_quality.md)
 
+## PDF 解析方式与单次授权（SM-MINERU-UI）
+
+前端自审确认，服务端未明确启用时禁选 MinerU。更换文件、切换解析方式或导入类型、关闭弹窗都会清除外发许可。表单和请求组装均校验许可，文本请求不带 PDF 参数。后端、密钥及既有资料权限未改动。已用隔离账号和两页合成 PDF 验证 MinerU 真实解析，未上传用户资料。
+
 ## 演示服务器更新脚本（SM-SERVER-UPDATE）
 
 已自查分支、题包摘要、数据库名与实例启动时间比对、备份目录检查和发布确认。数据库迁移和题库发布分步执行，发布失败时不会自动撤销已完成的结构迁移。未操作线上库，人工复核待完成。
