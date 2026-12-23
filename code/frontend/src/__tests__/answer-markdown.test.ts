@@ -32,3 +32,11 @@ it("限制公式外部资源，转义未知语言和代码内容", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(renderAnswer("```python\nprint(1)\n```")).toContain("hljs-");
 });
+
+it("翻译答疑中的小测字段，保留代码块和其他标识符", () => {
+    const html = renderAnswer(
+        "quiz_rule、`quiz_eligible`、qualifies_as_predecessor、mastery_status、other_quiz_rule\n\n```\nquiz_rule\n```",
+    );
+    expect(html).toContain("小测规则、<code>小测资格</code>、先修要求是否达标、掌握状态、other_quiz_rule");
+    expect(html).toContain("<code>quiz_rule");
+});

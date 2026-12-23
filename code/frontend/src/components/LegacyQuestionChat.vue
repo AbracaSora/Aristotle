@@ -1,11 +1,12 @@
 <script setup lang="ts">
     import { computed, nextTick, onBeforeUnmount, ref } from "vue";
-    import { NButton, NCheckbox, NSpin } from "naive-ui";
+    import { NButton, NCheckbox } from "naive-ui";
     import { ArrowUp, Lightbulb, ListPlus } from "lucide-vue-next";
     import type { CourseCall } from "../features/map/course";
     import { explainLegacy, type LegacyContext } from "./legacyTutor";
     import { pollIntervalMs } from "../modelTasks";
     import type { Job } from "../types";
+    import AssistantWaiting from "./AssistantWaiting.vue";
     import AnswerMarkdown from "./markdown/AnswerMarkdown.vue";
     import AssistantShortcuts from "./AssistantShortcuts.vue";
 
@@ -17,6 +18,7 @@
     const draft = ref("");
     const allowed = ref(false);
     const busy = ref(false);
+    const started = ref(0);
     const log = ref<HTMLElement>();
     const turns = ref<{ message: string; answer: string; sources: { title: string; location: string }[] }[]>([]);
     const controller = new AbortController();
@@ -60,6 +62,7 @@
     }
     async function send(message: string) {
         if (!allowed.value || busy.value || !message.trim()) return;
+        started.value = Date.now();
         busy.value = true;
         allowed.value = false;
         if (message === draft.value) draft.value = "";
@@ -81,7 +84,7 @@
                 <div class="bubble student">{{ turn.message }}</div>
                 <div class="bubble assistant">
                     <AnswerMarkdown v-if="turn.answer" :text="turn.answer" />
-                    <NSpin v-else size="small" />
+                    <AssistantWaiting v-else :since="started" />
                     <details v-if="turn.sources.length">
                         <summary>参考资料</summary>
                         <small v-for="(source, j) in turn.sources" :key="j"

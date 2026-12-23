@@ -88,7 +88,10 @@ export function useLearning() {
             return value;
         } catch (reason) {
             // These panels show their own retryable errors. Expired sessions still need global handling.
-            const local = /^\/knowledge-points\/[^/]+\/(portrait|progress-detail)$/.test(path);
+            const local =
+                path === "/learning-assistant" ||
+                path.startsWith("/learning-assistant/references/") ||
+                /^\/knowledge-points\/[^/]+\/(portrait|progress-detail)$/.test(path);
             const expired = reason instanceof ApiError && reason.status === 401;
             const conflict =
                 isConflict(reason) &&

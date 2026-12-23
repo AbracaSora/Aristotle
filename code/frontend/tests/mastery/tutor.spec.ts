@@ -95,6 +95,7 @@ test("本题答疑绑定当前题，换题清空聊天与统计选择，不提�
     await expect(chat.getByRole("textbox")).toHaveValue("知识点草稿");
     await expect(chat.getByRole("log")).toContainText(pointMessage);
     await button("清空对话").click();
+    await button("确认清空").click();
     await expect(chat.getByRole("log")).not.toContainText(pointMessage);
     await chat.getByText("本题答疑", { exact: true }).click();
     await ask("给我提示", 1, false);

@@ -45,6 +45,7 @@
                 </div>
             </NProgress>
             <p class="round-counts">答对 {{ correct }} 题　·　待复习 {{ incorrect }} 题</p>
+            <p class="progress-note">正确率按本轮答对题数计算。完成练习后，需通过最终小测才计入已掌握。</p>
             <p v-if="!syncing && unlocked?.length" class="new-unlocks">
                 <UnlockKeyhole :size="16" /> 新解锁 · {{ unlocked.join("、") }}
             </p>
@@ -54,6 +55,12 @@
 </template>
 
 <style scoped>
+    .progress-note {
+        margin: 0;
+        color: #46645b;
+        font-size: 14px;
+        text-align: center;
+    }
     .round-score strong {
         white-space: nowrap;
         font-variant-numeric: tabular-nums;

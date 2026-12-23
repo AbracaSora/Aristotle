@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
+import { ApiError } from "../api";
 import type { CourseCall } from "../features/map/course";
 
 export type Focus = { round_id: string; question_key: string };
@@ -34,12 +35,18 @@ function retrievalLabel({ mode, reason }: Retrieval) {
     return reason && reasons[reason] ? "关键词检索（" + reasons[reason] + "）" : "关键词检索";
 }
 
-function makeTurn(request: Request, reply: Reply) {
+function accessLabel(stats: boolean, materials: boolean) {
+    const scope = [stats && "学习记录", materials && "个人资料"].filter(Boolean);
+    return scope.length ? "已授权：" + scope.join("、") : "未授权学习记录或个人资料";
+}
+
+function makeTurn(request: Request, reply: Reply, access: string) {
     const notice = reply.notice;
     const hidden = request.redact || notice?.kind === "redacted";
     return {
         question: request.message,
         response: reply.answer,
+        access,
         notice,
         hidden,
         queries: (reply.tool_trace ?? []).map((id) => tools[id]).filter(Boolean),
@@ -70,6 +77,7 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
     const stats = ref(false);
     const materials = ref(false);
     const external = ref(false);
+    const started = ref(0);
     const problem = ref("");
     const active = shallowRef<AbortController>();
     const pending = computed(() => !!active.value);
@@ -116,8 +124,8 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
             exchanges: exchanges(turns.value, contextStart, request.replace),
         };
     }
-    function commit(request: Request, reply: Reply) {
-        const turn = makeTurn(request, reply);
+    function commit(request: Request, reply: Reply, access: string) {
+        const turn = makeTurn(request, reply, access);
         if (request.replace) turns.value.pop();
         turns.value.push(turn);
         if (request.typed && draft.value.trim() === request.message) draft.value = "";
@@ -126,17 +134,22 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
     async function execute(request: Request) {
         if (pending.value || !request.message) return;
         const controller = new AbortController();
+        started.value = Date.now();
         active.value = controller;
         attempt.value = request;
         problem.value = "";
         confirming.value = false;
         const body = payload(request);
+        const access = accessLabel(body.include_statistics, body.include_materials);
         external.value = false;
         try {
             const reply = await call<Reply>("/learning-assistant", "POST", body, controller.signal);
-            if (!controller.signal.aborted) commit(request, reply);
+            if (!controller.signal.aborted) commit(request, reply, access);
         } catch (e) {
-            if (!controller.signal.aborted) problem.value = e instanceof Error ? e.message : "答疑失败，请重试。";
+            if (controller.signal.aborted) return;
+            if (e instanceof ApiError && (e.status === 408 || e.status === 504)) {
+                problem.value = "回答超时，服务端可能仍在生成。";
+            } else problem.value = e instanceof Error ? e.message : "答疑失败，请重试。";
         } finally {
             if (active.value === controller) active.value = undefined;
         }
@@ -168,6 +181,7 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
         stats,
         materials,
         external,
+        started,
         pending,
         attempt,
         problem,

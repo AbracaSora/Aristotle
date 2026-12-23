@@ -541,9 +541,8 @@
                                     <span>已答 {{ row.completed_count }}/{{ row.total_count }} 题</span>
                                 </div>
                                 <p v-else>
-                                    {{ row.status === "mastered" ? "已掌握" : "已完成" }} · {{ row.completed_count }}/{{
-                                        row.total_count
-                                    }}
+                                    {{ row.status === "mastered" ? "已掌握" : "练习已完成" }} ·
+                                    {{ row.completed_count }}/{{ row.total_count }}
                                     题
                                 </p>
                             </div>

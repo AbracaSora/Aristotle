@@ -48,9 +48,9 @@
         <div class="guide-copy">
             <p v-if="chapter">
                 <template v-if="!list">点旗帜查看练习，沿箭头学习。</template
-                >所有先修点达标后才能解锁后续内容。通过最终小测即为掌握。
+                >所有先修点达标后才能解锁后续内容。练习进度显示已答题数，正确率表示答对比例。通过最终小测才计入已掌握。
             </p>
-            <p v-else>浏览章节目录并选择知识点开始学习，标记显示最近学习位置。点击头像可查看学习记录。</p>
+            <p v-else>浏览章节目录并选择知识点开始学习，标记显示最近学习位置。通过主导航查看学习记录。</p>
             <button type="button" aria-label="跳过引导" @click="toggle"><X :size="16" /></button>
         </div>
     </NCollapseTransition>
