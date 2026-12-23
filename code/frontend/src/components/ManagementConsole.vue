@@ -3,6 +3,7 @@
     import { NButton, NInput, NSelect, NAlert, NTag, NInputNumber, NPopconfirm } from "naive-ui";
     import { levelLabels, type User, type Job, type Level } from "../types";
     import CurriculumPublisher from "./CurriculumPublisher.vue";
+    import ModelPolicyLimits, { type PolicyLimits } from "./ModelPolicyLimits.vue";
     import ManualCandidate from "./ManualCandidate.vue";
     import CandidateReview from "./CandidateReview.vue";
 
@@ -57,6 +58,7 @@
 
     // 模型配置与调用记录
     const settings = ref<any>(null);
+    const policies = ref<PolicyLimits>({});
     const activeLimits = ref<{
         timeout_seconds: number;
         retries: number;
@@ -69,11 +71,25 @@
     interface ProviderSnapshot {
         settings: Record<string, unknown> & { mode: string };
         active_limits: typeof activeLimits.value;
+        policy_limits?: PolicyLimits;
+        generation: { models: string[]; model: string | null; configured: boolean; error?: string };
     }
+    const generation = ref<ProviderSnapshot["generation"] | null>(null);
 
     function showSettings(snapshot: ProviderSnapshot) {
-        settings.value = { ...snapshot.settings, mode: snapshot.settings.mode === "disabled" ? "disabled" : "live" };
+        settings.value = {
+            generation_model: null,
+            ...snapshot.settings,
+            mode: snapshot.settings.mode === "disabled" ? "disabled" : "live",
+        };
+        generation.value = snapshot.generation;
+        modelStatus.value = {
+            ...modelStatus.value,
+            generation: snapshot.generation,
+            enabled: snapshot.settings.mode !== "disabled",
+        };
         activeLimits.value = snapshot.active_limits;
+        policies.value = snapshot.policy_limits ?? {};
     }
 
     async function saveSettings() {
@@ -213,7 +229,7 @@
             }}
             · {{ modelStatus.enabled ? "允许显式调用" : "管理员已禁用" }}
         </p>
-        <p class="muted">服务地址、模型名和密钥由后端环境配置。</p>
+        <p class="muted">管理员可以切换生成模型。服务地址、密钥和向量模型由后端配置。</p>
         <details v-if="user.role === 'admin'">
             <summary>模型调用记录（不含问题或私人正文）</summary>
             <p v-for="c in modelCalls" :key="c.id">
@@ -404,6 +420,23 @@
     <template v-else-if="settings">
         <section class="panel">
             <h2>模型调用设置</h2>
+            <template v-if="generation">
+                <p>生成模型 · 当前配置为 {{ generation.model || "未选择" }}</p>
+                <NSelect
+                    data-testid="generation-model"
+                    v-model:value="settings.generation_model"
+                    :options="generation.models.map((model) => ({ label: model, value: model }))"
+                    :disabled="busy || !generation.models.length"
+                    clearable
+                    placeholder="跟随后端默认模型"
+                />
+                <p class="muted">
+                    保存后，答疑、提示、加练、变式订正、小测、考后反馈、学习报告、资料解释和认知标注共用所选模型。清空选择并保存可恢复默认。
+                </p>
+                <NAlert v-if="!generation.configured" type="warning">
+                    {{ generation.error || "生成服务尚未就绪，请检查后端的模型、服务地址和密钥配置。" }}
+                </NAlert>
+            </template>
             <NSelect
                 v-model:value="settings.mode"
                 :options="[
@@ -411,14 +444,25 @@
                     { label: '禁用模型（学习继续使用已发布内容）', value: 'disabled' },
                 ]"
             />
+            <h3>普通交互 · 提示、评语、资料解释与标注</h3>
+            <p class="muted">
+                任务总时限包含排队与重试。仅在服务明确限流时按设置重试，超时或断线后不会自动再次生成。修改在保存后生效。
+            </p>
+            <NAlert type="warning" v-if="!policies.interactive">未取得服务端时限，请检查模型配置。</NAlert>
             <div class="settings-grid">
-                <label>单次超时（秒）<NInputNumber v-model:value="settings.timeout_seconds" :min="1" :max="30" /></label
+                <label
+                    >单次超时（秒）<NInputNumber
+                        v-model:value="settings.timeout_seconds"
+                        :min="1"
+                        :max="policies.interactive?.max_timeout"
+                        :disabled="!policies.interactive" /></label
                 ><label>重试次数<NInputNumber v-model:value="settings.retries" :min="0" :max="1" /></label
                 ><label
                     >任务总时限（秒）<NInputNumber
                         v-model:value="settings.total_budget_seconds"
                         :min="1"
-                        :max="65" /></label
+                        :max="policies.interactive?.max_budget"
+                        :disabled="!policies.interactive" /></label
                 ><label
                     >每日标注请求额度（北京时间）<NInputNumber
                         v-model:value="settings.daily_annotation_limit"
@@ -431,6 +475,7 @@
                 任务总时限 {{ activeLimits.total_budget_seconds }} 秒，每日标注额度
                 {{ activeLimits.daily_annotation_limit }}。
             </p>
+            <ModelPolicyLimits v-model="settings" :limits="policies" :disabled="busy" />
             <p>
                 最近 {{ modelCalls.length }} 条模型记录共发出
                 {{ modelCalls.reduce((sum, c) => sum + c.external_calls, 0) }} 次外部请求。

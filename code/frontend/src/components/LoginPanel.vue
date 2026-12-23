@@ -1,9 +1,9 @@
 <script setup lang="ts">
-    import { computed, onMounted, onBeforeUnmount, ref } from "vue";
+    import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
     import { NButton, NInput } from "naive-ui";
     import { Layers, ArrowRight } from "lucide-vue-next";
 
-    defineProps<{ loading: boolean }>();
+    const props = defineProps<{ loading: boolean; deadlines: ReadonlyMap<string, number> }>();
     const emit = defineEmits<{
         login: [username: string, password: string];
         register: [username: string, password: string];
@@ -51,6 +51,20 @@
     const localDemo = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
     const username = ref(localDemo ? "student1" : "");
     const password = ref(localDemo ? "demo-password" : "");
+    const remaining = ref(0);
+    watch(
+        () => props.deadlines.get(username.value.trim()),
+        (deadline, _, cleanup) => {
+            let timer: ReturnType<typeof setTimeout>;
+            function tick() {
+                remaining.value = Math.max(0, Math.ceil(((deadline ?? 0) - Date.now()) / 1000));
+                if (remaining.value) timer = setTimeout(tick, 1000);
+            }
+            tick();
+            cleanup(() => clearTimeout(timer));
+        },
+        { immediate: true },
+    );
 </script>
 
 <template>
@@ -103,7 +117,7 @@
             </template>
             <template v-else>
                 <h2>进入学习空间</h2>
-                <form @submit.prevent="emit('login', username.trim(), password)">
+                <form @submit.prevent="!remaining && emit('login', username.trim(), password)">
                     <label class="field"
                         >账号<NInput
                             v-model:value="username"
@@ -124,13 +138,14 @@
                             :disabled="loading"
                             placeholder="请输入密码"
                     /></label>
+                    <p v-if="remaining" role="status">登录尝试过多，请在 {{ remaining }} 秒后重试。</p>
                     <NButton
                         attr-type="submit"
                         type="primary"
                         size="large"
                         block
                         :loading="loading"
-                        :disabled="!username.trim() || !password"
+                        :disabled="!!remaining || !username.trim() || !password"
                         >进入学习空间<template #icon><ArrowRight :size="17" /></template
                     ></NButton>
                 </form>

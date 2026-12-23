@@ -1,4 +1,496 @@
-# 后端代码质量检查与重构报告
+# 代码质量检查与重构
+
+## 逐题预设卷兼容（SM-PRESET-V3）
+
+前端格式、类型、生产构建和 117 项单测通过。浏览器主套件首轮 59 项通过、2 项地图断言过期，修正后 61 项全部通过，掌握流程另 18 项通过。历史卷隔离环境的真实模型联调覆盖提示、追问和同类题。
+
+完整护栏通过，默认测试 549 项通过，唯一跳过的 PostgreSQL 专项已在独立库通过。后端和核心引擎综合覆盖率 93.21%，分支覆盖率 85.15%。临时 PostgreSQL 空库并发首次迁移遇到 3 次向量扩展创建冲突，改为串行验证首次迁移后再并行执行，集成测试 491 项全部通过。未验证并发首次迁移可用。
+
+首次检测受开发环境配置干扰，两个模型配置用例失败，日志脱敏误伤首轮扫描文件。复测使用 `PYTHON_DOTENV_DISABLED=1` 隔离本机配置并重新生成完整报告，未调整检查阈值。本地证据见 `.local/accept-final/verified/guardrails.json`、`pg-final.log`、`preview-final.log` 和 `mastery.log`（日志位于 `.local/accept-final/`）。
+
+推送前复查（SM-PDF-DEP）未通过。测试 549 项通过、1 项跳过。依赖扫描报告 `pypdf 6.21.4` 命中 `CVE-2026-150312`。本次结果取代上轮完整护栏结论，失败报告保留在本地 `.local/accept-final/publish/guardrails.json` 和同目录的 `dependencies.json`。
+
+## 普通卷快捷操作（SM-PRACTICE-TOOLS）
+
+桌面 Chromium 定向回归 9 项通过，覆盖加练往返与选择恢复、提示共享和重试、独立答对规则、小测交卷冲突及断线刷新。使用隔离库和受控模型，冲突响应由测试注入。修改范围类型、格式及空白检查通过。按要求未运行仓库级扫描和完整检测。
+
+## 学生端冲突恢复（SM-STUDENT-409）
+
+9 个定向测试文件共 59 项通过。桌面 Chromium 分批通过 25 项（资料、小测与课程进度 18 项，练习和提示恢复 6 项，交卷冲突叠加断线 1 项）。使用隔离库和受控模型，浏览器拦截模拟冲突及断线。平台提示首次回归中重读清除了错误信息，修复后通过。一次地图进入超时伴随测试追踪文件缺失，分离输出目录后 6 项重跑通过。修改范围的类型、格式和空白检查通过。未运行移动端及完整质量检测。
+
+## 学生端旧入口清理（SM-STUDENT-CLEANUP）
+
+定向检查覆盖 6 个测试文件的 44 项用例，全部通过。桌面端 11 项通过，覆盖注册与登录、学习地图、记录、资料导入、授权失败后重试、检索问答及删除。浏览器使用隔离测试库和受控模型，授权失败由用例模拟。修改范围的 Vue 类型检查和 Prettier 检查通过。Node 提示当前测试环境未配置 localStorage 文件。未运行移动端和完整质量检查。
+
+## 整卷端到端测试迁移（SM-E2E-V4）
+
+迁移前的 11 个文件已归档并通过 SHA-256 校验。迁移后合并运行 16 项桌面用例，全部通过，耗时 59.5 秒。覆盖整卷提交、断网重试、续做、先修解锁、小测资格、历史卷恢复和旧任务拦截。
+
+测试使用隔离数据库，模型出题及旧任务响应使用模拟数据。定向 TypeScript、Prettier 和 Ruff 检查通过。未运行移动端或完整质量检查。
+
+## 普通练习单一入口（SM-PRACTICE-V4-ONLY）
+
+定向单元测试 43 项、桌面测试 10 项通过，含旧库拦截、新版普通卷、加练及学习助手。定向类型检查通过。未执行完整检查，未验证旧逐题端到端套件。
+
+## 学习助手快捷提问（SM-TUTOR-SHORTCUTS）
+
+5 项定向桌面测试通过，覆盖欢迎语下方的布局、连续提问、草稿、授权、平台提示与切题。组件类型和改动文件格式检查通过。
+
+## 学习助手平台提示（SM-TUTOR-HINT）
+
+桌面端 6 项用例和 21 项相关单元及组件测试通过，定向类型与格式检查通过。前端测试环境模拟模型返回，使用隔离库与实际提示和交卷接口。一题使用提示的全对卷保留 12/12，独立答对 11 题，可申请小测并回看补证。未做真实模型或全量回归。
+
+## 知识点简介居中（SM-INTRO-CENTER）
+
+1440×720 和 1440×960 两种桌面尺寸均通过简介中心偏差小于 2 像素的断言。3 项桌面用例及改动文件格式检查通过。初始偏移与首次调整记录位于 `.local/intro-before/` 和 `.local/intro-after/`。
+
+## 加练入口（SM-DRILL-ENTRY）
+
+延迟详情响应可复现旧版闪现申请按钮，记录在 `.local/drill-flash-before/`。修正后 5 个桌面用例、10 个相关测试及组件类型和格式检查通过，涵盖查询失败重试、恢复、返回和逐题提交。
+
+## 桌面答题布局（SM-DRILL-UI）
+
+18 项定向测试、5 项桌面用例以及改动组件类型和格式检查通过。桌面用例覆盖小测生成与失败重试、加练恢复与返回、操作栏及箭头位置、助手绑定、逐题提交、普通卷和变式弹窗。使用隔离库及测试出题响应，未跑完整检查。
+
+## 练习版本分流（SM-PRESET-V4）
+
+前端定向检查通过，含 42 项单元及组件测试、改动文件的类型与格式检查。桌面端隔离库验证 4 项，覆盖新版省略旧字段、草稿续做与回看、全对后小测资格和旧版逐题订正。省略字段通过浏览器拦截响应模拟。旧版首次执行中页面重载导致提交超时，记录保留在 `.local/legacy-desktop/`，独立重跑通过。按本次范围未运行后端或全量检查。
+
+## 学习助手授权与查询
+
+SM-166 桌面端 7 项、相关单测 39 项及局部类型检查通过。草稿续做使用隔离库，冲突和登录限流使用受控响应。起初测试共用已交卷账号导致入口不匹配，改用独立账号后合并复测通过。未运行完整检测。
+
+SM-165 默认隐藏画像的桌面用例 3 项、显式开启的画像用例 1 项及局部类型检查通过。默认护栏未运行覆盖率，返回失败，详见 `.local/guardrails/guardrails.json`。
+
+SM-164 桌面端首练及画像 3 项、相关单测 18 项、局部类型检查通过。空画像和交卷使用隔离库，画像明细、缺少维度与请求失败使用受控响应。未运行完整检测。
+
+SM-163 新旧练习的学习助手桌面用例 7 项、局部类型与格式检查通过。验证标签间草稿和请求隔离、换题保留知识点对话、单独清空及抽屉拖动。未运行完整检测。
+
+SM-162 桌面学习助手 3 项用例及局部类型检查通过。拖动从 410px 拉宽至 560px，反向拖动限制在 360px。
+
+SM-161 桌面隔离用例 7 项、请求与会话单测 17 项、局部类型和格式检查通过。使用受控响应和临时库，未评估线上模型或外部向量服务质量。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 结果页变式入口
+
+SM-160 移除结果页开始变式按钮后，桌面回归 2 项、格式检查通过。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+SM-159 桌面 5 项和单测 8 项通过，局部类型与格式检查通过。变式使用隔离接口，覆盖首道可练题、全对隐藏、原卷回看及小测恢复。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 变式弹窗
+
+SM-158 长题桌面回归通过。验证提交按钮完整可见、结束与提交按钮同排且无重叠。
+
+SM-157 桌面用例 2 项、局部单测 8 项、类型和格式检查通过。使用受控接口验证加载、作答控件和重开未完成变式只申请一次，未调用真实模型。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 整卷结果与回看
+
+SM-156 隔离桌面测试覆盖错题回看、全对后小测生成入口与重新练习、本题助手。相关单测 8 项、局部类型与格式检查通过。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 普通卷续做定位
+
+SM-155 相关单测 8 项、桌面回归 1 项、局部类型与格式检查通过。覆盖第 2 题恢复、位置缺失时转到第 3 题、跨账号与换卷隔离。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 普通练习简介入口
+
+SM-154 地图单测 3 项、桌面回归 5 项通过。小测恢复用例首次因随机选项进入订正分支，改按隔离题库选项内容作答后复验通过。保留小测进度、原题号和选择的断言。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 个人加练入口
+
+SM-153 地图流程单测 3 项、桌面回归 2 项和修改文件格式检查通过。覆盖进入加练、默认题数、返回原卷、错题变式入口和本题助手。未请求真实模型出题。默认护栏因覆盖率未运行返回失败，见 .local/guardrails/guardrails.json。
+
+## 新版普通练习操作区
+
+SM-152 桌面隔离回归两项通过。覆盖箭头位置、首尾禁用、草稿续做、整卷提交和学习助手换题。前端变更格式通过。默认护栏因覆盖率未运行（not_run）返回失败，详见 .local/guardrails/guardrails.json。未运行完整质量检测。
+
+## 远程变更与本地界面合并复验
+
+[SM-151](code_review.md#我的资料列表与检索复审) 从 `336ab2b` 快进至 `9965773`，再合入本地未提交修改。局部后端测试 26 项、前端单测 34 项、桌面浏览器 6 项通过。覆盖资料权限与任务过期、问答历史、导入断线恢复、模型时限配置、报告续查及助手排版。局部类型和格式检查通过。未执行全量验证、业务库迁移或题库发布。
+
+## 知识点助手布局复验
+
+[SM-150](code_review.md#我的资料列表与检索复审) 局部类型与格式、3 项单测、6 项桌面浏览器测试通过。用模拟回答检查抽屉截图、快捷提问、输入框高度和草稿保留，在隔离库验证换题清空及撤权后不重发旧引文。
+
+## 回答渲染与学习助手复验
+
+[SM-149](code_review.md#我的资料列表与检索复审) 用模拟回答复现两个助手直接展示 Markdown 标记。合并入口后，局部类型、格式检查、7 项单测和 6 项桌面浏览器测试通过。覆盖提示、答后解释、换题、资料问答、公式、高亮和代码复制。模拟 Clipboard API 不可用时曾丢失尾部换行，改用原文写入后复测通过。未验证真实模型输出，未执行全量检查。
+
+## 学习记录导航复验
+
+[SM-148](code_review.md#我的资料列表与检索复审) 修改文件格式检查与两项桌面导航测试通过，覆盖直接进入及刷新后进入学习记录、按钮移除与主导航返回。按要求仅做局部检查。
+
+## 资料页通栏导航复验
+
+[SM-147](code_review.md#我的资料列表与检索复审) 在 1920px 和 375px 视口比较页签栏与工作区的起点和宽度，检查重复标题、返回按钮与横向溢出。构建、格式、93 项单测及 14 项浏览器测试通过。常规检查因覆盖率 not_run 失败，完整检查通过（474 项通过、1 项跳过），见 `.local/guardrails-materials-bar/guardrails.json`。
+
+## 整体学习报告布局复验
+
+[SM-146](code_review.md#我的资料列表与检索复审) 通过模拟超时复现提示紧贴按钮和重读成功后仍显示错误。复核桌面、375px 与 360px 布局，验证更新失败保留正文与时间、重读后清除旧提示。构建、格式、93 项单测与 5 项相关浏览器测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-learning-report-layout/guardrails.json`。
+
+## 学生主导航和资料页签复验
+
+[SM-145](code_review.md#我的资料列表与检索复审) 复核侧栏宽度过渡、键盘切换、窄屏和减少动态效果。预览发现横向缩放后资料指示条偏移，调用 NTabs 的 syncBarPosition 后复验对齐。首次单测缺少布局组件替身，首轮浏览器测试有 3 项同时匹配「记录」与「学习记录」，补齐替身并精确定位后重跑。构建、格式、93 项单测和 49 项 Chromium 测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-student-rail/guardrails.json`。
+
+## 匹配来源前的问题气泡复验
+
+[SM-144](code_review.md#我的资料列表与检索复审) 复现选片段时输入框仍有问题、气泡数量为零。修改后通过模拟请求验证先清空并移动文字，再显示来源，发送复用同一气泡。首轮有一项旧断言要求发送失败自动回填，更新为核对保留气泡、选择及手动恢复原文。构建、格式、93 项单测与 13 项浏览器测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-early-bubble/guardrails.json`。
+
+## 输入文字转为气泡复验
+
+[SM-143](code_review.md#我的资料列表与检索复审) 复现匹配后问题在输入框和气泡重复显示。用模拟请求检查手机端动画首帧、中间帧和终点，自动测试核对起点、字数归零、失败恢复及来源信息精简。构建、格式、93 项单测与 13 项浏览器测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-material-bubble/guardrails.json`。
+
+## 问答发送动效和许可复验
+
+[SM-142](code_review.md#我的资料列表与检索复审) 修改前初始页找不到问答许可。修改后验证重新进入、跨标签取消、连续提问以及减少动态效果。使用模拟请求验证发送等待和回答淡入。构建、格式、93 项单测和 13 项浏览器测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-material-motion/guardrails.json`。
+
+## 资料问答滚动与输入框复验
+
+[SM-141](code_review.md#我的资料列表与检索复审) 修改前长来源在 375px 和 1440px 宽度分别存在 720px 和 188px 内部滚动距离，匹配后输入框消失。修改后用模拟长片段验证两种宽度下内部滚动距离为零，页首、中段和末尾输入框可见，短内容无多余滚动。构建、格式、93 项单元测试和 11 项浏览器测试通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-scroll/guardrails.json`。
+
+## 对话内选择来源复验
+
+[SM-140](code_review.md#我的资料列表与检索复审) 前端构建、格式、93 项单测和 10 项隔离库浏览器测试通过。手机端用模拟检索结果和提交失败验证改选及重试状态，隔离库验证发送和历史恢复。首次完整检查发现 explanation 圈复杂度 11，拆分任务参数构造，原报告保留于 `.local/guardrails-material-selection/guardrails.json`。常规检查因覆盖率 `not_run` 失败。修复后完整检查通过，后端 474 项通过、1 项跳过，无结构违规和模块环，见 `.local/guardrails-material-selection-final/guardrails.json`。
+
+## 问答空结果与页面许可复验
+
+[SM-139](code_review.md#我的资料列表与检索复审) 修复前模拟空结果时未出现问题气泡。修复后构建、格式、93 项前端单测、9 项隔离库浏览器测试通过。另测语义查询、新问题保留选项及仅检索空状态。常规检查因覆盖率 `not_run` 失败，完整检查通过，后端 474 项通过、1 项跳过，见 `.local/guardrails-material-empty/guardrails.json`。覆盖统计仅限后端。
+
+## 资料问答进度恢复复验
+
+[SM-138](code_review.md#我的资料列表与检索复审) 构建、格式、93 项前端单测及 9 项隔离库浏览器测试通过。覆盖恢复指定轮、原文、草稿、许可重置、不重复提交、归属和撤权。示例数据另验移动端及处理中任务轮询。常规检查因覆盖率 `not_run` 失败，首次完整检查发现 OpenAPI 缺少新增字段，报告见 `.local/guardrails-material-resume/`。补齐后完整检查通过，见 `.local/guardrails-material-resume-final/guardrails.json`，覆盖统计仅限后端。
+
+## 任务列表与详情抽屉复验
+
+[SM-137](code_review.md#我的资料列表与检索复审) 构建、格式、90 项前端单测及 9 项隔离库浏览器测试通过。另以示例数据验证筛选、清除筛选、抽屉关闭、索引失败恢复和手机布局。常规检查因覆盖率 `not_run` 失败。完整检查通过，后端 473 项通过、1 项跳过，含单资料任务归属测试，见 `.local/guardrails-material-records/guardrails.json`。覆盖统计仅限后端，未验证真实模型质量。
+
+## 资料问答初始布局复验
+
+[SM-136](code_review.md#我的资料列表与检索复审) 前端构建、格式、82 项单测和 9 项资料浏览器测试通过。另测 1440×900、375×900 下介绍区上下间距相等，授权行距底部 20px，375×560 下内容无重叠。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-bottom/guardrails.json`，覆盖统计仅限后端。
+
+## 资料问答许可位置复验
+
+[SM-135](code_review.md#我的资料列表与检索复审) 前端构建、格式、82 项单测及 9 项资料浏览器测试通过。另在 1440px 和 375px 视口验证许可区在输入框外下方 10px。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-outside/guardrails.json`，覆盖统计仅限后端。
+
+## 资料问答草稿许可复验
+
+[SM-134](code_review.md#我的资料列表与检索复审) 修复前，语义检索勾选两项许可后输入一字，发送按钮变为禁用。修复后前端构建、格式、82 项单测和 9 项资料浏览器测试通过。隔离库另测清空重输、切换范围、手选后改写通过。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-draft/guardrails.json`，覆盖统计仅限后端。
+
+## 资料问答工具栏复验
+
+[SM-133](code_review.md#我的资料列表与检索复审) 前端构建、格式、82 项单测、9 项资料浏览器测试通过。额外验证桌面及手机示例位于输入框上方，320 至 1024px 六种宽度未横向溢出。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-compact/guardrails.json`，覆盖统计仅限后端。
+
+## 资料问答布局复验
+
+[SM-132](code_review.md#我的资料列表与检索复审) 前端构建、格式、82 项单测及 9 项资料浏览器用例通过。隔离库使用模拟模型传输。首次 320px 预览受全站 360px 最小宽度影响，限定问答页修正后，320、360、375、704、768、1024px 均无横向溢出。常规检查因覆盖率 `not_run` 失败，完整检查通过（后端 472 项通过、1 项跳过），见 `.local/guardrails-material-polish/guardrails.json`，不计前端覆盖率。
+
+## 本次问答许可复验
+
+[SM-131](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、82 项单测及 9 项浏览器测试通过，覆盖默认未勾选、切换来源和再次提问时重置、授权后提交。隔离库使用模拟模型传输。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-check/guardrails.json`，覆盖率仅统计后端。
+
+## 资料问答一次发送复验
+
+[SM-130](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、82 项单测及 9 项浏览器测试通过。隔离库使用模拟模型传输，验证直接发送、手动预览不提交、无授权来源拦截、向量查询许可及全范围仅检索。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-send/guardrails.json`，覆盖率仅统计后端。
+
+## 自动选择问答来源复验
+
+[SM-129](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、82 项单测及 8 项浏览器测试通过。测试覆盖排序去重、未授权过滤、手动调整与直接确认，使用隔离库及模拟模型传输。常规检查因覆盖率 `not_run` 失败，完整检查通过，见 `.local/guardrails-material-auto/guardrails.json`，覆盖率仅统计后端。
+
+## 对话排版复验
+
+[SM-128](code_review.md#我的资料列表与检索复审) 构建、格式检查、81 项前端单测和 8 项资料浏览器测试通过。隔离环境验证连续提问、授权重置、引用和记录。Markdown 单测覆盖标题、代码、列表、表格及禁用 HTML 和外链。1280px 与 375px 预览采用模拟回答，未验证真实模型输出质量。常规检查覆盖率为 `not_run`，返回失败。完整检查通过，报告见 `.local/guardrails-material-chat/guardrails.json`，覆盖率只统计后端。
+
+## 资料问答复验
+
+[SM-127](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、79 项单测和 8 项资料浏览器测试通过。隔离库验证示例不发送请求、全范围仅检索、个人许可与本次授权、当前页回答、引用原文和历史记录。核对 1280px 和 375px 布局。模型响应使用测试传输，未评估真实回答质量。常规检查覆盖率为 `not_run`，返回失败。完整检查通过，报告为 `.local/guardrails-material-qa/guardrails.json`，覆盖率仅统计后端。
+
+## 资料库空状态复验
+
+[SM-126](code_review.md#我的资料列表与检索复审) 构建、格式检查、79 项前端单测与 7 项资料浏览器测试通过。使用隔离账号验证空库、首次导入和删除最后一份资料，核对 1280px 与 375px 预览。常规检查因覆盖率 `not_run` 失败。完整检查通过，报告为 `.local/guardrails-material-empty/guardrails.json`，覆盖率仅统计后端。
+
+## 删除资料复验
+
+[SM-125](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、79 项单测及 7 项浏览器测试通过。隔离库测试验证取消不发请求、等待时禁用确认与 Esc、模拟 409 后保留资料并显示错误，以及重试成功后提示并重新读取列表。常规检查因覆盖率 `not_run` 失败，完整检查通过，报告位于 `.local/guardrails-material-delete/guardrails.json`，覆盖率仅统计后端。
+
+## 资料成功提示复验
+
+[SM-124](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、79 项单测和 7 项浏览器测试通过。检查导入成功消息出现并自动消失、列表更新、移除「查看记录」按钮，以及通过记录页签查看问答。常规检查覆盖率为 `not_run`，返回失败。完整检查通过，见 `.local/guardrails-material-toast/guardrails.json`，覆盖率仅统计后端。
+
+## 资料导入完成状态复验
+
+[SM-123](code_review.md#我的资料列表与检索复审) 前端构建、格式检查、79 项单测和 7 项资料浏览器测试通过。文本和 PDF 使用隔离库验证成功后关窗与列表更新。浏览器测试拦截请求模拟断网与任务失败，检查错误提示、保留输入和查询原任务时只有一次提交。单测使用虚拟时间验证两分钟轮询上限和离开页面停止查询。常规检查因覆盖率为 `not_run` 返回失败，完整检查通过，见 `.local/guardrails-material-wait/guardrails.json`。覆盖率仅统计后端。
+
+## 资料导入弹窗复验
+
+[SM-122](code_review.md#我的资料列表与检索复审) 使用隔离库在 Chromium 中检查 1280px 和 375px 布局。观察到打开和关闭时的透明度与位移过渡，开启减少动态效果后过渡时长为零。关闭后重开保留标题。章节菜单打开时，第一次 Esc 收起菜单，第二次退出导入。预览位于 `code/frontend/.local/ui/new-import.png` 与 `new-import-mobile.png`。
+
+前端构建、格式检查、75 项单测和 6 项资料浏览器测试通过。常规检查因覆盖率为 `not_run` 返回失败。隔离开发配置后完整检查通过，报告见 `.local/guardrails-material-dialog/guardrails.json`，覆盖率仅统计后端。
+
+## 资料列表改版复验
+
+[SM-118 至 SM-121](code_review.md#我的资料列表与检索复审) 按资料库、关联选择、检索与引用分组自审。前端 75 项单测、生产构建和格式检查通过。使用 `ARISTOTLE_E2E_PREVIEW=1 npm run test:e2e -- material-import.spec.ts material-source.spec.ts` 通过 5 项隔离浏览器测试，覆盖独立阅读、原文与片段切换、Esc 关闭、搜索和筛选、树形单点与章节、手机 PDF、问答授权与引用、修改关联与删除。问答使用测试传输。1280px 和 375px 预览使用临时库的三份自编资料，截图位于 `code/frontend/.local/ui/library.png`、`library-mobile.png`、`reader.png` 和 `reader-mobile.png`。
+
+隔离本机开发配置后，完整护栏 `--full --output .local/guardrails-material-reader` 通过，后端 472 项通过、1 项跳过，未统计 Vue 变更行覆盖。常规护栏缺少覆盖率执行，`.local/guardrails/guardrails.json` 保留 `not_run` 和失败结果。
+
+## 我的资料前端复验
+
+2026-12-22，基线 `336ab2b`。入口、授权和数据边界见 [SM-111 至 SM-114](code_review.md#我的资料页签与授权复审)。
+
+- 前端目录运行 `npm test`，14 个测试文件、73 项通过。`npm run build` 与 `npm run format:check` 通过。
+- `npm run test:e2e -- material-import.spec.ts material-source.spec.ts` 在临时 SQLite 和 Chromium 上通过 4 项。首轮新增用例中，浏览器未提供带文件的请求体，另一个断言早于授权回读。改为核对数据库返回的 PDF 原文、检查未混入文本草稿，并等待服务端授权状态回显。问答使用仓库测试传输，不代表真实模型效果。生产构建另以 `ARISTOTLE_E2E_PREVIEW=1 npm run test:e2e -- --workers=2` 运行默认浏览器套件，38 项全部通过，包含上述 4 项。
+- 检查 1280px 桌面和 375px 手机视口，资料页正文计算字号均为 16px。核对文本、PDF、检索、记录折叠及展开布局，无页面横向溢出。区块间隔 24px，字段间隔 16px。截图及前端日志在本机 `code/frontend/.local/ui/`。
+- SM-117 三行授权布局已截图核对。生产构建和三项浏览器用例通过，新增选项文字与无障碍描述断言。常规护栏覆盖率为 `not_run`，退出码 1。
+- SM-116 移除独立授权卡片后，生产构建通过。Chromium 检查桌面及手机布局，验证授权展开、收起、重开与切换导入方式时的勾选状态。常规护栏仍返回 `not_run`。
+- SM-115 缩小授权区后复查桌面及手机布局，375px 宽的 PDF 页高度从 1578px 降至 1483px。资料导入、授权及问答三项浏览器测试通过。常规护栏仍因未运行覆盖率检查退出 1。
+- 常规 `uv run python scripts/check_guardrails.py` 退出码为 1。编译、格式、类型与扫描通过，但常规模式未运行测试，覆盖门禁返回 `not_run`。详见本机 `.local/guardrails/guardrails.json`。
+- 首次完整护栏后端 470 项通过、1 项跳过、2 项模型配置测试失败。已保留脱敏报告 `.local/guardrails-materials/`。复验用 `PYTHON_DOTENV_DISABLED=1 uv run python scripts/check_guardrails.py --full --output .local/guardrails-materials-isolated` 隔离开发配置。此次完整护栏通过，后端 472 项通过、1 项跳过，核心文件最低分支覆盖率 84.62%，依赖审计通过。Python 护栏不统计 Vue 行覆盖率。
+
+## 四科题库验收
+
+本机默认 PostgreSQL 库备份、迁移后发布 `408-course-v1`，逐一核对 4,872 题答案、来源与组卷就绪状态，账号、资料、作答和小测记录保持一致。另用同一正式包在临时 SQLite 库经 HTTP 接口按先修顺序完成 203 张首练卷（2,436 条作答），在隔离副本完成 203 张小测卷（1,722 题）。小测由受控模型响应生成，检查配比、通过条件和状态落库。正式课程可用性与人工审题进度分开记录。
+
+[正式题包回归](../../tests/integration/curriculum/test_bank_release.py)验证只读预览、摘要变化、换版保护、重复发布、旧卷续答与失败回滚。独立 PostgreSQL 上的发布、课程契约和迁移共 43 项通过。业务备份副本从 0009 升级到 0010 后，原有 32 张表行数一致。首次发布新增 4,872 题，再次新增 0 题。按冻结选项 ID 逐题核对答案文本，覆盖 24 章、203 点。
+
+[集成用例 I12](../../tests/integration/test_cases.md)以知识图的点集为准。最初只有 795 道普通题，要求 4,872 道时测试失败。保留 650 道原题和首批 145 道补充题，按缺口增加数据结构 1,261 道、组成原理 791 道、操作系统 937 道、计算机网络 1,088 道。合并后按点检查四维题量与答案位置，逐一把每个维度设为最弱，验证 6+1+1+1 的重练和 3+1+1+1 的复习。检查整卷无重复、优先用未见题和按点覆盖客户端的小测参数。
+
+本地独立 PostgreSQL 演示库从 7 个就绪点升级至 203 个，原 795 道标准题内容逐条一致，重复发布新增 0 题。另在临时 SQLite 库按先修顺序通过后端接口完成 203 张首练卷，提交 2,436 条不同题目的作答。测试程序按答案键选对，验证资格和记录。题意、答案和教学效果仍需人工评估。
+
+## 演示题库导入开销
+
+在同一套 795 道练习题及 9 道补充题的临时 SQLite 库，用 SQLAlchemy 执行事件计数。首次装载并发布的 SQL 次数由 8,886 降至 2,522，第二次由 5,648 降至 1,675。两次复测均未增加重复题。该计数包含课程结构、版本和题目读写。另用[原始 650 题的回归测试](../../tests/integration/test_resource_seed.py)单独统计两张题表的查询次数，改动前为 3,909，改动后首次和重复发布均不超过 12。SQLite 和 PostgreSQL 均通过。扩充至 4,872 道练习题及 9 道补充题后，同口径 SQLite 首次装载 2,562 次 SQL，重复装载 1,715 次。
+
+## 新版学习规则的行为回归
+
+[同分对照与完整小测](../../tests/integration/curriculum/test_demo_practice.py)使用实际演示题包，在两名学生各自的首练卷中分别将应用或分析的三道题答错。两人均为 9/12，均取得先修资格，均不能参加小测。重练各自有 4/9 题针对本人的薄弱维度。每维只有 6 题，首练使用 3 题后，重练的 4 题中包含 3 道未见题和 1 道旧题。七点通过路径单独使用受控生成响应核对，并保留 6 至 10 题的配比边界。以上对照验证程序按个人记录配题，不能推断学习效果。
+
+## 登录失败与并发
+
+[登录保护测试](../../tests/integration/test_login_throttle.py)以可控时钟覆盖第 900 秒的旧失败、成功清零、暂停后最后半秒和到期重试。并发发起 6 个同来源同名的错误登录，预期 4 个 401、2 个 429。另一来源或另一登录名不共用窗口。单独读取数据库核对审计内容，避免把来源地址或凭据带进审计表。
+
+## 学习助手的出处与风险反馈
+
+[问答集成测试](../../tests/integration/curriculum/test_tutor_agent.py)使用真实 LangGraph 和数据库读取，用脚本化的模型响应验证发送内容和调用次数。针对原文核对，比较本人、未登录、另一学生、同一学生换点、撤权和重新授权后的结果。针对答疑风险，区分本地拦截、号码隐藏、笔记空检索与已有的上游故障。断言普通单调栈问题仍可提问，脱敏保留数学上标。这组用例不评价模型的回答质量或前端呈现。
+
+## 开发环境的分阶段练习题库
+
+空库注册后进入 DS-basics 的用例最初得到 mastery-v3。增加独立题包后返回 mastery-v4，12 个不同题目，每维 3 题，重新进入保持同一卷。SQLite 与独立 PostgreSQL 都通过[题库测试](../../tests/integration/curriculum/test_demo_practice.py)三项，覆盖错误题包拒绝、来源与答案分布、跨三个知识点交卷和重练。测试读取冻结答案构造提交，未评价 AI 题的教学效果。
+
+## 模型任务复核
+
+基线 `568d219` 的报告沿用普通交互单次 30 秒，固定 95 秒回收。现在报告、出卷、加练和变式共用长任务策略，任务记录排队截止时间，后台和状态接口均可识别过期任务。见[复审 SM-111～113](code_review.md#模型任务复审)和[接口说明](backend_api.md#管理台与资料删除)。
+
+| 本地复核 | 结果 |
+|---|---|
+| 完整护栏，按提交比较 | `864f423` 变更 294 行，可执行行覆盖 125/128。`f727776` 变更 380 行，覆盖 155/164，495 项通过、1 项仅 PostgreSQL 适用，核心文件最低分支覆盖 83.33%。两批重复块、模块环和阻断扫描项均为 0。 |
+| 加入资料列表与重试回归后 | 独立 PostgreSQL 测试库逐例隔离 schema，441 项通过。前端 76 项通过，格式检查和生产构建通过。不同测试集有重叠。 |
+| 慢请求与页面操作 | 在浏览器申请报告后刷新页面，本机模拟上游延迟 32 秒，客户端只申请一次并续查成功。下一次手动更新收到 503，旧报告仍可读。另测[管理配置、断线与续查](../../code/frontend/tests/e2e/model-policies.spec.ts)。没有使用真实学生资料重放线上请求。 |
+
+## 合并后复验
+
+[336ab2b](https://github.com/AbracaSora/Aristotle/commit/336ab2b1b90c868fe757a86cb49007f1007e5ba6) 的[后端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50790430231)、[前端检查](https://github.com/AbracaSora/Aristotle/actions/runs/50790430006)和 [SonarCloud](https://github.com/AbracaSora/Aristotle/commit/336ab2b1b90c868fe757a86cb49007f1007e5ba6/checks)均通过。以下结果对应这个版本。新的运行结果以各次提交的工作流为准。
+
+| 范围 | 结果 |
+|---|---|
+| 后端 | GitHub 护栏 472 项通过，1 项仅适用于 PostgreSQL。独立 PostgreSQL 集成测试 414 项通过，两组有重叠。 |
+| 前端 | 单元测试 72 项和生产构建通过。本机 Playwright 测试覆盖常规流程 36 项、新版样例 3 项，使用临时库和受控模型。 |
+| 覆盖与扫描 | 相对 `6ccb785` 的后端变更可执行行 2600/2680，覆盖率 97.01%，7 个核心文件最低分支覆盖 84.62%。静态安全扫描 6 条提示，阻断项 0。 |
+| 修复 | 串行覆盖测试原先超过 300 秒。锁定 pytest-xdist 并使用 4 个进程后，远端测试用时 213 秒。显式标明资料提交按钮类型，按任务 ID 区分变式和个人加练，新增代码可靠性从 C 恢复至 A。[复审](code_review.md#可靠性与测试执行复审) |
+
+[首次合并的本地摘要](quality_evidence/merged_checks.json)和 [74 批评审包](../../quality/backend-review.zip)对应 `6ccb785 → 59f6d9d`，最大每批 260 行。最后的[小补丁](https://github.com/AbracaSora/Aristotle/compare/59f6d9d...336ab2b)单独评审。此前的运行次数、失败和重跑条件见[原始报告](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/code_quality.md#合并后复验)。
+
+在根目录运行 `uv sync --locked --python 3.12`、`npm ci --prefix tools/quality --ignore-scripts` 和 `uv run --locked python scripts/check_guardrails.py --full`。复核指定差异时在最后一条命令末尾加 `--base <基线提交>`。详见[完整测试方法](../../tests/run_checks.md)和[评审记录](code_review.md)。
+
+## 模型与检索验证
+
+- 另在独立 PostgreSQL 测试环境使用本机 Qwen2.5 14B、BGE-M3 和三份自编材料。预热后，在助手超时与预算均为 65 秒时，指定用 LIFO 查笔记，得到蓝莓先于青柠出栈，引用位置可读，撤权后返回 404。另一次自然提问出现残缺调用文本，旧接口误作答案。新增四个失败回归，覆盖残缺标签、大小写、正文中的调用参数及 JSON 转义。修复后全部返回 502，未执行正文中的调用。该本机模型冷启动曾超过默认 30 秒，未改业务配置，也未用此样例衡量线上生成模型。
+
+- 助手检索初次完整检查发现两处圈复杂度为 12，另有一处可能将空知识点传给检索。拆出向量维度匹配和候选筛选后，`scores` 降至 9、`merge_hits` 降至 7，限值仍为 10。入口在读取数据库前拒绝空范围，并用独立测试验证。
+
+- [助手检索测试](../../tests/integration/curriculum/test_tutor_retrieval.py)覆盖跨学生、范围、外发许可、调用中撤权、索引变化和服务故障。本机 BGE-M3（1,024 维）与 PostgreSQL/pgvector 实测使用三篇自编笔记和真实 LangGraph 执行，聊天模型按脚本选择工具。LIFO 和 round robin 经术语扩展分别命中栈和调度。三条自然语言改述分别命中栈、调度、缓存。天气、二分法、TCP 拥塞控制均未引用笔记。初版后两条改述多引了栈。修复后仅排序首位可凭语义入选，纯语义候选余弦相似度至少 0.55，关键词候选命中比例至少 0.5，单次最多三段。数值仅用于助手选取出处，八个样例不能代表总体准确率。
+
+- [Micu 实测](quality_evidence/micu_models.json)使用自编材料。默认模型 `deepseek-v4.1-flash` 验证了答疑、出题、提示、报告、资料解释和标注。候选 `glm-5.3-flash` 仅验证[管理员切换](quality_evidence/micu_selector.png)后的工具答疑。题目等价性和学习效果仍需独立评估。
+- [本机 BGE-M3 对照](quality_evidence/local_bge.json)验证检索和授权隔离。一次查询中队列笔记排在栈和树之前，不能据此推断整体检索精度。[早期 PDF 对照](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/pdf_retrieval_check.md)保留抽取与在线解析差异。
+- [助手工具轨迹](quality_evidence/tutor_agent.json)、[题目上下文](quality_evidence/tutor_context.json)、[业务流程回放](quality_evidence/backend_lifecycle_verification.json)和[联调样例](quality_evidence/learning_integration.json)分别记录不同阶段的验证。浏览器回归不代替真实模型评测。
+- [发布前核对](student_backend_handoff.md#如何验证新版)需要分开检查题库就绪情况和数据库迁移。内置 203 个点均保留旧版，隔离样例只配置 `DS-basics`。
+
+## 扫描与重构证据
+
+[本组提交的扫描截图和重构对照](#扫描报告截图) · [后端五项重点重构](#4-五项重点重构) · [代码评审](code_review.md)
+
+以下报告按扫描时的代码版本保留，历史缺口及测试数量以当时为准。当前版本结果见[合并后复验](#合并后复验)。
+
+## 1. 课程任务与范围
+
+依据课程 [part3develop.md 的第 9 周实践任务](https://github.com/bettermorn/IntelligentSWEPractice/blob/main/courseware/pages/part3develop.md)、[CodeQualitySkill](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeQualitySkill.md) 和 [CodeReviewTemplate](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md)。用户提供的 `/courseware/171`、`172` 页面读取为 404，因此核对了课程仓库中的原始课件，未据失效页面臆造任务。
+
+| 课程要求 | 本次交付 |
+| --- | --- |
+| 至少一种静态分析工具 | Pylint 4.1.4；配套 Ruff、Radon、Bandit、jscpd、pip-audit |
+| Bug / Code Smell / 圈复杂度 / 重复率 | 下表与原始 JSON；区分扫描诊断、确认缺陷和误报 |
+| Top5，先测试后重构 | 重构前全量 109 项通过；五项高风险复杂流程的原函数、后函数、diff、回归证据 |
+| 重构后复扫 | 相同源码范围、相同 Pylint 版本和 jscpd 参数；包含新增辅助函数 |
+| 扫描报告截图 | 下方应用内浏览器实拍图，非绘制或模拟的 SonarQube 界面 |
+| 代码评审 | [code_review.md](code_review.md)，标明 AI 自审、未关闭项和待人工确认事项 |
+
+源码扫描范围：`code/backend/aristotle_backend`、`code/core_engine/aristotle_core`，包括迁移和种子工具；不把测试、前端或生成的 OpenAPI 算入后端圈复杂度。测试覆盖率范围相同。SQL、Vue、依赖漏洞和人工业务判断不是 Pylint 的替代指标。
+
+## 2. 基线与方法
+
+先保存重构前工作区副本及 [源码 SHA256 清单](quality_evidence/before/source_manifest.json)，再运行原有测试和扫描。本次基线已经包含此前尚未提交的 408 后端开发，**不是将 `git HEAD` 当作重构前全部源码**。五个原函数另保存为文本，保证进入仓库的交付包含可查看的重构前代码。
+
+初扫使用 Pylint 3.3.9，依赖审计发现其已知漏洞后升级为 4.1.4，**重新扫描保留的原始源码**，用 4.1.4 的前后结果比较；初扫另存 `before/pylint-3.3.9-initial.json`，不混入比较。Pylint 的动态类型诊断在两版工具间也不同，不能把这部分变化计作修复收益。jscpd 固定为 5.4.3，`python / min-lines=6 / min-tokens=50`；没有为通过扫描关闭规则、忽略新文件或删除测试。
+
+## 3. 扫描结果
+
+| 指标 | 重构前 | 重构后 | 判读 |
+| --- | ---: | ---: | --- |
+| Pylint Error / Fatal | 1 | 0 | 原 `model_fields` 迭代被静态分析误判；改成显式公开字段白名单，不等于修复了一个运行时 Bug |
+| Pylint C / R / W 诊断 | 532 | 554 | 结构类 R 从 103 降至 93；新增模块使文档/命名等 C 增至 436，W 为 25。告警总数并未下降 |
+| 最大圈复杂度 | 87 | 26 | 全部扫描块，不只统计五个入口 |
+| Radon 分析块平均圈复杂度 | 4.33 | 3.98 | 含类等 Radon 报告块；不冒充函数的平均复杂度 |
+| 重复率 | 0.392% | 0.371% | 重复块仍为 3 块、28 行；比例降低主要因为源码分母增加 |
+| 综合覆盖率（含分支） | 85.28% | 85.69% | pytest-cov，不是纯分支覆盖率 |
+| 分支覆盖率 | 71.73% | 72.18% | 全后端仍未达到 80%；核心流程需继续逐文件评审 |
+| Bandit 告警 | 5 | 3 | 去掉吞异常和动态 SQL 拼接；3 项保留判读见评审文档 |
+| 审计当时的依赖已知漏洞 | 2 | 0 | 升级 Pylint 与 opentelemetry-api；不代表没有未知漏洞 |
+| 后端测试 | 109 通过 / 1 跳过 | 121 通过 / 1 跳过 | 跳过的是 PostgreSQL 专用用例，不计为通过 |
+
+完整数据：[前置扫描](quality_evidence/before/pylint.json)、[后置扫描](quality_evidence/after/pylint.json)、[全部诊断 CSV](quality_evidence/after/findings.csv)、[机器可读对比](quality_evidence/comparison.json)、[HTML 报告](quality_evidence/report.html)、[最终测试日志](quality_evidence/after/tests.txt)。
+
+### 扫描报告截图
+
+截图来自应用内浏览器打开本地报告，报告数值直接读取原始扫描 JSON。报告生成器、HTML、原始输出与截图一并保存。Chrome 独立 headless 启动受本机会话限制，故实际采用应用内浏览器截图。
+
+![真实扫描报告及重构前后对比](quality_evidence/scan-report.jpg)
+
+## 4. 五项重点重构
+
+按复杂度、调用频率、学生状态正确性与外部调用风险选择。它们是本次优先处理的五项，不声称是全库仅有的五个问题。每项都先使用已有保护测试通过基线，再进行重构并复跑；发现新增行为缺陷时另补先失败的回归用例。
+
+| 项目 | 原因与重构 | CC 前 → 后 | 测试保护与源码证据 |
+| --- | --- | --- | --- |
+| Q01 课程发布 | 原函数混合层级、图、版本、题目校验与持久化；拆为 `curriculum_publication` 中独立校验与写入步骤，先校验全体后写入。PG 首次发布使用事务 advisory lock，避免配置行尚不存在时失去串行化 | 87 → 7 | `test_publication_rejects_invalid_content`、不可变题目/预设版本、活动小测不能换预设；[前后 diff](quality_evidence/publish_curriculum.diff) |
+| Q02 进度计算 | 原函数加载用户全部 Attempt 和小测试卷，再按知识点重复筛选。按 question_key 聚合作答计数/正确数/时间，仅查询小测摘要列；拆开状态与先修解锁计算 | 34 → 3 | 错答也计完成、重复作答不增加完成题数、多个/空题先修、新版本不继承旧小测通过；[前后 diff](quality_evidence/progress_views.diff) |
+| Q03 推荐编排 | 将诊断准入、近期错误与复习截止、应用需求和活动选择分离；保持 FR-5.3 原规则含义 | 36 → 8 | `test_design_flow.py` 全流程及 `test_policy.py` 规则测试；[前后 diff](quality_evidence/create_recommendation.diff) |
+| Q04 语义检索 | 分离有效索引筛选、向量评分、混合排序和外传授权；模型调用后仍重新验证资料权限/hash，防止撤销后恢复私人资料 | 31 → 7 | 跨用户隔离、未授权不外传、模型更换、检索中撤销、无索引不伪装成关键词；[前后 diff](quality_evidence/semantic_search.diff) |
+| Q05 模型调用 | 拆分配置生效、预留配额、响应信封、用量校验、有限响应读取及重试；错误落入持久化调用记录 | 26 → 7 | 重试/配额/异常格式用例；新配置、直接禁用、上海日期用例先失败后通过；[前后 diff](quality_evidence/request_model.diff) |
+
+上述 CC 只描述被列函数；辅助函数和其他历史模块仍有超过 10 的函数，全部包含于 [后置 Radon 报告](quality_evidence/after/complexity.json)。不能通过把判断搬进辅助函数就宣称整个模块达标。
+
+## 5. 与重构分开记录的功能修复
+
+- **真实调用配置**：管理员 timeout/retries/total budget/标注日限额实际进入适配器，禁用开关在底层也生效。配额按 Asia/Shanghai 自然日统计，个人默认 100 次、标注全局默认 200 次，重试预留调用次数。未知 Token 继续保持未知。
+- **标注输入**：加入知识点 ID、六类认知规则及独立规则版本；候选仍需人工审核，不允许模型直接发布或写学生能力结论。
+- **PDF 文本导入**：真实字节抽取、页码保存、20 MB / 100 页边界、加密/无文本/损坏拒绝；不是 OCR。知识关联由可解释的名称匹配给出候选，必须学生确认。
+- **小测反馈**：历史读取/模型错误有安全日志，失败保留规则建议和错误码；并发领取一次，中断反馈转 fallback，不自动重放可能已收费的请求；成绩先提交，反馈失败不能撤销判分。
+- **模式与隐私**：公开题目使用明确字段白名单；数据库迁移检查使用 SQLAlchemy Table 查询；公开响应不带供应商密钥。
+
+失败优先证据：[配置/禁用/日界线 3 项失败](quality_evidence/before/regressions.txt)、[原 PDF 占位导致 4 项失败](quality_evidence/before/pdf-regressions.txt)。修复后进入最终 121 项通过集合。新增反馈防重、PDF限制、排队过期和PDF异步返回测试也在最终日志内；后二者先失败证据见 `quality_evidence/remaining-regressions-before.txt`。
+
+## 6. 复现与 CI
+
+在仓库根目录执行，依赖版本以 `uv.lock` 和 `tools/quality/package-lock.json` 为准：
+
+```bash
+UV_CACHE_DIR=.local/uv-cache uv sync --locked --python 3.12
+npm ci --prefix tools/quality --ignore-scripts --no-audit --no-fund
+uv run python scripts/scan_quality.py --output .local/quality-current
+uv run pip-audit --local --skip-editable -f json -o .local/quality-current/dependencies.json
+uv run pytest -q --cov=aristotle_backend --cov=aristotle_core --cov-branch --cov-report=json:.local/quality-current/coverage.json --cov-report=term
+uv run ruff check code/backend code/core_engine tests scripts
+uv run ruff format --check code/backend code/core_engine tests scripts
+```
+
+`render_quality_report.py --date YYYY-MM-DD` 使用交付目录已有的 before/after JSON 生成表格与源码 diff。独立 Chrome 可启动的环境可运行 `node tools/quality/capture-report.cjs` 再次截图。不要覆盖原基线来制造更好看的对比。
+
+CI 已加入扫描、依赖审计、综合覆盖率 80% 检查与报告 artifact；这不是 CodeQualitySkill 全部严格门槛的实现。此次未推送，**不能据配置文件声称远程 CI 已通过**。本地 Ruff、格式、编译检查通过；前端 20 项测试及生产构建通过，仍有包体积警告。
+
+## 7. 数据库与未关闭事项
+
+原项目已使用 PostgreSQL/pgvector，本次新增的是 `0003_curriculum_tests`，不是再次从零切换数据库。SQLite 路径的迁移、回滚保留数据和契约测试已通过；本轮 Docker daemon 不可连接，不能把 PostgreSQL 专用跳过项或历史 0002 验证算成本次通过。
+
+数据库启动后执行 `uv run python scripts/verify_backend_upgrade.py`：先在独立测试数据库的随机 schema 中验证，全部通过后才迁移业务库，并逐表核对旧数据行数；不导入示例题、不重建业务库。成功后会生成 `postgresql-tests.txt` 与 `business-migration.json`。当前没有这两份成功证据。
+
+| 未关闭项 | 状态与验收条件 |
+| --- | --- |
+| PostgreSQL 0003 迁移、真实并发/pgvector | 待本机服务可用后执行隔离测试与业务行数核对 |
+| 严格复杂度、文件/函数长度、参数数与重复块门槛 | 未全部达到；按 code_review.md 的 SM-06/07 跟踪，不关闭规则绕过 |
+| 核心分支覆盖率、类型分析、性能容量 | 综合覆盖率不能替代；需针对核心文件的缺失分支和性能样本继续验证 |
+| 模型排队在内的 65 秒任务预算、PDF 接收后 2 秒状态返回及资源隔离 | 已加入排队在内的任务期限与先返回 queued 再抽取；网络流式阻塞、抽取性能与资源隔离要求仍缺运行验收，见 SM-08/09 |
+| 内容与教育效果 | 408 演示资源仍须人工审核；100 题双评审、真实模型质量与教学效果没有据此自动验收 |
+| 人工代码评审 | AI 已自审；真实评审者及评审时间未填写，不虚构组员意见 |
+
+本报告可用于课堂检查真实代码质量和改进过程，不能作为正式发布已验收的证明。
+
+
+---
+
+# Aristotle 408 代码质量报告
+
+2026-11-25 · 第 9 周开发实践
+
+本次扫描覆盖后端 API、数据库迁移和学习规则引擎，共 24 个 Python 文件。按基线圈复杂度从高到低选择五个函数，先为它们补回归测试，再修改实现。前端另行运行类型检查、测试和生产构建。[课程任务](https://github.com/bettermorn/IntelligentSWEPractice/blob/HEAD/courseware/pages/part3develop.md#第9周实践任务) · [测试与扫描基线](https://github.com/AbracaSora/Aristotle/commit/5dcf79e) · [五项重构的代码差异](https://github.com/AbracaSora/Aristotle/commit/835374c)
+
+## 两次扫描结果
+
+| 指标 | 重构前 | 重构后 |
+| --- | ---: | ---: |
+| Bug 候选告警（Pylint E/F） | 101 | 101 |
+| Code Smell（已启用的 Pylint R 类规则） | 29 | 24 |
+| 函数最高圈复杂度 | 36 | 24 |
+| 函数平均圈复杂度 | 5.17 | 4.86 |
+| 圈复杂度大于 20 的函数 | 10 | 5 |
+| 函数数（含方法和嵌套函数） | 180 | 190 |
+| 重复代码行数及重复率 | 24 行，0.45% | 24 行，0.45% |
+
+两次均使用 Python 3.12、Pylint 3.3.8 和 Radon 6.0.1。Pylint 统计重复代码、分支过多、局部变量过多、语句过多和嵌套过深五类坏味道。Radon 对每个函数单独计分，提取出的辅助函数也计入均值。[扫描配置](../../pyproject.toml) · [统计脚本](../../scripts/scan_course_quality.py)
+
+**101 条 Bug 候选告警的复核。** 其中 98 条来自 Alembic 迁移代理的 14 个不同成员。核对已安装版本后，13 个成员可直接访问，另一个成员 `context.config` 在迁移上下文中可访问。另有 3 条指向 SQLAlchemy 的 `func.count`，在 SQLite 上实际执行 `select(func.count())` 返回了 1。本次在这些告警中确认的运行缺陷为 0。原始告警全部保留，便于检查者复核。
+
+## 扫描报告截图
+
+两图均为浏览器直接打开扫描器输出文本后的截图。文本版还包含每条 Pylint 告警的位置和原因。
+
+**重构前** · [完整输出](quality/before.txt)
+
+![重构前扫描摘要，最高圈复杂度 36，29 条代码坏味道](quality/before.png)
+
+**重构后** · [完整输出](quality/after.txt)
+
+![重构后扫描摘要，最高圈复杂度 24，24 条代码坏味道](quality/after.png)
+
+## 五处重构前后对照
+
+| 函数 | 复杂度 | 原实现 | 本次修改与验证 |
+| --- | ---: | --- | --- |
+| `workflow.create_recommendation` | 36 → 14 | 在同一函数内检查诊断资格、选择认知层级、回溯错题并创建任务。 | 拆出三项业务判断。已完成先修、理解证据充足时，显式请求理解题仍返回 3 道理解题。 |
+| `retrieval.semantic_search` | 31 → 16 | 向量打分、授权复查和混合排序写在同一段流程中。 | 分离向量计算和结果排序。模型请求期间撤回授权的私人资料会从返回结果中消失。 |
+| `providers.request_model` | 26 → 14 | 在重试循环内同时判断 HTTP 状态、解析响应、提取用量和记录结果。 | 提取响应校验，保留失败记账。允许重试一次时，连续 429 记录两次调用，403 只记录一次。 |
+| `resource_seed.import_resource_demo` | 26 → 9 | 在一次长循环中写入题目、资料和章节，多次过滤知识点。 | 分开导入知识点内容和发布章节，按学科、章节预分组。第二个知识点缺题时，已处理的图和第一道题均回滚。 |
+| `policy.recommend` | 26 → 14 | 给每个候选知识点排序时反复遍历题库和作答，同分时再查拓扑位置。 | 先按知识点和层级归集库存，再一次汇总最近作答时间。验证乱序重练记录下，未练题优先、已练题按最近练习时间升序排列。 |
+
+逐项评审意见、对应测试和仍需关注的代码见[代码评审记录](code_review.md)。
+
+## 回归结果与复现
+
+| 检查 | 结果 |
+| --- | --- |
+| 原版后端测试 | 78 通过，1 项 PostgreSQL 专用测试在本地 SQLite 环境跳过 |
+| 新增回归测试 | 6 个用例在重构前全部通过，重构后再次通过 |
+| 重构后后端测试 | 本地 84 通过，1 项 PostgreSQL 专用测试跳过 |
+| Ruff 检查与格式 | 均通过，检查 39 个 Python 文件的格式 |
+| 前端类型、测试与构建 | 20 个测试通过，生产构建成功。Vite 提示主代码包超过 500 kB |
+| PostgreSQL / pgvector | GitHub Actions 使用 PostgreSQL 17 和 pgvector 运行后端集成测试，检查通过。[运行记录](https://github.com/AbracaSora/Aristotle/actions/runs/45630380174) |
+
+在仓库根目录执行下列命令。使用 `5dcf79e` 可复现重构前的业务代码，使用 `835374c` 可复现重构后。两个提交使用相同的扫描脚本和规则。
+
+```sh
+uv run --locked --python 3.12 --with pylint==3.3.8 --with radon==6.0.1 python scripts/scan_course_quality.py
+uv run --locked pytest -q
+uv run --locked ruff check code/backend code/core_engine tests scripts
+uv run --locked ruff format --check code/backend code/core_engine tests scripts
+```
+
+<details>
+<summary>历次前端、后端与课程验收记录</summary>
 
 ## 12 月 16 日学习记录页面回归
 
@@ -289,178 +781,6 @@ master 在 `daf2d3e` 基础上补交界面、测试和启动脚本。完整质�
 
 以下第1–7节保留11月25日的基线与Top5重构对比，作为历史阶段证据，不替代上表的最新状态。旧阶段使用包名覆盖范围；最新改用源码路径，包含Alembic动态加载脚本，因此总覆盖率不可无说明地直接横比。历史“数据库不可连接”等状态已由11月26日真实验证取代。
 
-## 1. 课程任务与范围
-
-依据课程 [part3develop.md 的第 9 周实践任务](https://github.com/bettermorn/IntelligentSWEPractice/blob/main/courseware/pages/part3develop.md)、[CodeQualitySkill](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeQualitySkill.md) 和 [CodeReviewTemplate](https://github.com/bettermorn/ACMWDevHubPPT/blob/master/Methodology/CodeReviewTemplate.md)。用户提供的 `/courseware/171`、`172` 页面读取为 404，因此核对了课程仓库中的原始课件，未据失效页面臆造任务。
-
-| 课程要求 | 本次交付 |
-| --- | --- |
-| 至少一种静态分析工具 | Pylint 4.1.4；配套 Ruff、Radon、Bandit、jscpd、pip-audit |
-| Bug / Code Smell / 圈复杂度 / 重复率 | 下表与原始 JSON；区分扫描诊断、确认缺陷和误报 |
-| Top5，先测试后重构 | 重构前全量 109 项通过；五项高风险复杂流程的原函数、后函数、diff、回归证据 |
-| 重构后复扫 | 相同源码范围、相同 Pylint 版本和 jscpd 参数；包含新增辅助函数 |
-| 扫描报告截图 | 下方应用内浏览器实拍图，非绘制或模拟的 SonarQube 界面 |
-| 代码评审 | [code_review.md](code_review.md)，标明 AI 自审、未关闭项和待人工确认事项 |
-
-源码扫描范围：`code/backend/aristotle_backend`、`code/core_engine/aristotle_core`，包括迁移和种子工具；不把测试、前端或生成的 OpenAPI 算入后端圈复杂度。测试覆盖率范围相同。SQL、Vue、依赖漏洞和人工业务判断不是 Pylint 的替代指标。
-
-## 2. 基线与方法
-
-先保存重构前工作区副本及 [源码 SHA256 清单](quality_evidence/before/source_manifest.json)，再运行原有测试和扫描。本次基线已经包含此前尚未提交的 408 后端开发，**不是将 `git HEAD` 当作重构前全部源码**。五个原函数另保存为文本，保证进入仓库的交付包含可查看的重构前代码。
-
-初扫使用 Pylint 3.3.9，依赖审计发现其已知漏洞后升级为 4.1.4，**重新扫描保留的原始源码**，用 4.1.4 的前后结果比较；初扫另存 `before/pylint-3.3.9-initial.json`，不混入比较。Pylint 的动态类型诊断在两版工具间也不同，不能把这部分变化计作修复收益。jscpd 固定为 5.4.3，`python / min-lines=6 / min-tokens=50`；没有为通过扫描关闭规则、忽略新文件或删除测试。
-
-## 3. 扫描结果
-
-| 指标 | 重构前 | 重构后 | 判读 |
-| --- | ---: | ---: | --- |
-| Pylint Error / Fatal | 1 | 0 | 原 `model_fields` 迭代被静态分析误判；改成显式公开字段白名单，不等于修复了一个运行时 Bug |
-| Pylint C / R / W 诊断 | 532 | 554 | 结构类 R 从 103 降至 93；新增模块使文档/命名等 C 增至 436，W 为 25。告警总数并未下降 |
-| 最大圈复杂度 | 87 | 26 | 全部扫描块，不只统计五个入口 |
-| Radon 分析块平均圈复杂度 | 4.33 | 3.98 | 含类等 Radon 报告块；不冒充函数的平均复杂度 |
-| 重复率 | 0.392% | 0.371% | 重复块仍为 3 块、28 行；比例降低主要因为源码分母增加 |
-| 综合覆盖率（含分支） | 85.28% | 85.69% | pytest-cov，不是纯分支覆盖率 |
-| 分支覆盖率 | 71.73% | 72.18% | 全后端仍未达到 80%；核心流程需继续逐文件评审 |
-| Bandit 告警 | 5 | 3 | 去掉吞异常和动态 SQL 拼接；3 项保留判读见评审文档 |
-| 审计当时的依赖已知漏洞 | 2 | 0 | 升级 Pylint 与 opentelemetry-api；不代表没有未知漏洞 |
-| 后端测试 | 109 通过 / 1 跳过 | 121 通过 / 1 跳过 | 跳过的是 PostgreSQL 专用用例，不计为通过 |
-
-完整数据：[前置扫描](quality_evidence/before/pylint.json)、[后置扫描](quality_evidence/after/pylint.json)、[全部诊断 CSV](quality_evidence/after/findings.csv)、[机器可读对比](quality_evidence/comparison.json)、[HTML 报告](quality_evidence/report.html)、[最终测试日志](quality_evidence/after/tests.txt)。
-
-### 扫描报告截图
-
-截图来自应用内浏览器打开本地报告，报告数值直接读取原始扫描 JSON。报告生成器、HTML、原始输出与截图一并保存。Chrome 独立 headless 启动受本机会话限制，故实际采用应用内浏览器截图。
-
-![真实扫描报告及重构前后对比](quality_evidence/scan-report.jpg)
-
-## 4. 五项重点重构
-
-按复杂度、调用频率、学生状态正确性与外部调用风险选择。它们是本次优先处理的五项，不声称是全库仅有的五个问题。每项都先使用已有保护测试通过基线，再进行重构并复跑；发现新增行为缺陷时另补先失败的回归用例。
-
-| 项目 | 原因与重构 | CC 前 → 后 | 测试保护与源码证据 |
-| --- | --- | --- | --- |
-| Q01 课程发布 | 原函数混合层级、图、版本、题目校验与持久化；拆为 `curriculum_publication` 中独立校验与写入步骤，先校验全体后写入。PG 首次发布使用事务 advisory lock，避免配置行尚不存在时失去串行化 | 87 → 7 | `test_publication_rejects_invalid_content`、不可变题目/预设版本、活动小测不能换预设；[前后 diff](quality_evidence/publish_curriculum.diff) |
-| Q02 进度计算 | 原函数加载用户全部 Attempt 和小测试卷，再按知识点重复筛选。按 question_key 聚合作答计数/正确数/时间，仅查询小测摘要列；拆开状态与先修解锁计算 | 34 → 3 | 错答也计完成、重复作答不增加完成题数、多个/空题先修、新版本不继承旧小测通过；[前后 diff](quality_evidence/progress_views.diff) |
-| Q03 推荐编排 | 将诊断准入、近期错误与复习截止、应用需求和活动选择分离；保持 FR-5.3 原规则含义 | 36 → 8 | `test_design_flow.py` 全流程及 `test_policy.py` 规则测试；[前后 diff](quality_evidence/create_recommendation.diff) |
-| Q04 语义检索 | 分离有效索引筛选、向量评分、混合排序和外传授权；模型调用后仍重新验证资料权限/hash，防止撤销后恢复私人资料 | 31 → 7 | 跨用户隔离、未授权不外传、模型更换、检索中撤销、无索引不伪装成关键词；[前后 diff](quality_evidence/semantic_search.diff) |
-| Q05 模型调用 | 拆分配置生效、预留配额、响应信封、用量校验、有限响应读取及重试；错误落入持久化调用记录 | 26 → 7 | 重试/配额/异常格式用例；新配置、直接禁用、上海日期用例先失败后通过；[前后 diff](quality_evidence/request_model.diff) |
-
-上述 CC 只描述被列函数；辅助函数和其他历史模块仍有超过 10 的函数，全部包含于 [后置 Radon 报告](quality_evidence/after/complexity.json)。不能通过把判断搬进辅助函数就宣称整个模块达标。
-
-## 5. 与重构分开记录的功能修复
-
-- **真实调用配置**：管理员 timeout/retries/total budget/标注日限额实际进入适配器，禁用开关在底层也生效。配额按 Asia/Shanghai 自然日统计，个人默认 100 次、标注全局默认 200 次，重试预留调用次数。未知 Token 继续保持未知。
-- **标注输入**：加入知识点 ID、六类认知规则及独立规则版本；候选仍需人工审核，不允许模型直接发布或写学生能力结论。
-- **PDF 文本导入**：真实字节抽取、页码保存、20 MB / 100 页边界、加密/无文本/损坏拒绝；不是 OCR。知识关联由可解释的名称匹配给出候选，必须学生确认。
-- **小测反馈**：历史读取/模型错误有安全日志，失败保留规则建议和错误码；并发领取一次，中断反馈转 fallback，不自动重放可能已收费的请求；成绩先提交，反馈失败不能撤销判分。
-- **模式与隐私**：公开题目使用明确字段白名单；数据库迁移检查使用 SQLAlchemy Table 查询；公开响应不带供应商密钥。
-
-失败优先证据：[配置/禁用/日界线 3 项失败](quality_evidence/before/regressions.txt)、[原 PDF 占位导致 4 项失败](quality_evidence/before/pdf-regressions.txt)。修复后进入最终 121 项通过集合。新增反馈防重、PDF限制、排队过期和PDF异步返回测试也在最终日志内；后二者先失败证据见 `quality_evidence/remaining-regressions-before.txt`。
-
-## 6. 复现与 CI
-
-在仓库根目录执行，依赖版本以 `uv.lock` 和 `tools/quality/package-lock.json` 为准：
-
-```bash
-UV_CACHE_DIR=.local/uv-cache uv sync --locked --python 3.12
-npm ci --prefix tools/quality --ignore-scripts --no-audit --no-fund
-uv run python scripts/scan_quality.py --output .local/quality-current
-uv run pip-audit --local --skip-editable -f json -o .local/quality-current/dependencies.json
-uv run pytest -q --cov=aristotle_backend --cov=aristotle_core --cov-branch --cov-report=json:.local/quality-current/coverage.json --cov-report=term
-uv run ruff check code/backend code/core_engine tests scripts
-uv run ruff format --check code/backend code/core_engine tests scripts
-```
-
-`render_quality_report.py --date YYYY-MM-DD` 使用交付目录已有的 before/after JSON 生成表格与源码 diff。独立 Chrome 可启动的环境可运行 `node tools/quality/capture-report.cjs` 再次截图。不要覆盖原基线来制造更好看的对比。
-
-CI 已加入扫描、依赖审计、综合覆盖率 80% 检查与报告 artifact；这不是 CodeQualitySkill 全部严格门槛的实现。此次未推送，**不能据配置文件声称远程 CI 已通过**。本地 Ruff、格式、编译检查通过；前端 20 项测试及生产构建通过，仍有包体积警告。
-
-## 7. 数据库与未关闭事项
-
-原项目已使用 PostgreSQL/pgvector，本次新增的是 `0003_curriculum_tests`，不是再次从零切换数据库。SQLite 路径的迁移、回滚保留数据和契约测试已通过；本轮 Docker daemon 不可连接，不能把 PostgreSQL 专用跳过项或历史 0002 验证算成本次通过。
-
-数据库启动后执行 `uv run python scripts/verify_backend_upgrade.py`：先在独立测试数据库的随机 schema 中验证，全部通过后才迁移业务库，并逐表核对旧数据行数；不导入示例题、不重建业务库。成功后会生成 `postgresql-tests.txt` 与 `business-migration.json`。当前没有这两份成功证据。
-
-| 未关闭项 | 状态与验收条件 |
-| --- | --- |
-| PostgreSQL 0003 迁移、真实并发/pgvector | 待本机服务可用后执行隔离测试与业务行数核对 |
-| 严格复杂度、文件/函数长度、参数数与重复块门槛 | 未全部达到；按 code_review.md 的 SM-06/07 跟踪，不关闭规则绕过 |
-| 核心分支覆盖率、类型分析、性能容量 | 综合覆盖率不能替代；需针对核心文件的缺失分支和性能样本继续验证 |
-| 模型排队在内的 65 秒任务预算、PDF 接收后 2 秒状态返回及资源隔离 | 已加入排队在内的任务期限与先返回 queued 再抽取；网络流式阻塞、抽取性能与资源隔离要求仍缺运行验收，见 SM-08/09 |
-| 内容与教育效果 | 408 演示资源仍须人工审核；100 题双评审、真实模型质量与教学效果没有据此自动验收 |
-| 人工代码评审 | AI 已自审；真实评审者及评审时间未填写，不虚构组员意见 |
-
-本报告可用于课堂检查真实代码质量和改进过程，不能作为正式发布已验收的证明。
-
-
----
-
-# Aristotle 408 代码质量报告
-
-2026-11-25 · 第 9 周开发实践
-
-本次扫描覆盖后端 API、数据库迁移和学习规则引擎，共 24 个 Python 文件。按基线圈复杂度从高到低选择五个函数，先为它们补回归测试，再修改实现。前端另行运行类型检查、测试和生产构建。[课程任务](https://github.com/bettermorn/IntelligentSWEPractice/blob/HEAD/courseware/pages/part3develop.md#第9周实践任务) · [测试与扫描基线](https://github.com/AbracaSora/Aristotle/commit/5dcf79e) · [五项重构的代码差异](https://github.com/AbracaSora/Aristotle/commit/835374c)
-
-## 两次扫描结果
-
-| 指标 | 重构前 | 重构后 |
-| --- | ---: | ---: |
-| Bug 候选告警（Pylint E/F） | 101 | 101 |
-| Code Smell（已启用的 Pylint R 类规则） | 29 | 24 |
-| 函数最高圈复杂度 | 36 | 24 |
-| 函数平均圈复杂度 | 5.17 | 4.86 |
-| 圈复杂度大于 20 的函数 | 10 | 5 |
-| 函数数（含方法和嵌套函数） | 180 | 190 |
-| 重复代码行数及重复率 | 24 行，0.45% | 24 行，0.45% |
-
-两次均使用 Python 3.12、Pylint 3.3.8 和 Radon 6.0.1。Pylint 统计重复代码、分支过多、局部变量过多、语句过多和嵌套过深五类坏味道。Radon 对每个函数单独计分，提取出的辅助函数也计入均值。[扫描配置](../../pyproject.toml) · [统计脚本](../../scripts/scan_course_quality.py)
-
-**101 条 Bug 候选告警的复核。** 其中 98 条来自 Alembic 迁移代理的 14 个不同成员。核对已安装版本后，13 个成员可直接访问，另一个成员 `context.config` 在迁移上下文中可访问。另有 3 条指向 SQLAlchemy 的 `func.count`，在 SQLite 上实际执行 `select(func.count())` 返回了 1。本次在这些告警中确认的运行缺陷为 0。原始告警全部保留，便于检查者复核。
-
-## 扫描报告截图
-
-两图均为浏览器直接打开扫描器输出文本后的截图。文本版还包含每条 Pylint 告警的位置和原因。
-
-**重构前** · [完整输出](quality/before.txt)
-
-![重构前扫描摘要，最高圈复杂度 36，29 条代码坏味道](quality/before.png)
-
-**重构后** · [完整输出](quality/after.txt)
-
-![重构后扫描摘要，最高圈复杂度 24，24 条代码坏味道](quality/after.png)
-
-## 五处重构前后对照
-
-| 函数 | 复杂度 | 原实现 | 本次修改与验证 |
-| --- | ---: | --- | --- |
-| `workflow.create_recommendation` | 36 → 14 | 在同一函数内检查诊断资格、选择认知层级、回溯错题并创建任务。 | 拆出三项业务判断。已完成先修、理解证据充足时，显式请求理解题仍返回 3 道理解题。 |
-| `retrieval.semantic_search` | 31 → 16 | 向量打分、授权复查和混合排序写在同一段流程中。 | 分离向量计算和结果排序。模型请求期间撤回授权的私人资料会从返回结果中消失。 |
-| `providers.request_model` | 26 → 14 | 在重试循环内同时判断 HTTP 状态、解析响应、提取用量和记录结果。 | 提取响应校验，保留失败记账。允许重试一次时，连续 429 记录两次调用，403 只记录一次。 |
-| `resource_seed.import_resource_demo` | 26 → 9 | 在一次长循环中写入题目、资料和章节，多次过滤知识点。 | 分开导入知识点内容和发布章节，按学科、章节预分组。第二个知识点缺题时，已处理的图和第一道题均回滚。 |
-| `policy.recommend` | 26 → 14 | 给每个候选知识点排序时反复遍历题库和作答，同分时再查拓扑位置。 | 先按知识点和层级归集库存，再一次汇总最近作答时间。验证乱序重练记录下，未练题优先、已练题按最近练习时间升序排列。 |
-
-逐项评审意见、对应测试和仍需关注的代码见[代码评审记录](code_review.md)。
-
-## 回归结果与复现
-
-| 检查 | 结果 |
-| --- | --- |
-| 原版后端测试 | 78 通过，1 项 PostgreSQL 专用测试在本地 SQLite 环境跳过 |
-| 新增回归测试 | 6 个用例在重构前全部通过，重构后再次通过 |
-| 重构后后端测试 | 本地 84 通过，1 项 PostgreSQL 专用测试跳过 |
-| Ruff 检查与格式 | 均通过，检查 39 个 Python 文件的格式 |
-| 前端类型、测试与构建 | 20 个测试通过，生产构建成功。Vite 提示主代码包超过 500 kB |
-| PostgreSQL / pgvector | GitHub Actions 使用 PostgreSQL 17 和 pgvector 运行后端集成测试，检查通过。[运行记录](https://github.com/AbracaSora/Aristotle/actions/runs/45630380174) |
-
-在仓库根目录执行下列命令。使用 `5dcf79e` 可复现重构前的业务代码，使用 `835374c` 可复现重构后。两个提交使用相同的扫描脚本和规则。
-
-```sh
-uv run --locked --python 3.12 --with pylint==3.3.8 --with radon==6.0.1 python scripts/scan_course_quality.py
-uv run --locked pytest -q
-uv run --locked ruff check code/backend code/core_engine tests scripts
-uv run --locked ruff format --check code/backend code/core_engine tests scripts
-```
-
 ## 12 月 1 日课程用例与实测
 
 | 核心逻辑文件 | 逐文件分支覆盖率 |
@@ -493,11 +813,11 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 
 管理员设置的浏览器回归让保存后的任务列表返回 503，验证页面同时显示已保存的超时与刷新失败提示。另由接口回归核对 PATCH 回执和随后 GET 的生效限制相同。[管理台用例](../../code/frontend/tests/e2e/model-settings.spec.ts)
 
-浏览器回归使用独立学生账号完成三段诊断，验证应用题全错后只点一次“查看下一步安排”即可接受复习，并能开始不同题目的复测。[诊断到复测的学生操作](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)
+浏览器回归使用独立学生账号完成三段诊断，验证应用题全错后只点一次“查看下一步安排”即可接受复习，并能开始不同题目的复测。[诊断到复测的学生操作](https://github.com/AbracaSora/Aristotle/blob/ef5d800/code/frontend/tests/e2e/recommendation-journey.spec.ts)
 
 小测浏览器测试分别阻塞历史列表和生成状态响应，核对新卷能在翻页期间显示、迟到的结果不会覆盖学生选中的旧卷。[试卷状态与翻页](../../code/frontend/tests/e2e/paper-history.spec.ts)
 
-学生从复测反馈进入历史后按题干找到原题，展开能核对选项与版本，点击纠错仍定位同一版本。接口回归另核对已停用版本的题干。[学生走查](../../code/frontend/tests/e2e/recommendation-journey.spec.ts)
+学生从复测反馈进入历史后按题干找到原题，展开能核对选项与版本，点击纠错仍定位同一版本。接口回归另核对已停用版本的题干。[学生走查](https://github.com/AbracaSora/Aristotle/blob/ef5d800/code/frontend/tests/e2e/recommendation-journey.spec.ts)
 
 题库审核用例向“栈操作与分析”发布题目，学生诊断固定覆盖“栈的概念”。整套浏览器用例共用隔离数据库时，审核记录不会改变此次诊断的题目集合。
 
@@ -527,6 +847,8 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 
 在 macOS 的 VS Code 内启动可见 Chromium，实际操作了答题页右上角的暂停、继续和下一步，确认恢复后脚本提交当前选项并展示判分。演示配置、讲解控件和两条场景通过 TypeScript 严格检查；仓库完整质量护栏通过。课堂验证也从 VS Code 重新生成了六组通过的本地报告。
 
+</details>
+
 ### 2026-12-14 服务器启动验证
 
 `bash tests/start_server.sh` 覆盖语法、帮助、非法端口、未知参数及缺少 Compose 的提示。在独立目录用 PostgreSQL 17 和 pgvector 启动，验证迁移至 0005、首页与健康接口 200、匿名知识接口 401、三个 Worker 和退出清理。测试端口为 15173，数据库仅监听 127.0.0.1:15497。实际公网复验见 SM-SERVER-01。
@@ -534,3 +856,9 @@ uv run --locked ruff format --check code/backend code/core_engine tests scripts
 ### 2026-12-14 登录错误提示回归
 
 先以登录 401 复现错误提示，再验证错误密码后重试以及登录后学习接口 401 的清理行为。服务器分支前端 24 项单测和构建通过，后端认证与注册 6 项测试通过。无头 Chrome 在本地隔离 SQLite 库上使用发布入口，观察到登录 401、重试 200、刷新后 auth/me 200，课程地图恢复。未连接服务器数据库。
+
+## 服务器分支合并（SM-SERVER-01）
+
+启动预检、119 项前端单测、生产构建和隔离 PostgreSQL 发布演练通过。使用服务器旧提交 `9390b67` 生成演示数据，从 `0005_personal_papers` 升级至 `0010_login_windows`，升级前后均为 4 个用户、677 道题。旧评审包基线不匹配，已从服务器实际父提交重新生成并重放 85 批，最大 261 行。
+
+服务器分支完整复查 549 项通过、1 项跳过，评审包和覆盖率通过。依赖审计仍报告 SM-PDF-DEP，完整门禁未通过。报告保留于本地 `.local/server-merge-replay/guardrails.json`。

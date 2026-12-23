@@ -2,7 +2,7 @@
     import { computed, ref, watch } from "vue";
     import { ChevronDown } from "lucide-vue-next";
     import { NButton, NSpin, NCollapseTransition } from "naive-ui";
-    import LearningPortrait from "./LearningPortrait.vue";
+
     import AccuracyRadar from "./AccuracyRadar.vue";
     import { loadHistoryStats } from "./historyStats";
     import type { HistoryPage } from "../../types";
@@ -51,9 +51,9 @@
     const max = computed(() => Math.max(1, ...(stats.value?.subjectAccuracy.map((s) => s.total) ?? [])));
 </script>
 <template>
-    <section class="analysis" aria-label="全部作答统计">
+    <section class="analysis" aria-label="普通练习统计">
         <template v-if="stats">
-            <LearningPortrait :stats="stats" />
+            <p>普通练习累计作答 {{ stats.total }} 次。加练、变式与小测请查看分轮记录。</p>
             <template v-if="stats.total">
                 <article>
                     <h2>认知标签分布</h2>

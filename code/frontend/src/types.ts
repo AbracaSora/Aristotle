@@ -13,44 +13,6 @@ export interface LoginResult {
     expires_at: number;
 }
 
-// 知识图谱与认知证据
-export interface KnowledgeNode {
-    id: string;
-    name: string;
-    prerequisites: string[];
-}
-
-export interface KnowledgeGraph {
-    version: string;
-    nodes: KnowledgeNode[];
-}
-
-export interface CognitiveEvidence {
-    level: Level;
-    count: number;
-    correct_rate: number | null;
-    evidence_status: "sufficient" | "insufficient";
-    last_at: number | null;
-}
-
-export interface KnowledgeState {
-    knowledge_id: string;
-    name: string;
-    status: "insufficient" | "needs_review" | "provisional";
-    evidence_count: number;
-    correct_rate: number | null;
-    unmet_prerequisites: string[];
-    cognitive: CognitiveEvidence[];
-}
-
-export interface LearningState {
-    graph_version: string;
-    policy_version: string;
-    window_days: number;
-    states: KnowledgeState[];
-    notice: string;
-}
-
 // 题目与作答记录
 export interface Attempt {
     id: string;
@@ -75,27 +37,6 @@ export interface HistoryPage {
     correct_total: number;
     limit: number;
     offset: number;
-}
-
-// 学习资料与来源
-export interface Material {
-    id: string;
-    title: string;
-    text: string;
-    knowledge_id: string;
-    confirmed: boolean;
-    external_processing_allowed?: boolean;
-    source_location: string;
-    chunks?: SourceChunk[];
-}
-
-export interface SourceChunk {
-    id: string;
-    text: string;
-    knowledge_id: string;
-    status: "pending" | "confirmed" | "rejected";
-    location: string;
-    implementation: string;
 }
 
 // 后台任务与内容反馈

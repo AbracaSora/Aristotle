@@ -1,0 +1,36 @@
+{
+  "scope": "Local working tree, isolated SQLite and controlled model responses. No live generation.",
+  "before": "2 failed in 2.71s",
+  "after_order_fix": "1 failed, 1 passed in 1.73s",
+  "after_reply_check": "2 passed in 1.56s",
+  "full_backend": "428 passed, 1 skipped in 166.97s (0:02:46)",
+  "browser_mastery": [
+    "✓  1 tests/mastery/first-round.spec.ts:3:1 › 知识点首练保存两道草稿、续做、整卷提交并回看 (5.2s)",
+    "✓  2 tests/mastery/tutor.spec.ts:3:1 › 本题答疑绑定当前题，换题清空聊天与统计选择，不提交答案或记为平台提示 (3.7s)",
+    "2 passed (13.2s)"
+  ],
+  "guardrails": true,
+  "review": {
+    "passed": true,
+    "base": "4b492927e1bca0e312079774ec434b8627719f72",
+    "batches": 62,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 3906
+  },
+  "changed": {
+    "changed_executable": 2025,
+    "covered": 1954,
+    "percent": 96.49382716049382
+  },
+  "core_min_percent": 84.62,
+  "security": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  },
+  "independent_check": [
+    "option ordering and text matched on 12 questions",
+    "explicit answer status 502"
+  ]
+}

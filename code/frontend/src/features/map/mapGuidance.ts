@@ -1,5 +1,5 @@
 import { canPractice, type CoursePoint, type CourseProgress } from "./course";
-import { goal, needsCorrection, suggest, type Lesson, type ProgressTable } from "./journey";
+import { goal, needsCorrection, type Lesson, type ProgressTable } from "./journey";
 
 // 练习入口与提示
 export function practiceAction(row?: CourseProgress) {
@@ -11,33 +11,13 @@ export function practiceAction(row?: CourseProgress) {
 
 export function practiceHint(row?: CourseProgress) {
     if (!row || !canPractice(row) || row.completed_count < row.total_count) return "";
-    if (row.prerequisite_qualified && row.status !== "mastered" && row.ai_test_eligible) {
-        return "已满足先修要求，通过最终小测即可掌握";
+    if (row.status === "mastered") return "";
+    if (row.ai_test_eligible) {
+        if (row.prerequisite_qualified === false) return "可参加小测，独立通过即可满足先修要求";
+        return "已取得小测资格，通过最终小测即可掌握";
     }
-    return goal(row);
-}
-
-// 知识点推荐与地图标记
-export function recommend(points: CoursePoint[], progress: ProgressTable, recent: string) {
-    const candidates = points.filter((p) => {
-        const row = progress[p.id];
-        return row && (row.status !== "mastered" || needsCorrection(row));
-    });
-    const next = candidates.filter((p) => p.prerequisite_ids.includes(recent));
-    const row = suggest(
-        candidates.map((p) => p.id),
-        progress,
-        recent,
-        next.map((p) => p.id),
-    );
-    return candidates.find((p) => p.id === row?.knowledge_id);
-}
-
-export function marker(id: string, progress: ProgressTable, recent: string) {
-    if (needsCorrection(progress[id])) return "待订正";
-    if (recent === id) return "上次学习";
-    if (progress[id].completed_count) return "继续学习";
-    return recent ? "推荐下一步" : "推荐起点";
+    if (needsCorrection(row)) return row.prerequisite_qualified ? "先修已达标，订正错题后可参加小测" : goal(row);
+    return "";
 }
 
 // 先修标签与可达路径

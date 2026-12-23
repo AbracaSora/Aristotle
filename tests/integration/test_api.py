@@ -11,7 +11,8 @@ from sqlalchemy import select
 ANSWERS = {row[0] + ":v1": row[5] for row in BANK}
 
 
-def new_task(client, headers, **body):
+def new_task(client, headers, knowledge_id="linear", **body):
+    body["knowledge_id"] = knowledge_id
     response = client.post("/api/v1/tasks", headers=headers, json=body)
     assert response.status_code == 201, response.text
     return response.json()
@@ -85,8 +86,8 @@ def test_expired_session(client, login, app):
 def test_full_learning_flow_and_restart_persistence(client, login, app):
     headers = login()
     targets = []
-    for i in range(4):
-        task = new_task(client, headers, mode="diagnostic" if i == 0 else "practice")
+    for i, point in enumerate(("linear", "stack", "stack_ops", "stack_ops")):
+        task = new_task(client, headers, knowledge_id=point, mode="diagnostic" if i == 0 else "practice")
         targets.append((task["knowledge_id"], task["target_level"]))
         for q in task["questions"]:
             assert "answer" not in q and "explanation" not in q
@@ -329,7 +330,10 @@ def test_unsupported_first_release_labels_are_not_assigned(client, login):
 def test_openapi_and_demo_are_available(client):
     assert client.get("/health").json()["status"] == "ok"
     assert "/api/v1/tasks" in client.get("/openapi.json").json()["paths"]
-    assert client.get("/demo").status_code == 200
+    demo = client.get("/demo")
+    assert demo.status_code == 200
+    assert "请求推荐任务" not in demo.text
+    assert 'id="practicePoint"' in demo.text
 
 
 def test_concurrent_candidate_approvals_have_only_one_effective_review(client, login):

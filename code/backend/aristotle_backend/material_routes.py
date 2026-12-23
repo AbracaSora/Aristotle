@@ -1,4 +1,6 @@
 import base64
+import time
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import Depends, File, Form, Request, UploadFile
@@ -18,13 +20,97 @@ from .flow_schemas import (
     ModelJobInput,
 )
 from .flow_support import chunks_view, job_view, provider_settings
-from .import_jobs import enqueue_context, run_import
+from .import_jobs import enqueue_context, expire_import, run_import
+from .job_lifecycle import interrupt, overdue
 from .material_imports import MAX_PDF_BYTES
+from .material_targets import (
+    Target,
+    TargetChoice,
+    catalog,
+    material_targets,
+    normalize_targets,
+    require_targets,
+)
+from .mineru_client import ENGINE, token
 from .schemas import CandidateInput
 from .workflow import (
     reject,
-    selected_scope,
 )
+
+
+def checked_view(db, job):
+    now = time.time()
+    if overdue(job, now):
+        db.refresh(job, with_for_update=True)
+        if overdue(job, now):
+            if job.kind == "import":
+                expire_import(job)
+            else:
+                interrupt(job, "任务过期，请检查后重新申请。")
+        db.commit()
+    return _personal_job(job)
+
+
+def _personal_job(job):
+    data = job_view(job)
+    if job.kind == "live_explanation":
+        data["query"] = job.params.get("query")
+        data["selected_sources"] = job.params.get("selected_sources", [])
+        data["previous_job_id"] = job.params.get("previous_job_id")
+    return data
+
+
+def pdf_parser(parser: Literal["local", "mineru"] = Form("local"), allow_mineru: bool = Form(False)):
+    if parser == "mineru" and not allow_mineru:
+        reject(422, "请先授权 MinerU 解析")
+    if parser == "mineru" and not token():
+        reject(503, "当前未配置 MinerU，请使用本地解析")
+    if parser == "local" and allow_mineru:
+        reject(422, "仅在线解析可授权发送 PDF")
+    return {"parser": parser, "allow_mineru": allow_mineru}
+
+
+def pdf_permissions(
+    embedding_allowed: bool = Form(False),
+    explanation_allowed: bool = Form(False),
+    practice_allowed: bool = Form(False),
+):
+    return dict(
+        embedding_allowed=embedding_allowed,
+        explanation_allowed=explanation_allowed,
+        practice_allowed=practice_allowed,
+    )
+
+
+def pdf_options(
+    target: Target | None = Form(None),
+    targets: list[Target] | None = Form(None),
+    parser=Depends(pdf_parser),
+    permissions=Depends(pdf_permissions),
+):
+    try:
+        selected = normalize_targets(target, targets) if target is not None or targets is not None else None
+        if parser["parser"] == "mineru" and not selected:
+            reject(422, "MinerU 需要显式选择资料范围")
+    except ValueError as exc:
+        reject(422, str(exc))
+    return selected, {**parser, **permissions}
+
+
+def text_selection(body, required):
+    selected = None
+    if body.target is not None or body.targets is not None:
+        try:
+            selected = normalize_targets(body.target, body.targets)
+        except ValueError as exc:
+            reject(422, str(exc))
+    elif required:
+        reject(422, "请至少选择一个章节或知识点")
+    if selected and (body.source_type != "text" or body.scenario != "normal"):
+        reject(422, "个人资料只支持真实导入")
+    if body.source_type == "text" and not body.text.strip():
+        reject(422, "正文不能为空")
+    return selected
 
 
 def install(app, dependencies, services):
@@ -33,17 +119,50 @@ def install(app, dependencies, services):
     student = dependencies.student
     state_of, graph_of, task_view, owned, audit_record = services
 
+    @app.get("/api/v1/material-targets", tags=["资料流程"])
+    def targets(user=Depends(student), db=Depends(get_db)):
+        points, chapters = catalog(db)
+        return {"chapters": chapters, "points": points, "mineru_available": bool(token())}
+
+    @app.patch("/api/v1/materials/{material_id}/target", tags=["资料流程"])
+    def retarget(material_id: str, body: TargetChoice, ctx=Depends(student_session)):
+        from .retrieval import invalidate_material_index
+
+        db = ctx.db
+        material = db.scalar(
+            select(Material)
+            .where(Material.id == material_id, Material.user_id == ctx.user.id, Material.deleted.is_(False))
+            .with_for_update()
+        )
+        if not material:
+            reject(404, "资料不存在")
+        if not material_targets(material):
+            reject(409, "原有资料请按片段修改关联")
+        selected = normalize_targets(body.target, body.targets)
+        point = require_targets(db, selected)
+        if set(material_targets(material)) != set(selected):
+            invalidate_material_index(db, material.id)
+            material.rag_target = selected[0]
+            material.rag_targets, material.knowledge_id = selected, point
+            material.processing_revision += 1
+            material.embedding_allowed = material.explanation_allowed = material.practice_allowed = False
+            material.external_processing_allowed = False
+            db.execute(
+                update(SourceChunk).where(SourceChunk.material_id == material.id).values(knowledge_id=point)
+            )
+            db.commit()
+        return {"id": material_id, "target": material.rag_target, "targets": material_targets(material)}
+
+    @app.post("/api/v1/material-imports/selected", status_code=202, tags=["资料流程"])
     @app.post("/api/v1/material-imports", status_code=202, tags=["资料流程"])
     def create_import(body: ImportInput, request: Request, user=Depends(student), db=Depends(get_db)):
-        selected_scope(db, user, True)
-        if body.source_type == "text" and not body.text.strip():
-            reject(422, "正文不能为空")
+        selected = text_selection(body, request.url.path.endswith("/selected"))
         job = ServiceJob(
             id=str(uuid4()),
             user_id=user.id,
             kind="import",
             status="queued",
-            params={**body.model_dump(), **enqueue_context(db, user)},
+            params={**body.model_dump(), **enqueue_context(db, user, selected)},
             result={"implementation": "mock" if body.source_type == "pdf_mock" else "text-split"},
             created_at=request.app.state.clock(),
         )
@@ -51,13 +170,17 @@ def install(app, dependencies, services):
         db.commit()
         return job_view(job)
 
+    @app.post("/api/v1/material-imports/pdf/selected", status_code=202, tags=["资料流程"])
     @app.post("/api/v1/material-imports/pdf", status_code=202, tags=["资料流程"])
     async def import_pdf(
         file: UploadFile = File(...),
         title: str = Form("PDF 资料", min_length=1, max_length=80),
+        options=Depends(pdf_options),
         ctx=Depends(student_session),
     ):
-        selected_scope(ctx.db, ctx.user, True)
+        target, settings = options
+        if ctx.request.url.path.endswith("/selected") and not target:
+            reject(422, "请至少选择一个章节或知识点")
         try:
             data = await file.read(MAX_PDF_BYTES + 1)
         finally:
@@ -72,13 +195,14 @@ def install(app, dependencies, services):
             kind="import",
             status="queued",
             params={
-                **enqueue_context(ctx.db, ctx.user),
+                **enqueue_context(ctx.db, ctx.user, target),
+                **settings,
                 "source_type": "pdf",
                 "title": title,
                 "pdf_base64": base64.b64encode(data).decode("ascii"),
                 "scenario": "normal",
             },
-            result={"implementation": "pypdf-text"},
+            result={"implementation": ENGINE if settings["parser"] == "mineru" else "pypdf-text"},
             created_at=ctx.request.app.state.clock(),
         )
         ctx.db.add(job)
@@ -89,7 +213,7 @@ def install(app, dependencies, services):
     def own_jobs(user=Depends(student), db=Depends(get_db)):
         return {
             "items": [
-                job_view(j)
+                checked_view(db, j)
                 for j in db.scalars(
                     select(ServiceJob)
                     .where(
@@ -104,16 +228,21 @@ def install(app, dependencies, services):
 
     @app.get("/api/v1/jobs/{job_id}", tags=["任务状态"])
     def get_job(job_id: str, user=Depends(current_user), db=Depends(get_db)):
-        return job_view(owned(db, ServiceJob, job_id, user))
+        job = owned(db, ServiceJob, job_id, user)
+        if job.kind in ("learning_report", "final_generation_failure"):
+            reject(404, "任务不存在")
+        return checked_view(db, job)
 
     @app.post("/api/v1/jobs/{job_id}/run", tags=["任务状态"])
     def run_job(job_id: str, request: Request, user=Depends(current_user), db=Depends(get_db)):
         job = owned(db, ServiceJob, job_id, user)
-        if job.kind.startswith("live_"):
+        if job.kind not in ("import", "annotation"):
             reject(409, "真实模型任务由 worker 或 model-jobs dispatch 处理，不能作为 mock 运行")
         if job.kind == "annotation" and user.role != "maintainer":
             reject(403, "标注任务需要内容维护者权限")
         if job.kind == "import":
+            if job.params.get("parser") == "mineru":
+                reject(409, "MinerU 任务由后台自动处理")
             run_import(request.app.state.sessions, job.id, include_mock=True)
             db.expire_all()
             return job_view(owned(db, ServiceJob, job_id, user))
@@ -134,7 +263,7 @@ def install(app, dependencies, services):
     @app.post("/api/v1/jobs/{job_id}/retry", status_code=202, tags=["任务状态"])
     def retry_job(job_id: str, request: Request, user=Depends(current_user), db=Depends(get_db)):
         old = owned(db, ServiceJob, job_id, user)
-        if old.kind.startswith("live_"):
+        if old.kind not in ("import", "annotation"):
             reject(409, "请通过 model-jobs retry 显式重试真实模型任务")
         if old.kind == "annotation" and user.role != "maintainer":
             reject(403, "标注任务需要内容维护者权限")
@@ -171,6 +300,8 @@ def install(app, dependencies, services):
         )
         if not material:
             reject(404, "资料不存在")
+        if material_targets(material):
+            reject(409, "请按整份资料修改检索范围")
         chunk = ctx.db.get(SourceChunk, chunk_id)
         if material.deleted or not chunk or chunk.material_id != material.id:
             reject(404, "片段不存在")

@@ -1,0 +1,70 @@
+{
+  "query": "先进先出",
+  "model": "bge-m3:latest",
+  "dimensions": 1024,
+  "results": {
+    "keyword": [
+      [
+        "数据、逻辑结构与存储结构 · 练习要点",
+        1.0
+      ]
+    ],
+    "semantic": [
+      [
+        "队列与顺序",
+        0.58634
+      ],
+      [
+        "栈与顺序",
+        0.49883
+      ],
+      [
+        "树形结构",
+        0.40161
+      ]
+    ],
+    "hybrid": [
+      [
+        "队列与顺序",
+        0.46907
+      ],
+      [
+        "栈与顺序",
+        0.39906
+      ],
+      [
+        "树形结构",
+        0.32129
+      ]
+    ]
+  },
+  "denied": 403,
+  "other_hits": 0,
+  "vector_counts": [
+    3,
+    2,
+    3
+  ],
+  "model_sha256": "sha256:daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c",
+  "guardrails_passed": true,
+  "pytest": "428 passed, 1 skipped in 187.93s (0:03:07)",
+  "review": {
+    "passed": true,
+    "base": "4b492927e1bca0e312079774ec434b8627719f72",
+    "batches": 62,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 3883
+  },
+  "core_min_percent": 84.62,
+  "changed": {
+    "changed_executable": 2008,
+    "covered": 1936,
+    "percent": 96.41434262948208
+  },
+  "security": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  }
+}

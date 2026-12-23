@@ -148,3 +148,17 @@ def test_review_base_resolves_commit_and_parent_using_git_input():
     for ref in ("", "HEAD\nHEAD", "refs/heads/missing-review-reference"):
         with pytest.raises(ValueError):
             runner.resolve_commit(ref)
+
+
+def test_full_guard_runs_all_tests_with_parallel_branch_coverage(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("guard_runner", ROOT / "scripts/check_guardrails.py")
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    monkeypatch.setattr(runner, "run", lambda command, _output, _name: command)
+    command = runner.run_commands(tmp_path, True)["tests"]
+    assert "--numprocesses=4" in command
+    assert "--cov-branch" in command
+    assert "--cov=code/backend/aristotle_backend" in command
+    assert "--cov=code/core_engine/aristotle_core" in command
+    args = command[command.index("pytest") + 1 :]
+    assert not any(arg.startswith(("-k", "-m", "--lf", "--ignore", "--deselect")) for arg in args)

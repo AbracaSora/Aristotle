@@ -89,7 +89,7 @@ def test_transport_protocol_error_and_response_limit_are_recorded(app):
         assert all(row.status == "failed" for row in db.scalars(select(ModelCall)))
 
 
-def test_timeout_retries_only_reserved_number_of_calls(app):
+def test_timeout_does_not_spend_reserved_retry_after_ambiguous_failure(app):
     calls = []
 
     def timeout(request):
@@ -102,9 +102,9 @@ def test_timeout_retries_only_reserved_number_of_calls(app):
     with app.state.sessions() as db:
         with pytest.raises(providers.ProviderFailure) as caught:
             call(db, httpx.MockTransport(timeout), cfg=cfg)
-        assert caught.value.code == "timeout" and len(calls) == 2
+        assert caught.value.code == "timeout" and len(calls) == 1
         record = db.scalar(select(ModelCall))
-        assert record.external_calls == record.reserved_requests == 2
+        assert record.external_calls == 1 and record.reserved_requests == 2
 
 
 def test_elapsed_response_and_expired_shared_deadline_do_not_succeed(app, monkeypatch):
@@ -178,3 +178,28 @@ def test_generation_fenced_json_and_non_text_output(configured, app):
                 lambda body: body,
             )
         assert caught.value.code == "invalid_output"
+
+
+def test_free_tier_exhaustion_is_distinct_and_redacted():
+    body = {"error": {"message": "Free quota exhausted. Private provider details."}}
+    with pytest.raises(providers.ProviderFailure) as exc:
+        providers.response_body(httpx.Response(403, json=body))
+    assert exc.value.code == "provider_quota_exhausted"
+    assert "免费额度" in str(exc.value)
+    assert "Private" not in str(exc.value)
+    assert not exc.value.retryable
+
+
+def test_local_embeddings_bypass_shared_model_proxy(configured, monkeypatch):
+    proxy = "http://127.0.0.1:7897"
+    monkeypatch.setenv("ARISTOTLE_MODEL_PROXY", proxy)
+    monkeypatch.setenv("ARISTOTLE_LLM_LOCAL", "0")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_LOCAL", "1")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_API_KEY", "")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_MODEL", "bge-m3:latest")
+    local = providers.provider_config("embedding")
+    assert local.configured and local.proxy is None
+    assert providers.provider_config("generation").proxy == proxy
+    monkeypatch.setenv("ARISTOTLE_EMBEDDING_MODEL", "another-encoder")
+    assert providers.provider_config("embedding").namespace != local.namespace

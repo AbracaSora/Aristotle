@@ -27,15 +27,7 @@
     } from "lucide-vue-next";
     import MapPaperEntry from "./MapPaperEntry.vue";
     import MapGuide from "./MapGuide.vue";
-    import {
-        chapterEdges,
-        marker,
-        practiceAction,
-        practiceHint,
-        prerequisiteTags,
-        reachablePrerequisite,
-        recommend,
-    } from "./mapGuidance";
+    import { chapterEdges, practiceAction, practiceHint, prerequisiteTags, reachablePrerequisite } from "./mapGuidance";
     import TerrainMap from "./TerrainMap.vue";
     import {
         canPractice,
@@ -48,7 +40,7 @@
     } from "./course";
     import { usePointHighlight } from "./pointHighlight";
     import { changeView } from "./viewChange";
-    import { directory, needsCorrection, subjectTitle, type Lesson, type ProgressTable } from "./journey";
+    import { directory, needsCorrection, resumePoint, subjectTitle, type Lesson, type ProgressTable } from "./journey";
 
     const props = defineProps<{ account: string; active: boolean; call: CourseCall }>();
     const emit = defineEmits<{ start: [lesson: Lesson] }>();
@@ -70,19 +62,19 @@
         () => subjectPoints.value.filter((p) => progress.value[p.id]?.status === "mastered").length,
     );
 
-    // 最近学习与推荐
+    // 最近学习与目录浏览
     const recent = ref("");
     const storageKey = "aristotle:last-point:" + props.account;
     const beginner = computed(() => !Object.values(progress.value).some((row) => row.completed_count));
     const suggested = computed(() =>
-        recommend(chapter.value ? points.value : subjectPoints.value, progress.value, recent.value),
+        (chapter.value ? points.value : subjectPoints.value).find((p) => p.id === recent.value),
     );
     const lastChapter = computed(() => locations.value.get(recent.value)?.chapter.id);
     const recommendation = computed(() => {
         const point = suggested.value;
         if (!point) return;
         const id = chapter.value ? point.id : locations.value.get(point.id)?.chapter.id;
-        if (id) return { id, label: marker(point.id, progress.value, recent.value) };
+        if (id) return { id, label: "上次学习" };
     });
 
     // 章节与知识点卡片
@@ -237,7 +229,6 @@
     }
 
     // 练习入口与旗帜选择
-    const repeatHint = "「继续学习」重练预设题，保留小测进度。";
     let returnPoint = "";
     function start(id: string, paperEntry?: Lesson["paperEntry"]) {
         const location = locations.value.get(id);
@@ -315,13 +306,8 @@
         } catch {
             /* Storage is optional. */
         }
-        if (!locations.value.has(recent.value) || !canPractice(progress.value[recent.value])) recent.value = "";
-        const fallback = recommend(
-            [...locations.value.values()].map((item) => item.point),
-            progress.value,
-            "",
-        );
-        const resume = locations.value.get(recent.value || fallback?.id || "");
+        const resume = resumePoint(locations.value, progress.value, recent.value);
+        if (!resume) recent.value = "";
         return resume?.subject ?? subjects.value.find((s) => s.chapters.length) ?? subjects.value[0];
     }
 
@@ -578,8 +564,7 @@
                                 >前往解锁</NButton
                             >
                         </div>
-                        <p v-if="correction" class="goal">{{ hint }}</p>
-                        <p v-else-if="completed && action === '继续学习'" class="repeat-note">{{ repeatHint }}</p>
+                        <p v-if="hint" :class="correction ? 'goal' : 'repeat-note'">{{ hint }}</p>
                         <NCollapseTransition v-if="expandable" :show="expanded === p.id">
                             <div class="point-details">
                                 <span v-if="tags.length">{{ action ? "先修知识" : "待达标的先修知识" }}</span>
@@ -629,8 +614,7 @@
                 /></NButton>
                 <h2 ref="sheetTitle">{{ current.point.name }}</h2>
                 <p>{{ statusText(selected) }}</p>
-                <p v-if="current.completed && current.action === '继续学习'">{{ repeatHint }}</p>
-                <p v-else-if="current.hint">{{ current.hint }}</p>
+                <p v-if="current.hint">{{ current.hint }}</p>
                 <p v-if="current.target">
                     先学「{{ current.target.chapter.name }}」中的「{{ current.target.point.name }}」。
                 </p>

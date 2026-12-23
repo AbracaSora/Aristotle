@@ -61,11 +61,6 @@ a:focus-visible {
     color: hsl(160 12% 57%);
     margin-top: 5px;
 }
-.nav-label {
-    font-size: 0.875rem;
-    color: hsl(160 12% 64%);
-    margin: 49px 13px 15px;
-}
 .nav-link {
     display: flex;
     gap: 12px;
@@ -86,25 +81,10 @@ a:focus-visible {
     color: #208064;
     font-weight: 600;
 }
-.sidebar-note {
-    margin: auto 10px 35px;
-    padding-top: 60px;
-}
 .eyebrow {
     font: 0.75rem/1.5 monospace;
     letter-spacing: 1.1px;
     color: hsl(160 12% 59%);
-}
-.sidebar-note p {
-    font:
-        1.1875rem/1.9 Georgia,
-        "Songti SC",
-        serif;
-    color: hsl(160 12% 43%);
-}
-.sidebar-note > span:last-child {
-    font-size: 0.875rem;
-    color: hsl(160 12% 65%);
 }
 .profile {
     border-top: 1px solid hsl(160 19% 93%);
@@ -182,12 +162,6 @@ h3,
 p {
     margin-top: 0;
 }
-.subtitle {
-    font-size: 0.9375rem;
-    color: hsl(160 12% 57%);
-    line-height: 1.8;
-    margin: 0;
-}
 .actions {
     display: flex;
     gap: 14px;
@@ -238,15 +212,6 @@ p {
 .section-heading .n-button {
     font-size: 0.875rem;
 }
-.task-icon {
-    display: grid;
-    place-items: center;
-    min-width: 48px;
-    height: 52px;
-    background: hsl(160 33% 93%);
-    color: hsl(160 18% 49%);
-    border-radius: 13px;
-}
 .tags {
     display: flex;
     gap: 9px;
@@ -264,15 +229,6 @@ footer {
     color: hsl(160 12% 57%);
     font-size: 0.75rem;
 }
-.cards {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-}
-.cards h2 {
-    font-size: 1.3125rem;
-    margin-top: 22px;
-}
 .description {
     font-size: 0.9375rem;
     color: hsl(160 12% 54%);
@@ -283,20 +239,6 @@ footer {
 }
 .empty {
     padding: 100px 0;
-}
-.material-title {
-    margin-top: 18px;
-}
-.material-text {
-    white-space: pre-wrap;
-    max-height: 180px;
-    overflow: auto;
-    font-size: 1rem;
-    line-height: 1.8;
-    color: hsl(160 12% 45%);
-}
-.dialog {
-    width: min(600px, calc(100vw - 32px)) !important;
 }
 .field {
     display: block;
@@ -320,9 +262,6 @@ footer {
     .topbar {
         padding-inline: 25px;
     }
-    .cards {
-        grid-template-columns: repeat(2, 1fr);
-    }
 }
 @media (max-width: 900px) {
     .sidebar {
@@ -330,8 +269,6 @@ footer {
         padding-inline: 12px;
     }
     .brand > span:last-child,
-    .nav-label,
-    .sidebar-note,
     .profile {
         display: none;
     }
@@ -411,9 +348,6 @@ footer {
     }
     .section-heading h2 {
         font-size: 1.1875rem;
-    }
-    .cards {
-        grid-template-columns: 1fr;
     }
     footer {
         flex-direction: column;
@@ -540,12 +474,9 @@ footer {
 .flow-focus .tags {
     flex-wrap: wrap;
 }
-.import-panel,
-.chunk-panel,
 main > .panel {
     margin-bottom: 22px;
 }
-.import-panel .actions,
 .source-chunk .actions {
     margin-top: 16px;
     flex-wrap: wrap;

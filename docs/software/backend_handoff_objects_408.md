@@ -1,6 +1,8 @@
+> 历史版本。当前发布以 [学生端与后端交接](student_backend_handoff.md) 为准，尤其注意旧版和 mastery-v4 的练习、小测与资格差异。
+
 # 408 后端交接：标准化科目、章节、知识点与题目对象
 
-日期：2026-11-23　版本：v1.5 对象契约，2026-11-26 更新先修策略 mastery-v2
+日期：2026-11-23　版本：v1.5 对象契约，2026-12-15 更新先修策略 mastery-v3
 
 本文保留交接时的数据契约；2026-11-23 已按本契约补齐后端核心接口。代码实现不代表业务库已经迁移或前端已经接入，具体边界与验证见 [实现对照](apifox_api_408_implementation_check.md)。范围为知识结构、题库及必要的用户状态，不含 OCR。依据会议纪要和当前 `schemas.py` 设计；数据库表结构由后端决定。保留学习中心现有 UI，通过接口适配统一地图和学习中心的数据。
 
@@ -102,7 +104,7 @@
 ```json
 {
   "knowledge_id": "ds-sequential-list",
-  "policy_version": "mastery-v2",
+  "policy_version": "mastery-v3",
   "preset_set_id": "preset-ds-sequential-list",
   "preset_set_version": 1,
   "mastery_status": "learning",
@@ -132,7 +134,7 @@
 | `unmet_prerequisite_ids` | string[] | 未达解锁门槛的直接前驱；解锁时为空 |
 | `preset_total` / `preset_completed` | integer | 预设题总数、已提交的不同题目版本数，0≤completed≤total |
 | `latest_correct_count` / `required_correct_count` | integer | 各题最近一次有效提交答对的题数，以及当前集合题数乘以 2/3 后向上取整所需题数 |
-| `prerequisite_qualified` | boolean | 当前非空集合已全部作答，且最近答对题数已达门槛，可作为满足条件的直接前驱 |
+| `prerequisite_qualified` | boolean | 本人曾达到先修门槛或已掌握，满足后持续有效 |
 | `completion_rate` | number或null | completed/total；total=0 时为 null |
 | `attempt_count` / `correct_attempt_count` | integer | 当前预设题集合中有效提交次数、正确次数；排除 AI 小测和幂等重放 |
 | `accuracy` | number或null | correct_attempt_count/attempt_count；无作答为 null |
@@ -145,13 +147,13 @@
 
 会议已经明确：未提交任何预设题为 `new`；提交部分为 `learning`；所有预设题完成为 `covered`；最终 AI 小测通过为 `mastered`。有效提交即计为完成，答错不等于未完成；正确率独立记录。重复提交同题不增加完成题数。零题节点保持 `new` 且不可开始小测。
 
-**已确认的解锁门槛：**所有直接前驱分别完成当前非空预设集合，且每个前驱最近一次答对的不同题目数均达到本集合题数的三分之二（含等号），后继才解锁，无需通过 AI 小测；没有前驱的已发布节点直接解锁。有效提交即算完成，不要求全部答对。零题前驱不视为完成。当前实现使用的 `provisional` 只是旧证据状态，不可直接映射成 `covered`，需要依据预设题提交记录计算。
+**解锁和掌握只前进。** 每个直接前驱各自曾经完成非空题集且当时按各题最近一次有效作答达到至少 2/3，或已通过该前驱最终小测。所有前驱分别达标后，后继永久解锁。同一学生、同一知识点保留首次取得的资格和小测通过证据。掌握后的错答只写入作答记录并参与事实统计，不降级、不重新上锁、不增加待订正任务或学习状态。 无前驱的已发布点直接开放。零题无法首次达标。旧诊断 `provisional` 不参与这个判断。
 
 锁定与掌握是两个维度：没有前驱的知识点即使未学习也可解锁，有未达先修门槛的知识点则锁定；不能仅凭自身 mastery_status 判断能否进入。前端优先将 `unlocked=false` 显示为灰色并禁止进入；否则按 mastery_status 着色。地图和学习中心必须读取同一结果。不设计关系变更导致的重新锁定或进度迁移流程。
 
 AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并随测试保存规则快照；日常 AI 变式练习不得直接赋予 `mastered`。首次最终小测仅在 `covered` 且已解锁时开放；已通过用户是否重测另行配置，失败重测不自动删除既有通过证据。
 
-更换预设集合或题目版本时，应创建新版本并重新计算该集合的完成率；历史作答与通过记录保留。建议新集合需重新满足完成和小测条件，不静默沿用旧紫色状态；具体迁移政策发布前确认。
+更换题集或题目版本时只重新统计当前题集的覆盖和正确率。保留同一知识点的既有资格与掌握证据，原小测仍指向原版本。
 
 ## 4. 题目对象 Question（服务端完整对象）
 
@@ -459,7 +461,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 
 同 submission_id、同答案重试返回原结果且 replayed=true；同 ID 不同内容返回 409。已提交试卷禁止修改或换 ID 再评分。生成未完成返回 409；试卷不可访问返回 404；无效或不完整答案返回 422。标准答案、解析及可展示 Prompt 仅在整卷提交后返回。
 
-提交时可附带 `client_context`：`elapsed_seconds`、`used_hint`、`learning_goal`，全部可选，仅用于反馈。后端同时读取当前用户最近默认 5 条、硬上限 20 条有效提交，按时间倒序，仅取题目键、知识点、正确性、提示使用、耗时和时间等白名单字段；不允许跨用户访问。历史读取失败不得回滚本次判分。响应增加 `learning_feedback` 和 `events`；反馈先判分后生成，AI 失败时降级为规则文案；无新事件返回 `[]`，前端按 event_id 去重。
+提交时可附带 `client_context`：`elapsed_seconds`、`used_hint`、`learning_goal`，全部可选，仅用于反馈。后端同时读取当前用户在本次交卷前最近 20 条有效作答（不足 20 条时全部读取），按时间倒序，仅取题目键、知识点、正确性、提示使用、耗时和时间等白名单字段；不允许跨用户访问。历史读取失败不得回滚本次判分。响应增加 `learning_feedback` 和 `events`；反馈先判分后生成，AI 失败时降级为规则文案；无新事件返回 `[]`，前端按 event_id 去重。
 
 ### 8.7 查询单个知识点状态
 
@@ -488,7 +490,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 | ai_test_eligible | boolean | 已解锁、有预设题且全部完成、未通过 AI 小测时为 true；是否有进行中试卷仍由创建接口校验 |
 | passed_test_id | string或null | 支撑 mastered 的通过记录，无记录为 null |
 
-状态判定顺序：有未完成前驱 → locked；否则有通过小测记录 → mastered；否则 total_count>0 且 completed_count=total_count → completed；其余 → available。无前驱默认解锁，零题不算完成。未通过小测保持 completed。
+状态判定顺序：有未达标前驱 → locked；否则有通过小测记录 → mastered；否则 total_count>0 且 completed_count=total_count → completed；其余 → available。无前驱默认解锁，零题不算完成。未通过小测保持 completed。
 
 此处 status 是供前端使用的四态摘要，第 3 节 mastery_status 为细粒度学习状态。转换：unlocked=false → locked；new/learning 且已解锁 → available；covered → completed；mastered → mastered。前端用 available 下的 completed_count 区分未学习和部分完成，不能把这两组枚举混用。
 
@@ -525,7 +527,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 
 已答完一轮的学生可调用 `POST /api/v1/tasks/{task_id}/retry-preset` 新建一轮，首次返回 201。重复请求同一原轮次会恢复同一新任务，返回 200。日常 `POST /tasks` 恢复当前轮。提交继续使用各自任务 ID 和 submission_id，保留每轮原判分。未答完、集合已替换或先修未达标返回 409。
 
-单点、批量及详情均提供 `latest_correct_count`、`required_correct_count` 和 `prerequisite_qualified`。最低正确题数为 `ceil(2*N/3)`；例如三题需两题、四题需三题、五题需四题。最新有效作答按本人、当前题目版本和服务端提交时间确定，同一时间按记录 ID 稳定排序；停用版本排除。详情中的 accuracy 仍是历次有效作答正确率。后继可随重练结果再次锁定，历史提交和已判成绩保留。课程掌握仍要求通过当前集合的最终小测。
+单点、批量及详情均提供 `latest_correct_count`、`required_correct_count` 和 `prerequisite_qualified`。最低正确题数为 `ceil(2*N/3)`；例如三题需两题、四题需三题、五题需四题。最新有效作答按本人、当前题目版本和服务端提交时间确定，同一时间按记录 ID 稳定排序；停用版本排除。详情中的 accuracy 仍是历次有效作答正确率。最近正确数可以下降，先修资格和掌握不会下降。单题订正按原题集判断，整卷提交仅以事务完成后的结果判断。
 
 ### 8.10 公共错误码与验收
 
@@ -538,7 +540,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 | 422 | 请求参数或答案格式无效 |
 | 503 | AI 生成服务不可用 |
 
-核心验收：四科章节知识点结构完整；预设题与小测题隔离；所有直接前驱分别完成当前非空预设集合，且每个前驱最近一次答对的不同题目数均达到本集合题数的三分之二（含等号），后继才解锁；未完成禁止创建小测；试卷版本与内容持久化且查询不重新生成；账号隔离；重复请求不重复出卷或计分；小测通过变 mastered、失败保持 completed；单点和批量状态一致；学生提交前无法读取答案。
+核心验收：四科章节知识点结构完整；预设题与小测题隔离；各直接前驱曾分别达标后，重练、订正和换版不撤销解锁或掌握；未完成禁止创建小测；试卷版本与内容持久化且查询不重新生成；账号隔离；重复请求不重复出卷或计分；小测通过变 mastered、失败保持 completed；单点和批量状态一致；学生提交前无法读取答案。
 
 
 ## 9. 当前实现补充：小测规则、反馈与事件
@@ -551,13 +553,13 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 - `rules.pass_score`：必填数值，0–1。创建时冻结，等权判分 `score=correct/total`，`passed=score>=pass_score`；提交不接受规则修改。
 - 未通过可用新 request_id 创建新版本，当前不设置等待间隔；已有 generating/ready 试卷返回 409；已通过后不开放重测。
 - 生成失败不删除请求和版本；查询不发起模型请求，相同创建请求只返回原试卷。
-- 新预设集合重新计算完成度，不继承旧集合通过证据；相同 question_key 的历史有效提交仍可计入当前完成度。存在进行中小测时拒绝替换该知识点预设集合，避免跨集合的评分歧义。
+- 新预设集合重新计算完成度，保留同知识点已取得的掌握；相同 question_key 的历史有效提交仍可计入当前完成度。存在进行中小测时拒绝替换该知识点预设集合，避免跨集合的评分歧义。
 
 ### 9.2 可选上下文与反馈
 
 `client_context` 允许 `elapsed_seconds`（0–86400）、`used_hint`（布尔）、`learning_goal`（最多 500 字符），均可省略或为 null。未记录的历史提示/耗时返回 null，不推断为 0 或 false。上下文只用于建议，不能影响分数、完成度、掌握度或解锁。
 
-后端读取本人最近默认 5 条、硬上限 20 条已提交题目记录（预设/诊断作答及此前已提交小测，不含本卷），仅提取 question_key、knowledge_id、correct、used_hint、elapsed_seconds、created_at；不包含答案、私人资料或其他用户记录。历史查询失败时使用空上下文；已保存判分不回滚。
+后端按交卷时间截取本人此前最近 20 条已提交题目记录（不足 20 条取全部）。预设练习、订正、诊断和此前的小测按题合并，排除个人加练、本卷与交卷后新增的作答。历史明细仅提取 question_key、knowledge_id、correct、used_hint、elapsed_seconds、created_at；不包含答案、私人资料或其他用户记录。历史查询失败时使用空上下文；已保存判分不回滚。
 
 `learning_feedback` 字段：
 
@@ -573,7 +575,7 @@ AI 最终小测的通过分数、题数、重测间隔尚需产品确认，并�
 
 ### 9.3 完成事件
 
-`events` 为数组。每项：`event_id`（稳定字符串）、`type`（ai_test_submitted / knowledge_mastered）、`knowledge_id`、`occurred_at`（UTC ISO 8601）。整卷提交产生 ai_test_submitted；支撑当前集合掌握时额外产生 knowledge_mastered。无事件为空数组；幂等重试返回同一批 event_id，前端必须去重。预设题提交后仍按 8.9 刷新统一进度，不从动画推断解锁。
+`events` 为数组。每项：`event_id`（稳定字符串）、`type`（ai_test_submitted / knowledge_mastered）、`knowledge_id`、`occurred_at`（UTC ISO 8601）。整卷提交产生 ai_test_submitted；支撑本知识点掌握时额外产生 knowledge_mastered。无事件为空数组；幂等重试返回同一批 event_id，前端必须去重。预设题提交后仍按 8.9 刷新统一进度，不从动画推断解锁。
 
 ### 个人加练和未交卷的处理
 

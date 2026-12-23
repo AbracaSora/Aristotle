@@ -1,7 +1,6 @@
 import hashlib
 import importlib.util
 import json
-import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -16,7 +15,7 @@ spec.loader.exec_module(review_bundle)
 @pytest.fixture
 def small_release(tmp_path):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=tmp_path)
+        return review_bundle.git(tmp_path, *args)
 
     git("init", "-q")
     git(
@@ -69,3 +68,19 @@ def test_review_replays_against_exact_base_and_actual_files(small_release):
     (root / "src/item.py").write_text("value = 2\n")
     with pytest.raises(ValueError):
         review_bundle.check_archive(root, archive, base, sources, 1)
+
+
+def test_git_commands_isolate_linked_worktree_environment(tmp_path, monkeypatch):
+    owner, isolated = tmp_path / "owner", tmp_path / "isolated"
+    owner.mkdir()
+    isolated.mkdir()
+    review_bundle.git(owner, "init", "-q")
+    monkeypatch.setenv("GIT_DIR", str(owner / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(owner))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(owner / ".git" / "index"))
+    review_bundle.git(isolated, "init", "-q")
+    assert (isolated / ".git").is_dir()
+    (isolated / "fixture.txt").write_text("only in the nested project")
+    review_bundle.git(isolated, "add", "fixture.txt")
+    assert (isolated / ".git" / "index").exists()
+    assert not (owner / ".git" / "index").exists()

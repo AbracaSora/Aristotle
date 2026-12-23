@@ -123,6 +123,20 @@ class KnowledgePoint(Chapter):
     prerequisite_ids: list[Identifier] = Field(default_factory=list)
     tag_ids: list[Identifier] = Field(default_factory=list)
     preset_set: Preset
+    final_blueprint: dict[str, int] | None = None
+
+    @field_validator("final_blueprint", mode="before")
+    @classmethod
+    def valid_final_blueprint(cls, value):
+        if value is None:
+            return value
+        if not isinstance(value, dict) or set(value) != {"remember", "understand", "apply", "analyze"}:
+            raise ValueError("小测蓝图必须包含四个认知维度")
+        if any(type(n) is not int or n < 0 for n in value.values()):
+            raise ValueError("小测配比必须为非负整数")
+        if not 6 <= sum(value.values()) <= 10:
+            raise ValueError("小测总题数必须为6至10")
+        return value
 
 
 class PresetPublic(Preset):
@@ -233,7 +247,16 @@ class TestError(BaseModel):
     message: str
 
 
+class QualificationPaper(BaseModel):
+    task_id: str
+    independent_correct_count: int
+    total: int
+
+
 class ProgressDetail(BaseModel):
+    independent_correct_count: int = 0
+    supplemental_question_keys: list[str] = Field(default_factory=list)
+    qualification_papers: list[QualificationPaper] = Field(default_factory=list)
     correction_question_keys: list[str]
     latest_correct_count: int
     required_correct_count: int
@@ -268,6 +291,9 @@ class QuestionFeedback(BaseModel):
 
 
 class PresetTaskView(BaseModel):
+    draft_answers: dict[str, str] = Field(default_factory=dict)
+    draft_revision: int = 0
+    stage: Literal["first", "retry", "review"] | None = None
     id: str
     mode: Literal["practice"]
     activity: Literal["preset_practice"]
@@ -321,8 +347,12 @@ class TestResult(BaseModel):
     events: list[CompletionEvent]
 
 
+class FinalRules(Rules):
+    final_blueprint: dict[str, int] | None = None
+
+
 class TestDetail(TestCreated):
     questions: list[QuestionPublic]
-    rules: Rules | None
+    rules: FinalRules | None
     result: TestResult | None
     error: TestError | None

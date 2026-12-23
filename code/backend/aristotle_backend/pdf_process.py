@@ -7,13 +7,18 @@ import sys
 
 from fastapi import HTTPException
 
-PDF_TIMEOUT = 30
+from .job_lifecycle import PDF_TIMEOUT
 
 
-def extract_isolated(data):
+def extract_isolated(data, *, inspect_only=False):
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "aristotle_backend.pdf_extract_worker"],
+            [
+                sys.executable,
+                "-m",
+                "aristotle_backend.pdf_extract_worker",
+                *(["--inspect"] if inspect_only else []),
+            ],
             input=data,
             capture_output=True,
             check=False,
@@ -21,7 +26,7 @@ def extract_isolated(data):
             env={"PATH": os.defpath, "PYTHONIOENCODING": "utf-8"},
         )
     except subprocess.TimeoutExpired:
-        raise HTTPException(408, "PDF 抽取超过30秒，任务已终止，请检查文件后重新上传") from None
+        raise HTTPException(408, f"PDF 抽取超过{PDF_TIMEOUT}秒，任务已终止，请检查文件后重新上传") from None
     if result.returncode:
         raise HTTPException(422, "PDF 抽取进程失败或超出资源限制，未保存资料")
     try:

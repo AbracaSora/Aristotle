@@ -56,7 +56,16 @@ def copy_table(old, new, table, schema):
     present = {c["name"] for c in schema.get_columns(table.name)}
     expected = set(table.columns.keys())
     optional = {
-        "materials": {"external_processing_allowed"},
+        "materials": {
+            "external_processing_allowed",
+            "rag_target",
+            "rag_targets",
+            "processing_revision",
+            "embedding_allowed",
+            "explanation_allowed",
+            "practice_allowed",
+        },
+        "users": {"preserved_access"},
         "diagnostic_rounds": {"selection"},
         "content_reports": {"final_test_id", "paper_question_key", "practice_sheet_id"},
     }.get(table.name, set())

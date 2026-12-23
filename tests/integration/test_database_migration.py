@@ -307,3 +307,28 @@ def test_previous_demo_snapshot_restores_old_round_without_promoting_it(tmp_path
             assert "演示章" in db.get(LearningScope, "stack").title
     finally:
         engine.dispose()
+
+
+def test_login_upgrade_preserves_session_and_refuses_audit_loss(test_database_url):
+    from aristotle_backend.db import LoginEvent, LoginSession
+
+    upgrade_database(test_database_url, "0009_point_access")
+    engine = create_database_engine(test_database_url)
+    sessions = sessionmaker(engine)
+    try:
+        seed_demo(sessions)
+        with sessions.begin() as db:
+            db.add(LoginSession(token_hash="prior-session", user_id="student1", expires_at=10))
+        upgrade_database(test_database_url)
+        with sessions.begin() as db:
+            assert db.get(LoginSession, "prior-session").user_id == "student1"
+            db.add(LoginEvent(id="example", trace="window", event="failed", at=1))
+        with pytest.raises(RuntimeError, match="登录审计数据"), engine.begin() as con:
+            config = migration_config()
+            config.attributes["connection"] = con
+            command.downgrade(config, "0009_point_access")
+        with sessions() as db:
+            assert db.get(LoginEvent, "example").event == "failed"
+            assert db.get(LoginSession, "prior-session").expires_at == 10
+    finally:
+        engine.dispose()

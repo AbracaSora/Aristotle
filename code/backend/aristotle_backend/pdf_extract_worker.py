@@ -20,7 +20,7 @@ def main():
 
     data = sys.stdin.buffer.read(MAX_PDF_BYTES + 1)
     try:
-        body = {"pages": extract_pdf(data)}
+        body = {"pages": extract_pdf(data, inspect_only="--inspect" in sys.argv)}
     except HTTPException as exc:
         body = {"error": {"status_code": exc.status_code, "message": str(exc.detail)}}
     except (MemoryError, OSError):

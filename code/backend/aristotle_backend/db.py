@@ -9,30 +9,16 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .database_connection import create_database_engine as create_database_engine
 from .database_connection import open_database as open_database
+from .identity_storage import Base as Base
+from .identity_storage import LoginEvent as LoginEvent
+from .identity_storage import LoginSession as LoginSession
+from .identity_storage import LoginWindow as LoginWindow
+from .identity_storage import User as User
 from .vector_type import Vector
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    username: Mapped[str] = mapped_column(String, unique=True)
-    password_hash: Mapped[str] = mapped_column(String)
-    role: Mapped[str] = mapped_column(String)
-
-
-class LoginSession(Base):
-    __tablename__ = "login_sessions"
-    token_hash: Mapped[str] = mapped_column(String, primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
-    expires_at: Mapped[float] = mapped_column(Float)
 
 
 class Graph(Base):
@@ -124,6 +110,12 @@ class Material(Base):
     knowledge_id: Mapped[str] = mapped_column(String)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    rag_target: Mapped[str | None] = mapped_column(String)
+    processing_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rag_targets: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    embedding_allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    explanation_allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    practice_allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     external_processing_allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
@@ -378,3 +370,13 @@ class PracticeSheet(Base):
     error: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[float] = mapped_column(Float)
     started_at: Mapped[float | None] = mapped_column(Float)
+
+
+class LearningPortrait(Base):
+    __tablename__ = "learning_portraits"
+    __table_args__ = (UniqueConstraint("user_id", "request_id"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    request_id: Mapped[str] = mapped_column(String)
+    generated_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSON)

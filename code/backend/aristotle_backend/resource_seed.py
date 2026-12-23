@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from .config import PROJECT_ROOT, require_demo_mode
 from .db import Graph, LearningResource, Question
+from .question_rows import QuestionRows, by_key
 
 
 @dataclass
@@ -100,7 +101,7 @@ def store_demo_bundle(db, bundle):
     graph_version = resource_version(bundle)
     store_resource_graph(db, graph_version, bundle.graph)
     inserted_questions = store_resources(db, bundle)
-    supplemental_count = sum(store_question(db, item) for item in bundle.supplemental)
+    supplemental_count = store_questions(db, bundle.supplemental)
     db.flush()
     publish_resource_catalog(db, graph_version, bundle)
     return {
@@ -127,27 +128,35 @@ def store_resource_graph(db, graph_version, graph):
         db.add(Graph(version=graph_version, nodes=graph["nodes"]))
 
 
-def store_question(db, item):
-    key = f"{item['id']}:v{item['version']}"
-    if db.get(Question, key):
-        return 0
-    db.add(
-        Question(
-            key=key,
-            question_id=item["id"],
-            version=item["version"],
-            knowledge_id=item["knowledge_point_id"],
-            prompt=item["stem"],
-            options=list(item["options"].values()),
-            answer=item["options"][item["answer"]],
-            explanation=item["explanation"],
-            source=(f"resource 本地演示题；{item['source_type']}；{item['review_status']}，未完成人工审核"),
-            status="published",
-            level=item["cognitive_level_candidate"],
-            dataset="demo-seed",
-        )
+def version_key(item):
+    return f"{item['id']}:v{item['version']}"
+
+
+def store_questions(db, items):
+    keys = [version_key(item) for item in items]
+    existing = by_key(db, Question, keys)
+    for key, item in zip(keys, items, strict=True):
+        if key not in existing:
+            title = f"resource 本地演示题；{item['source_type']}；{item['review_status']}，未完成人工审核"
+            db.add(question_record(key, item, "demo-seed", title))
+    return len(keys) - len(existing)
+
+
+def question_record(key, item, dataset, source):
+    return Question(
+        key=key,
+        question_id=item["id"],
+        version=item["version"],
+        knowledge_id=item["knowledge_point_id"],
+        prompt=item["stem"],
+        options=list(item["options"].values()),
+        answer=item["options"][item["answer"]],
+        explanation=item["explanation"],
+        source=source,
+        status="published",
+        level=item["cognitive_level_candidate"],
+        dataset=dataset,
     )
-    return 1
 
 
 def store_guide(db, point, point_questions):
@@ -166,14 +175,12 @@ def store_resources(db, bundle):
     questions_by_point = defaultdict(list)
     for question in bundle.questions:
         questions_by_point[question["knowledge_point_id"]].append(question)
-    inserted = 0
     for point in bundle.points:
         items = questions_by_point[point["id"]]
         if not items:
             raise ValueError(f"知识点没有题目：{point['id']}")
-        inserted += sum(store_question(db, item) for item in items)
         store_guide(db, point, items)
-    return inserted
+    return store_questions(db, bundle.questions)
 
 
 def publish_resource_catalog(db, graph_version, bundle):
@@ -201,7 +208,8 @@ def resource_publication(db, graph_version, bundle):
                 catalog_point(p, chapter, i, keys[p["id"]])
                 | {"prerequisite_ids": by_node[p["id"]]["prerequisites"]}
             )
-    standard = [catalog_question(db, q) for q in bundle.questions]
+    rows = QuestionRows.load(db, [version_key(q) for q in bundle.questions])
+    standard = [catalog_question(rows, q) for q in bundle.questions]
     # Export order is authoritative for the shared graph; UI order stays chapter-local.
     order_by_id = {p["id"]: p for p in knowledge}
     knowledge = [order_by_id[n["id"]] for n in graph["nodes"]]
@@ -247,21 +255,25 @@ def catalog_point(p, chapter, i, keys):
         "order": i,
         "status": "published",
         "tag_ids": [],
-        "preset_set": {"id": "preset-" + p["id"], "version": 1, "question_keys": keys},
+        "preset_set": {
+            "id": "preset-" + p["id"],
+            "version": p.get("preset_version", 1),
+            "question_keys": keys,
+        },
+        "final_blueprint": p.get("final_blueprint"),
     }
 
 
-def catalog_question(db, q):
+def catalog_question(rows, q):
     import time
 
     from .curriculum import iso
-    from .db import StandardQuestion
 
-    key = f"{q['id']}:v{q['version']}"
-    existing = db.get(StandardQuestion, key)
+    key = version_key(q)
+    existing = rows.frozen.get(key)
     if existing:
         return existing.data
-    row = db.get(Question, key)
+    row = rows.items[key]
     return {
         "question_id": row.question_id,
         "version": row.version,

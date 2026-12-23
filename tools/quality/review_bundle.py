@@ -3,15 +3,29 @@
 import difflib
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
+CHECKOUT_ENV = {
+    "GIT_DIR",
+    "GIT_COMMON_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+}
+
 
 def git(root, *args, data=None):
+    # Hooks in linked worktrees export absolute paths. Let Git discover the target from cwd.
+    env = {name: value for name, value in os.environ.items() if name not in CHECKOUT_ENV}
     return subprocess.run(
-        ["git", *args], cwd=root, input=data, capture_output=True, check=True, timeout=45
+        ["git", *args], cwd=root, env=env, input=data, capture_output=True, check=True, timeout=45
     ).stdout
 
 

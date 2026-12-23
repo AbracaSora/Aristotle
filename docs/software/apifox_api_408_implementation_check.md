@@ -89,4 +89,4 @@ uv run python -m aristotle_backend.final_tests --once
 
 本轮范围不包括 OCR、批量外部题库导入 UI、科目统计面板、正式题目内容审核、关系变化迁移。旧 ApiFox 草案里的单数 `/ai-test`、`/users/me/progress` 以及 `success/data` 包装均不再作为本次实现目标。
 
-2026-11-25：已增加真实文本型PDF、规则版本完整输入、生效的模型配置/上海配额/任务预算、小测建议防重恢复。质量扫描及未关闭事项见 [code_quality.md](code_quality.md)、[code_review.md](code_review.md)、[对齐矩阵](backend_alignment_20261125.md)。
+2026-11-25：已增加真实文本型PDF、规则版本完整输入、生效的模型配置/上海配额/任务预算、小测建议防重恢复。质量扫描及未关闭事项见 [code_quality.md](code_quality.md)、[code_review.md](code_review.md)、[对齐矩阵](https://github.com/AbracaSora/Aristotle/blob/336ab2b1b90c868fe757a86cb49007f1007e5ba6/docs/software/backend_alignment_20261125.md)。

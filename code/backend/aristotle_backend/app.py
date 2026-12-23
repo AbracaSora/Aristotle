@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import hint_routes, learning_records
 from .api_access import (
     get_db,
     maintainer,
@@ -27,6 +28,7 @@ from .db import (
 from .deletion_journal import replay_deletions
 from .flow_routes import install_flow_routes
 from .legacy_content_routes import install_legacy_content_routes
+from .portrait_routes import install_portrait_routes
 from .schemas import (
     ErrorView,
 )
@@ -57,6 +59,9 @@ def create_app(database_url: str | None = None, *, demo_home: bool = True):
     install_curriculum_routes(app, get_db, student, maintainer)
     install_flow_routes(app, services)
     install_assistance_routes(app, services)
+    install_portrait_routes(app)
+    hint_routes.install(app)
+    learning_records.install(app)
     app.state.dummy_hash = hash_password("unused-" + secrets.token_urlsafe(16))
     return app
 
@@ -67,9 +72,13 @@ def application(engine, sessions):
         from .model_jobs import expire_running
 
         expire_running(sessions)
+        from .db import PracticeSheet
         from .final_tests import expire_generating
+        from .import_jobs import expire_imports
 
         expire_generating(sessions)
+        expire_generating(sessions, model=PracticeSheet)
+        expire_imports(sessions)
         yield
         engine.dispose()
 
@@ -89,8 +98,9 @@ def application(engine, sessions):
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Retry-After"],
     )
 
     return app

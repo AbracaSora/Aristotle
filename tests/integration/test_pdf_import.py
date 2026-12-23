@@ -304,3 +304,28 @@ def test_extractor_process_crash_or_invalid_output_is_rejected(monkeypatch, stat
     with pytest.raises(HTTPException) as caught:
         pdf_process.extract_isolated(b"%PDF-fixture")
     assert caught.value.status_code == 422
+
+
+def test_mixed_pdf_reports_empty_pages_without_reordering_or_indexing_them(app, client, login):
+    seed_design_flow(app.state.sessions)
+    headers = login()
+    writer = PdfWriter()
+    writer.append(BytesIO(pdf_bytes("first page")))
+    writer.add_blank_page(400, 400)
+    writer.append(BytesIO(pdf_bytes("third page")))
+    data = BytesIO()
+    writer.write(data)
+    created = client.post(
+        "/api/v1/material-imports/pdf",
+        headers=headers,
+        files={"file": ("mixed.pdf", data.getvalue(), "application/pdf")},
+        data={"title": "混合讲义", "target": "chapter:stack"},
+    )
+    assert created.status_code == 202
+    job = client.post("/api/v1/jobs/" + created.json()["id"] + "/run", headers=headers).json()
+    assert job["result"]["skipped_pages"] == ["第 2 页"]
+    assert job["result"]["chunk_count"] == 2
+    docs = client.get("/api/v1/materials", headers=headers).json()["items"]
+    doc = next(m for m in docs if m["id"] == job["result"]["material_id"])
+    assert [c["location"] for c in doc["chunks"]] == ["第 1 页", "第 3 页"]
+    assert doc["text"] == "first page\n\nthird page"

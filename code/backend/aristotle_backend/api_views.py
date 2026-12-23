@@ -15,11 +15,13 @@ from .db import (
     Material,
     Question,
     SystemSetting,
+    Task,
     TaskProgress,
     TaskQuestion,
 )
 from .flow_support import chunks_view
 from .learning_context import LearningRun
+from .option_order import display_questions
 from .workflow import (
     flow_view,
     in_learning_scope,
@@ -57,6 +59,8 @@ def history_rows(db, user_id):
     )
     rows = db.execute(
         select(Attempt, Question)
+        .join(Task, Task.id == Attempt.task_id)
+        .where(Task.decision["graph_practice"].as_boolean().is_not(True))
         .where(Attempt.task_id.not_in(provisional_tasks))
         .join(Question, Attempt.question_key == Question.key)
         .where(Attempt.user_id == user_id, Question.status == "published")
@@ -123,11 +127,16 @@ def material_view(m, db=None):
     return {
         "id": m.id,
         "title": m.title,
+        "target": m.rag_target,
+        "targets": m.rag_targets or ([m.rag_target] if m.rag_target else []),
+        "embedding_allowed": m.embedding_allowed,
+        "explanation_allowed": m.explanation_allowed,
+        "practice_allowed": m.practice_allowed,
         "text": m.text,
         "knowledge_id": m.knowledge_id,
         "confirmed": m.confirmed,
         "external_processing_allowed": m.external_processing_allowed,
-        "source_location": "粘贴文本第 1 段",
+        "source_location": "见原文片段" if m.rag_target else "粘贴文本第 1 段",
         "chunks": chunks_view(db, m) if db else [],
     }
 
@@ -152,12 +161,17 @@ def task_view(db, task):
         "graph_version": task.graph_version,
         "created_at": task.created_at,
         **task.decision,
-        "questions": [question_view(q) for q in questions],
+        "questions": display_questions(task, [question_view(q) for q in questions]),
         "materials": materials,
         "attempts": [attempt_view(a, by_key[a.question_key], db) for a in attempts],
         "evidence_snapshot": task.evidence_snapshot,
         "notice": "课程后端原型；demo-seed 为模拟审核的演示题，非正式审核题库。",
         **flow_view(db, task),
+        **(
+            {"lifecycle": task.decision["lifecycle"], "feedback": task.decision.get("feedback")}
+            if task.decision.get("graph_practice")
+            else {}
+        ),
     }
 
 
@@ -169,6 +183,7 @@ def task_materials(db, task):
             Material.user_id == task.user_id,
             Material.deleted.is_(False),
             Material.confirmed.is_(True),
+            Material.rag_target.is_(None),
             Material.knowledge_id == task.decision["knowledge_id"],
         )
     )

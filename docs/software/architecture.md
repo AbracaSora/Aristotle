@@ -1,8 +1,18 @@
 # Aristotle 408 技术架构
 
-版本：v0.2，2026-11-12。状态：与当前原型实现对齐的架构说明；未完成项和验证边界以[学习空间实现](learning_space_implementation.md)及[设计符合性检查](design_compliance_review_20261108.md)为准。
+版本：v0.2，2026-11-12。下文保留当时的架构设计。现行[后端数据流](backend_technical_proposal.md)和[部署配置](deployment.md)已随学生端调整。
 
 本文参考 [AI Agent 常见工作流模式](https://github.com/bettermorn/AIAgent/blob/main/docs/AIAgentConcept.md#常见agent工作流模式)，并结合 Aristotle 408 的实际需求设计。参考资料中的架构图和技术栈是通用示例，不是本项目必须采用的实现指令；本项目优先遵守已有需求、接口和安全边界。
+
+## 当前辅导助手边界（2026-12-17 设计决定）
+
+辅导 Agent 只负责对话答疑。现阶段不提供执行平台操作的 harness。平台提供入口、本人身份、当前题目和授权范围。模型通过 [LangGraph](../../code/backend/aristotle_backend/tutor_agent.py) 自主决定直接回答或调用[只读工具](../../code/backend/aristotle_backend/tutor_tools.py)，读到结果后可继续查询。助手可以解释、举例、在聊天中出题并点评学生回复。只保留本题对话上下文，不建立跨题或跨轮次的长期对话记忆。
+
+平台把回复当作普通消息展示。即使学生明确要求“给我出五道题”，也不解析题目结构、不创建练习或试卷、不将聊天内容转成作答或画像证据。助手不写业务库，不回传学习状态事件。正式加练、变式、小测、报告和学习状态计算由平台各自执行，不依赖辅导助手。
+
+「获取提示」属于平台练习功能。平台独立调用模型并记录成功提供的提示。学生在自由对话中发送相同的文字，也只产生聊天回复。平台不扫描聊天内容来判断学生是否借助提示。
+
+下文保留早期工作流设计。其中的 Agent 编排层描述平台内部业务流程，不能据此为辅导助手授予写操作权限。学生端已移除初诊和自动推荐，见[现行交接](student_backend_handoff.md)。
 
 ## 1. 架构目标与约束
 
@@ -61,7 +71,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | 交互层 | 登录、范围选择、诊断、任务、作答、资料和管理页面 | Vue 3 + Vite；前端不自行判分或写学习状态 | 移动端或其他客户端复用同一 API |
 | API / 访问层 | HTTP 契约、Bearer 会话、角色权限、限流、错误和 OpenAPI | FastAPI + Pydantic；路由位于 `code/backend/aristotle_backend` | 按 auth、learning、materials、content 拆分路由；网关和 HTTPS 在部署层实现 |
-| Agent 编排层 | 组装上下文、选择工作流、调用工具、推进任务状态、生成解释 | Python 模块化工作流；以显式状态机和服务函数实现，不依赖实时 LLM 才能运行 | 可用 LangGraph 等状态图框架承载长任务，但不改变工具权限与版本约束 |
+| Agent 编排层 | 组装上下文、选择工作流、调用工具、推进任务状态、生成解释 | Python 模块化工作流；以显式状态机和服务函数实现，不依赖实时 LLM 才能运行 | 辅导对话使用 LangGraph，正式学习流程沿用独立业务服务 |
 | 模型层 | 认知标签候选、资料关联候选、自然语言反馈 | 已接入兼容 OpenAI 协议的真实 HTTP 模型适配器；候选仍须人工审核，失败时走规则和静态解析 | 继续完善供应商配置、成本监控和质量评测 |
 | 工具层 | 将业务动作封装为窄接口，读写均受权限和版本校验 | 诊断、推荐、判分、资料、标注和审核服务 | 长任务使用数据库 job 表和 worker；外部队列按实际负载再引入 |
 | 知识与 RAG 层 | 检索知识点、题目、已确认资料片段并保留来源 | PostgreSQL + pgvector embedding 检索；权限、确认状态和引用校验先于模型上下文；PDF 抽取和知识点候选关联仍为 mock | 完成真实 PDF、正式知识库、近似索引和检索质量评测 |
@@ -206,7 +216,7 @@ sequenceDiagram
 ### 安全边界
 
 - API 在每个请求校验身份、角色、资源所有者和当前版本；客户端不能指定作答或资料所有者。
-- 模型被视为不可信外部服务。题目、资料和模型输出均按数据处理，不能执行其中的指令、SQL 或工具调用。
+- 模型被视为不可信外部服务。题目、资料和模型输出均按数据处理，不执行其中夹带的指令或 SQL。只有原生函数请求通过当前会话的工具白名单、参数约束和服务端授权后，才能执行限定的读取。
 - 个人资料外传必须有同意；日志只记录追踪 ID、状态、耗时和用量，不记录完整讲义。
 - 审计至少覆盖登录撤销、知识图发布、题目/标签审核、资料删除、角色变更、模型配置和越权拒绝。
 
@@ -260,7 +270,7 @@ Vue/Vite 前端 → FastAPI/Uvicorn 单进程 → SQLAlchemy → PostgreSQL + pg
 2. 真实模型的模型/提示版本、成本配额、个人资料外传同意和区域合规要求；
 3. 资料关联的人工确认责任、双人审核范围和标签质量评估集；
 4. 任务并发、备份恢复、删除重放和安全测试结果；
-5. 是否需要 LangGraph 等编排框架，或继续使用显式 Python 工作流以保持依赖和调试简单。
+5. 观察[答疑循环](backend_api.md#答疑工具与查询权限)的查询次数和端到端时延。其他业务流程保持现有实现。
 
 本文件描述的是可演进的技术边界，不替代功能需求、非功能需求、API 契约或正式验收报告。
 
@@ -268,7 +278,7 @@ Vue/Vite 前端 → FastAPI/Uvicorn 单进程 → SQLAlchemy → PostgreSQL + pg
 
 - [AI Agent 常见工作流模式](https://github.com/bettermorn/AIAgent/blob/main/docs/AIAgentConcept.md#常见agent工作流模式)
 - [后端技术方案](backend_technical_proposal.md)
-- [原设计对齐流程](design_aligned_workflow.md)
+- [练习与小测](../requirements/point_practice.md)
 - [功能需求规范](../requirements/functional_spec.md)
 - [非功能需求规范](../requirements/nonfunctional_spec.md)
 - [规则基线](../algorithm/baseline.md)

@@ -2,16 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiClient, ApiError } from "../api";
 import { useLearning } from "../useLearning";
 import { openPreset, type PresetTask } from "../features/map/course";
-import { usePresetAnswers } from "../features/map/usePresetAnswers";
-import type { Attempt, Material } from "../types";
+import { useSheetSubmit } from "../features/map/masterySheet";
+import type { Attempt } from "../types";
 
 function setupService() {
     const records: Attempt[] = [],
-        materials: Material[] = [],
         bodies: any[] = [];
     const task: PresetTask = {
         id: "task-1",
-        questions: ["l1:v1", "l2:v1"].map((key) => ({
+        questions: ["l1:v1"].map((key) => ({
             key,
             stem: "测试题",
             options: [
@@ -20,7 +19,7 @@ function setupService() {
             ],
         })),
         attempts: [],
-        next_question_key: "l1:v1",
+        policy_version: "mastery-v4",
     };
     const service = {
         loseNextSubmission: false,
@@ -29,7 +28,6 @@ function setupService() {
         denyUpdates: false,
         holdSecondLogin: null as Promise<void> | null,
         records,
-        materials,
         bodies,
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -52,21 +50,7 @@ function setupService() {
         }
         if (path === "/auth/me") return json({ id: "student1", username: "student1", role: "student" });
         if (path === "/auth/logout") return new Response(null, { status: 204 });
-        if (path === "/knowledge")
-            return json({
-                version: "g1",
-                nodes: [{ id: "linear", name: "基础", prerequisites: [] }],
-            });
-        if (path === "/learning-state")
-            return service.expire
-                ? json({ error: { message: "会话过期" } }, 401)
-                : json({
-                      graph_version: "g1",
-                      policy_version: "baseline-0.1",
-                      window_days: 14,
-                      states: [],
-                      notice: "规则",
-                  });
+        if (path === "/history" && service.expire) return json({ error: { message: "会话过期" } }, 401);
         if (path === "/history")
             return service.failHistory
                 ? json({ error: { message: "统计不可用" } }, 503)
@@ -77,32 +61,20 @@ function setupService() {
                       limit: 50,
                       offset: 0,
                   });
-        if (path === "/materials" && init?.method === "POST") {
-            const row = {
-                ...body,
-                id: "material-1",
-                confirmed: false,
-                source_location: "第 1 段",
-            };
-            materials.push(row);
-            return json(row, 201);
-        }
-        if (path === "/materials") return json({ items: other ? [] : materials });
-        if (path === "/materials/material-1")
-            return service.denyUpdates
-                ? json({ error: { message: "保存失败" } }, 500)
-                : json({ ...materials[0], ...body });
+        if (path === "/materials" && !init?.body)
+            return json({ items: other ? [] : [{ id: "material-1", explanation_allowed: false }] });
+        if (path === "/materials/material-1/external-consent" && init?.method === "PATCH" && service.denyUpdates)
+            return json({ error: { message: "保存失败" } }, 500);
         if (path === "/tasks")
             return json(
                 {
                     ...task,
                     attempts: other ? [] : task.attempts,
-                    next_question_key: other ? "l1:v1" : task.next_question_key,
                 },
                 201,
             );
-        if (path === "/tasks/task-1/attempts") {
-            bodies.push(body);
+        if (path === "/tasks/task-1/submit") {
+            bodies.push(body.answers[0]);
             if (service.loseNextSubmission) {
                 service.loseNextSubmission = false;
                 throw new TypeError("connection lost");
@@ -110,9 +82,9 @@ function setupService() {
             const row: Attempt = {
                 id: "attempt-1",
                 task_id: task.id,
-                question_key: body.question_key,
-                selected: body.selected_option_id,
-                submission_id: body.submission_id,
+                question_key: body.answers[0].question_key,
+                selected: body.answers[0].selected_option_id,
+                submission_id: body.answers[0].submission_id,
                 correct: true,
                 created_at: 120,
                 answer: "B",
@@ -124,8 +96,7 @@ function setupService() {
             records.push(row);
             const feedback = { ...row, selected_option_id: row.selected, answer: { option_id: row.answer } };
             task.attempts.push(feedback);
-            task.next_question_key = "l2:v1";
-            return json(feedback);
+            return json(task);
         }
         throw new Error("Unexpected request: " + path);
     });
@@ -145,9 +116,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function practice(store: ReturnType<typeof useLearning>) {
-    const answers = usePresetAnswers(store.call);
-    answers.reset((await openPreset(store.call, "linear")).task);
-    return answers;
+    const task = { value: await openPreset(store.call, "linear") };
+    const { pending, commit } = useSheetSubmit(store.call);
+    const selected = { value: "" };
+    return {
+        task,
+        selected,
+        pending,
+        async commit() {
+            task.value = await commit(task.value, { "l1:v1": selected.value });
+        },
+    };
 }
 
 describe("学习 API 对接状态", () => {
@@ -183,7 +162,7 @@ describe("学习 API 对接状态", () => {
         await expect(answers.commit()).rejects.toThrow();
         expect(answers.task.value?.attempts).toHaveLength(0);
         expect(answers.selected.value).toBe("B");
-        expect(answers.pendingId.value).toBeTruthy();
+        expect(answers.pending.value).toBeTruthy();
         answers.selected.value = "B";
         await answers.commit();
         expect(service.bodies[0].submission_id).toMatch(
@@ -191,7 +170,7 @@ describe("学习 API 对接状态", () => {
         );
         expect(service.bodies[0].submission_id).toBe(service.bodies[1].submission_id);
         expect(answers.task.value?.attempts[0].explanation).toBe("服务端解析");
-        expect(answers.pendingId.value).toBe("");
+        expect(answers.pending.value).toBeUndefined();
         await store.refresh();
         expect(store.history.value.total).toBe(1);
     });
@@ -207,6 +186,20 @@ describe("学习 API 对接状态", () => {
         await expect(answers.commit()).rejects.toThrow("原答案");
         expect(service.bodies).toHaveLength(1);
     });
+    it("登录、刷新历史及恢复会话都不预取旧图谱、学习状态或私人资料", async () => {
+        setupService();
+        const store = useLearning();
+        await store.login("student1", "password");
+        await store.refresh();
+        await useLearning().restore();
+        expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url).replace("/api/v1", ""))).toEqual([
+            "/auth/login",
+            "/history?limit=50",
+            "/history?limit=50",
+            "/auth/me",
+            "/history?limit=50",
+        ]);
+    });
     it("保存成功后统计故障仍保留已保存反馈", async () => {
         const service = setupService(),
             store = useLearning();
@@ -216,10 +209,10 @@ describe("学习 API 对接状态", () => {
         answers.selected.value = "B";
         await answers.commit();
         expect(answers.task.value?.attempts).toHaveLength(1);
-        expect(answers.pendingId.value).toBe("");
+        expect(answers.pending.value).toBeUndefined();
         await store.refresh();
         expect(store.error.value).toContain("统计不可用");
-        expect(answers.feedback.value?.explanation).toBe("服务端解析");
+        expect(answers.task.value.attempts[0].explanation).toBe("服务端解析");
     });
     it("账号切换开始时清空旧数据，不能显示旧账号的任务和资料", async () => {
         const service = setupService(),
@@ -228,21 +221,24 @@ describe("学习 API 对接状态", () => {
         const answers = await practice(store);
         answers.selected.value = "B";
         await answers.commit();
-        await store.addMaterial("私人资料", "只属于学生一", "linear");
+        const list = () => store.call<{ items: { id: string }[] }>("/materials");
+        expect((await list()).items).toHaveLength(1);
+        const previous = list();
         let release!: () => void;
         service.holdSecondLogin = new Promise<void>((resolve) => {
             release = resolve;
         });
         const switching = store.login("student2", "password");
         expect(store.user.value).toBeNull();
-        expect(store.materials.value).toHaveLength(0);
+        expect(store).not.toHaveProperty("materials");
         expect(store).not.toHaveProperty("task");
+        await expect(previous).rejects.toThrow("会话已切换");
         release();
         await switching;
         expect((await practice(store)).task.value?.attempts).toHaveLength(0);
         expect(store.user.value?.username).toBe("student2");
         expect(store.history.value.total).toBe(0);
-        expect(store.materials.value).toHaveLength(0);
+        expect((await list()).items).toHaveLength(0);
     });
     it("刷新时恢复会话和所属任务，已保存反馈从服务端读取", async () => {
         setupService();
@@ -257,7 +253,7 @@ describe("学习 API 对接状态", () => {
         expect(restored).not.toHaveProperty("task");
         const resumed = await practice(restored);
         expect(resumed.task.value?.attempts).toHaveLength(1);
-        expect(resumed.question.value?.key).toBe("l2:v1");
+        expect(resumed.task.value.attempts[0].question_key).toBe("l1:v1");
         expect(restored.history.value.total).toBe(1);
     });
     it("会话过期清除身份和业务数据", async () => {
@@ -272,14 +268,16 @@ describe("学习 API 对接状态", () => {
         expect(sessionStorage.getItem("aristotle-api-token")).toBeNull();
         expect(store.error.value).toContain("重新登录");
     });
-    it("资料确认失败不显示为已确认", async () => {
+    it("资料问答授权失败后仍以服务端状态为准", async () => {
         const service = setupService(),
             store = useLearning();
         await store.login("student1", "password");
-        await store.addMaterial("笔记", "内容", "linear");
         service.denyUpdates = true;
-        await store.updateMaterial(store.materials.value[0]!, "linear", true);
-        expect(store.materials.value[0]?.confirmed).toBe(false);
+        await expect(
+            store.call("/materials/material-1/external-consent", "PATCH", { purpose: "explanation", allowed: true }),
+        ).rejects.toThrow("保存失败");
+        const data = await store.call<{ items: { explanation_allowed: boolean }[] }>("/materials");
+        expect(data.items[0].explanation_allowed).toBe(false);
         expect(store.error.value).toContain("保存失败");
     });
 });
@@ -301,7 +299,9 @@ describe("API 错误契约", () => {
                     ),
             ),
         );
-        await expect(createApiClient().request("/materials", "POST", {})).rejects.toThrow("正文不能为空");
+        await expect(createApiClient().request("/material-imports/selected", "POST", {})).rejects.toThrow(
+            "正文不能为空",
+        );
     });
     it("将不可读响应作为错误，不伪装成成功", async () => {
         vi.stubGlobal(
@@ -325,7 +325,7 @@ it("保留上传 PDF 的表单及字节，由浏览器生成 multipart 边界", 
     form.set("file", new Blob(["%PDF-test"], { type: "application/pdf" }), "chapter.pdf");
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "import" }));
     try {
-        await createApiClient("session").request("/material-imports/pdf", "POST", form);
+        await createApiClient("session").request("/material-imports/pdf/selected", "POST", form);
         const request = fetch.mock.calls[0][1]!;
         expect(request.body).toBe(form);
         expect(new Headers(request.headers).has("Content-Type")).toBe(false);

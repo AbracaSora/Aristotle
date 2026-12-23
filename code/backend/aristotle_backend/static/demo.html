@@ -296,7 +296,7 @@
       <div>
         <span class="eyebrow">ARISTOTLE 408 / BACKEND LAB</span>
         <h1>后端原型工作台</h1>
-        <p>从作答证据，到下一次学习任务。</p>
+        <p>选择知识点，练习并查看作答记录。</p>
       </div>
       <span class="pill">FastAPI · 关系数据库 · 规则基线 v0.1</span>
     </header>
@@ -382,13 +382,14 @@
           <div>
             <section class="card">
               <div class="row between">
-                <h2>03 / 下一次学习任务</h2>
-                <button id="recommend">请求推荐任务</button>
+                <h2>03 / 知识点练习</h2>
+                <label>知识点<select id="practicePoint"></select></label>
+                <button id="startPractice">开始练习</button>
               </div>
               <p class="muted">
-                先修不足时先补基础；未审核题目不参与选题。答题后将保存到服务器，再更新诊断与推荐。
+                请选择要练习的知识点。只有先修达标且已发布的内容可以练习。
               </p>
-              <div id="task" class="empty">尚未请求任务。</div>
+              <div id="task" class="empty">请选择知识点。</div>
             </section>
             <section class="card">
               <h2>04 / 最近作答记录</h2>
@@ -543,7 +544,8 @@
         $("reviewForm").classList.add("hidden");
         $("studentPanel").classList.add("hidden");
         $("editorPanel").classList.add("hidden");
-        $("task").textContent = "尚未请求任务。";
+        $("task").textContent = "请选择知识点。";
+        $("practicePoint").replaceChildren();
         $("states").replaceChildren();
         $("history").replaceChildren();
         $("materials").replaceChildren();
@@ -615,6 +617,13 @@
               `<option value="${esc(s.knowledge_id)}">${esc(s.name)}</option>`,
           )
           .join("");
+        const picker = $("practicePoint");
+        const lastPoint = picker.value;
+        picker.replaceChildren(new Option("请选择知识点", ""));
+        for (const point of state.states) {
+          picker.add(new Option(point.name, point.knowledge_id));
+        }
+        picker.value = lastPoint;
         const history = await api("/history");
         $("history").innerHTML = history.items.length
           ? history.items
@@ -657,9 +666,17 @@
         }
       }
       $("refresh").onclick = () => safe(refresh);
-      $("recommend").onclick = () =>
+      $("startPractice").onclick = () =>
         safe(async () => {
-          task = await api("/tasks", "POST", { mode: "practice" });
+          const knowledge_id = $("practicePoint").value;
+          if (!knowledge_id) return message("请先选择知识点。", true);
+          if ((await api("/subjects")).length) {
+            return message("已有发布课程，请从学生端学习地图进入课程练习。");
+          }
+          task = await api("/tasks", "POST", { mode: "practice", knowledge_id });
+          if (task.lifecycle === "pending") {
+            task = (await api("/tasks/" + task.id + "/actions", "POST", { action: "start" })).task;
+          }
           renderTask();
           message(
             "已生成任务 " + task.id + "，策略 " + task.policy_version + "。",
@@ -745,7 +762,7 @@
           $("materialTitle").value = "";
           $("materialText").value = "";
           await refresh();
-          message("讲义已保存，确认关联后才会进入资料推荐。");
+          message("讲义已保存，请确认知识点关联。");
         });
       };
       $("draft").value = JSON.stringify(

@@ -1,9 +1,9 @@
 import { computed, ref } from "vue";
 import { createRequestId } from "../../requestId";
-import type { CourseCall, CourseFeedback, PresetTask } from "./course";
+import type { CourseCall, CourseFeedback, LegacyTask } from "./course";
 
 export function usePresetAnswers(call: CourseCall) {
-    const task = ref<PresetTask>();
+    const task = ref<LegacyTask>();
     const selected = ref("");
     const feedback = ref<CourseFeedback>();
     const question = computed(() => {
@@ -17,7 +17,7 @@ export function usePresetAnswers(call: CourseCall) {
     const pendingOption = ref("");
 
     // Each preset task belongs to one student and one version of a question set.
-    function restorePending(active: PresetTask) {
+    function restorePending(active: LegacyTask) {
         try {
             const key = "preset-pending:" + active.id;
             const saved = JSON.parse(sessionStorage.getItem(key) || "null");
@@ -87,7 +87,7 @@ export function usePresetAnswers(call: CourseCall) {
         savePending(active.id);
         return result;
     }
-    function reset(active: PresetTask) {
+    function reset(active: LegacyTask) {
         task.value = active;
         pendingId.value = "";
         pendingOption.value = "";

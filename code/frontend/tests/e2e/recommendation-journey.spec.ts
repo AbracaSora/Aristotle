@@ -1,23 +1,20 @@
-import { enterLinear, expectStudentRail } from "./fixtures/course";
+import { finishSheet, enterLinear, expectStudentRail } from "./fixtures/course";
 import { expect, test } from "@playwright/test";
 import { explain } from "./fixtures/student-demo";
 
-test("知识点作答后可查看画像、原题及报告问题", async ({ page }) => {
+test("整卷提交后可查看普通练习统计、原题及报告问题", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("textbox", { name: "账号" }).fill("review-learner");
     await page.getByRole("button", { name: /进入学习空间/ }).click();
     const practice = await enterLinear(page);
-    await practice.getByRole("radio").first().check();
-    await practice.getByRole("button", { name: "提交本题" }).click();
-    await expect(practice.getByRole("status")).toContainText("正确选项");
-    const sidebar = page.locator("aside.sidebar");
+    await finishSheet(practice, 1);
     await expectStudentRail(page);
-    await sidebar.getByRole("button", { name: /的用户菜单/ }).click();
-    await page.getByRole("menuitem", { name: "学习记录" }).click();
-    const stats = page.getByRole("region", { name: "全部作答统计" });
+    await page.getByRole("tab", { name: "学习记录", exact: true }).click();
+    await page.locator("summary").filter({ hasText: "普通练习统计" }).click();
+    const stats = page.getByRole("region", { name: "普通练习统计" });
     await expect(stats).toContainText("累计作答");
     await expect(stats.getByRole("img", { name: /雷达图/ })).toBeVisible();
-    const jump = page.getByRole("button", { name: "作答记录 · 1" });
+    const jump = page.getByRole("button", { name: "作答记录 · 12" });
     await expect(jump).toBeInViewport();
     const subject = stats.getByRole("button", { name: /^数据结构/ });
     await subject.click();
@@ -25,30 +22,30 @@ test("知识点作答后可查看画像、原题及报告问题", async ({ page 
     await expect(stats.getByText("基本概念", { exact: true }).first()).toBeVisible();
     await subject.click();
     await expect(subject).toHaveAttribute("aria-expanded", "false");
-    const portrait = page.getByRole("region", { name: "学习画像" });
-    await portrait.getByRole("button", { name: "为我生成画像" }).click();
-    await expect(portrait).toContainText("下一步练习");
-    await expect(portrait.getByRole("button", { name: "重新生成画像" })).toBeEnabled();
+    await expect(page.getByRole("heading", { name: "整体学习报告" })).toBeVisible();
+    await expect(page.getByText("暂无已生成报告")).toBeVisible();
+    await expect(page.getByRole("button", { name: "生成报告" })).toBeEnabled();
     await jump.click();
-    await expect(page.getByRole("heading", { name: /^作答记录/ })).toBeFocused();
-    const row = page.locator(".history-row");
-    await expect(row).toHaveCount(1);
-    await expect(row).toBeInViewport();
-    await expect(row.getByText(/你的选项/)).toBeHidden();
-    const disclosure = row.getByRole("button", { name: "查看本次作答" });
-    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    await disclosure.press("Enter");
-    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    const round = page.locator(".round-toggle");
+    await expect(round).toContainText("11/12");
+    await round.click();
+    const rows = page.locator("details.question");
+    await expect(rows).toHaveCount(12);
+    const row = rows.first();
+    await expect(row.getByText(/所选：/)).toBeHidden();
+    await row.locator("summary").press("Enter");
+    await expect(row.getByText(/所选：/)).toBeVisible();
     await expect(row).not.toContainText(":v1");
-    await expect(row).toContainText("你的选项：");
+    await expect(row).toContainText("所选：");
     await explain(page, "学习记录保留了练习当时的题目版本和所选答案。");
-    await row.getByRole("button", { name: /报告答案/ }).click();
-    await expect(row.getByRole("heading", { name: "报告题目问题" })).toBeVisible();
-    await row.getByRole("button", { name: "取消" }).click();
-    await expect(row.getByRole("heading", { name: "报告题目问题" })).toHaveCount(0);
+    await row.getByRole("button", { name: /反馈题目/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("报告题目问题");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(dialog).toHaveCount(0);
 });
 
-test("学生从头像进入学习记录后可以返回学习地图", async ({ page }) => {
+test("学生从导航进入学习记录后可以返回学习地图", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("textbox", { name: "账号" }).fill("student2");
     await page.getByRole("button", { name: /进入学习空间/ }).click();
@@ -56,11 +53,11 @@ test("学生从头像进入学习记录后可以返回学习地图", async ({ pa
     await expectStudentRail(page);
     await page.reload();
     await expectStudentRail(page);
-    await page.getByRole("button", { name: "student2 的用户菜单" }).click();
-    await expect(page.getByRole("menuitem", { name: "我的资料" })).toHaveCount(0);
-    await page.getByRole("menuitem", { name: "学习记录" }).click();
+    await expect(page.getByRole("tab", { name: "我的资料", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "学习记录", exact: true }).click();
     await expect(page.getByRole("heading", { name: "学习记录", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "返回学习地图" }).click();
+    await expect(page.getByRole("button", { name: "返回学习地图" })).toHaveCount(0);
+    await page.getByRole("tab", { name: "学习地图", exact: true }).click();
     await expect(page.getByRole("heading", { name: "学习地图", exact: true })).toBeVisible();
     await expectStudentRail(page);
     await expect(page.getByRole("button", { name: "线性结构与栈", exact: true })).toBeVisible();

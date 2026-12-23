@@ -18,6 +18,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "pypdf>=6,<7",
     "python-multipart>=0.0.22,<1",
+    "langgraph>=1.0,<2",
 ]
 
 [dependency-groups]
@@ -36,6 +37,7 @@ dev = [
     "detect-secrets>=1.5,<2",
     "diff-cover>=9,<11",
     "httpx2>=2,<3",
+    "pytest-xdist>=3.9,<4",
 ]
 
 [tool.setuptools]

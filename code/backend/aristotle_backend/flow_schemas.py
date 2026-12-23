@@ -2,6 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from .material_targets import Target
+from .model_policy import INTERACTIVE_TIMEOUT, LONG_MAX, SYNC_BUDGET
 from .schemas import Identifier, Input, Level, Text
 
 
@@ -20,6 +22,11 @@ class TaskAction(Input):
 
 
 class ImportInput(Input):
+    target: Target | None = None
+    targets: list[Target] | None = Field(default=None, min_length=1, max_length=100)
+    embedding_allowed: bool = False
+    explanation_allowed: bool = False
+    practice_allowed: bool = False
     source_type: Literal["text", "pdf_mock"]
     title: Annotated[Text, Field(max_length=80)]
     text: Annotated[str, Field(max_length=20000)] = ""
@@ -52,9 +59,18 @@ class ReportResolution(Input):
 class ProviderSettings(Input):
     mode: Literal["mock", "live", "disabled"] = "mock"
     model_name: Literal["mock-bloom-v1"] = "mock-bloom-v1"
-    timeout_seconds: int = Field(default=30, ge=1, le=30)
+    generation_model: str | None = Field(default=None, min_length=1, max_length=128)
+    final_timeout_seconds: int | None = Field(default=None, ge=1, le=LONG_MAX)
+    final_budget_seconds: int | None = Field(default=None, ge=1, le=LONG_MAX)
+    agent_timeout_seconds: float | None = Field(default=None, ge=1, le=SYNC_BUDGET)
+    agent_budget_seconds: int | None = Field(default=None, ge=1, le=SYNC_BUDGET)
+    embedding_timeout_seconds: float | None = Field(default=None, ge=1, le=SYNC_BUDGET)
+    embedding_budget_seconds: int | None = Field(default=None, ge=1, le=SYNC_BUDGET)
+    timeout_seconds: float = Field(
+        default=INTERACTIVE_TIMEOUT, ge=1, le=INTERACTIVE_TIMEOUT, allow_inf_nan=False
+    )
     retries: int = Field(default=1, ge=0, le=1)
-    total_budget_seconds: int = Field(default=65, ge=1, le=65)
+    total_budget_seconds: int = Field(default=SYNC_BUDGET, ge=1, le=SYNC_BUDGET)
     daily_annotation_limit: int = Field(default=200, ge=1, le=200)
 
 

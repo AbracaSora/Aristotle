@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-21",
+  "backend_commit": "df586a7056fb337eb5062ec8a7dadecd2a545fd2",
+  "passed": true,
+  "checks": {
+    "compile": true,
+    "ruff": true,
+    "format": true,
+    "types": true,
+    "scans": true,
+    "tests": true,
+    "dependencies": true
+  },
+  "review": {
+    "passed": true,
+    "base": "6ccb785f257d0c197048991b1d4556a87d84cc40",
+    "batches": 74,
+    "max_lines": 260,
+    "mode": "bundle",
+    "lines": 5033
+  },
+  "coverage": {
+    "changed": {
+      "changed_executable": 2679,
+      "covered": 2599,
+      "percent": 97.01381112355357
+    },
+    "core_branches": [
+      {
+        "file": "code/core_engine/aristotle_core/policy.py",
+        "percent": 100.0,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/curriculum.py",
+        "percent": 91.17647058823529,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/curriculum_publication.py",
+        "percent": 86.84210526315789,
+        "branches": 114
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_tests.py",
+        "percent": 84.61538461538461,
+        "branches": 26
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_generation.py",
+        "percent": 91.17647058823529,
+        "branches": 34
+      },
+      {
+        "file": "code/backend/aristotle_backend/final_papers.py",
+        "percent": 89.47368421052632,
+        "branches": 38
+      },
+      {
+        "file": "code/backend/aristotle_backend/providers.py",
+        "percent": 90.3225806451613,
+        "branches": 62
+      }
+    ]
+  },
+  "security": {
+    "passed": true,
+    "blocking": [],
+    "total_findings": 6
+  },
+  "unresolved_secret_findings": 0,
+  "duplicate_blocks": 0,
+  "structure_findings": 0,
+  "sqlite": {
+    "passed": 466,
+    "skipped": 1,
+    "workers": 5
+  },
+  "postgresql_integration": {
+    "passed": 414,
+    "workers": 2
+  },
+  "frontend": {
+    "unit_passed": 72,
+    "build": true,
+    "format": true,
+    "playwright": {
+      "preview": true,
+      "models": "controlled",
+      "initial": {
+        "passed": 32,
+        "failed": 3
+      },
+      "forwarded": {
+        "passed": 35,
+        "failed": 0
+      },
+      "mastery": {
+        "passed": 3,
+        "failed": 0
+      }
+    }
+  },
+  "curriculum": {
+    "clean": {
+      "total": 203,
+      "ready_count": 0,
+      "legacy_count": 203,
+      "ready_ids": []
+    },
+    "sample": {
+      "total": 203,
+      "ready_count": 1,
+      "legacy_count": 202,
+      "ready_ids": [
+        "DS-basics"
+      ]
+    }
+  },
+  "scope": "Local checks only. Suites overlap. No live provider calls or production rollout in this run."
+}

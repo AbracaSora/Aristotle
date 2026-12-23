@@ -91,7 +91,7 @@ class ReviewInput(Input):
 
 class TaskInput(Input):
     mode: Literal["diagnostic", "practice"] = "practice"
-    knowledge_id: Identifier | None = None
+    knowledge_id: Identifier
     target_level: Literal["remember", "understand", "apply", "analyze"] | None = None
 
 
@@ -205,12 +205,13 @@ class AttemptView(BaseModel):
 
 
 class TaskView(BaseModel):
+    is_review: bool = False
     id: str
     mode: Literal["diagnostic", "practice"]
     graph_version: str
     created_at: float
     knowledge_id: str
-    target_level: Level
+    target_level: Level | None
     question_keys: list[str]
     reason: str
     warnings: list[str]
@@ -246,3 +247,16 @@ class HistoryView(BaseModel):
     correct_total: int
     limit: int
     offset: int
+
+
+class CurriculumProgressView(BaseModel):
+    total: int
+    completed: int
+
+
+class GraphProgressView(CurriculumProgressView):
+    latest_correct_count: int
+    required_correct_count: int
+    prerequisite_qualified: bool
+    unlocked: bool
+    unmet_prerequisite_ids: list[str]

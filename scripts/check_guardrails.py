@@ -103,6 +103,8 @@ def run_commands(output, full):
             "-m",
             "pytest",
             "-q",
+            "--numprocesses=4",
+            "--dist=load",
             "--cov=code/backend/aristotle_backend",
             "--cov=code/core_engine/aristotle_core",
             "--cov-branch",

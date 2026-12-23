@@ -19,9 +19,9 @@
 npm --prefix code/frontend run demo:student
 ```
 
-也可在 VS Code 的“运行和调试”中选择 **Aristotle · 学生实机演示**，按 F5。浏览器先用一个演示账号完成章节初诊、资料复习和换题复测，再用另一个账号展示先修锁定、订正解锁和最终小测。默认每题读题 5 秒，提交后反馈停留 4.5 秒，推荐、复习和解锁等讲解停留 8.5 秒。右上角可点“暂停”留在当前画面，点“继续”恢复计时，或点“下一步”立即推进。普通回归测试跳过这些停留。末段完成后浏览器及本次服务自动关闭。
+也可在 VS Code 的“运行和调试”中选择 **Aristotle · 学生实机演示**，按 F5。当前脚本先演示直接从图谱进入练习、全错后复习订正、续做和生成画像，再用已发布课程展示先修锁定、订正解锁和最终小测。12 月 9 日的视频保留当时的章节初诊。默认每题读题 5 秒，提交后反馈停留 4.5 秒，练习、复习和解锁等讲解停留 8.5 秒。右上角可点“暂停”留在当前画面，点“继续”恢复计时，或点“下一步”立即推进。普通回归测试跳过这些停留。末段完成后浏览器及本次服务自动关闭。
 
-首次使用需要 Node.js 22、uv、Python 3.12 和浏览器。在仓库根目录执行 `uv sync --locked --python 3.12` 和 `npm --prefix code/frontend ci`。演示优先使用 Playwright Chromium，尚未安装时尝试本机 Chrome；也可在 `code/frontend` 运行 `npx playwright install chromium`。本机 18121、15280 端口需要空闲。每次运行创建新的 SQLite 演示库，在 `.local/student-demo-client` 单独构建前端，模型使用受控响应。
+首次使用需要 Node.js 22、uv、Python 3.12 和浏览器。在仓库根目录执行 `uv sync --locked --python 3.12` 和 `npm --prefix code/frontend ci`。演示优先使用 Playwright Chromium，尚未安装时尝试本机 Chrome；也可在 `code/frontend` 运行 `npx playwright install chromium`。本机 18121、18122、15280、15281 端口需要空闲。每次运行创建两套隔离的 SQLite 演示库，在 `.local/student-demo-client-*` 分别构建前端，模型使用受控响应。
 
 ## 栈知识点实机演示
 
@@ -59,4 +59,4 @@ GIF 用于 GitHub README 自动播放，MP4 用于清晰查看。原始逐帧素
 
 `learning-map-desktop.png` 与 `learning-map-mobile.png` 分别为 1440px 和 390px 宽度的实际 Chrome E2E 截图，源文件未修改。使用独立 SQLite 测试库和自编演示内容：完成“线性结构基础”的三题记忆诊断，进入下一段后关闭弹窗，展示地图与分维度证据。截图不含业务库私人讲义，不表示正式知识空间模型、教学效果或 PostgreSQL 全流程浏览器验收完成。
 
-本轮真实 PostgreSQL/pgvector、模型调用及常驻服务的证据另见 [学习空间实现](../software/learning_space_implementation.md)。原有 GIF/MP4 保留为 2026-10-28 学习流程演示，其界面早于当前地图。
+旧版截图与视频仅反映录制时的界面。当前流程见[学生端交接](../software/student_backend_handoff.md)。

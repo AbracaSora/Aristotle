@@ -483,7 +483,7 @@ def test_no_new_outbound_request_after_private_source_consent_changes(
         if len(calls) == 1:
             client.patch(consent, headers=h, json={"allowed": False}).raise_for_status()
             if kind.endswith("retry"):
-                return httpx.Response(503)
+                return httpx.Response(429)
         return models[1](request)
 
     app.state.model_transport = httpx.MockTransport(change_consent)
@@ -574,3 +574,86 @@ def test_provider_terminal_failure_records_attempts(
             2,
             calls,
         )
+
+
+def test_manual_chapter_rag_consent_reuse_and_revocation(client, login, models, app):
+    h = login()
+    before = client.get("/api/v1/learning-state", headers=h).json()
+    paths = client.get("/api/v1/material-targets", headers=h).json()
+    assert paths["chapters"]["stack"]["points"] == ["linear", "stack"]
+    assert "os-planned" not in paths["chapters"]
+    body = {"source_type": "text", "target": "chapter:stack", "title": "笔记", "text": "栈 cactus"}
+    for target in ("chapter:os-planned", "point:missing", "unknown"):
+        invalid = client.post("/api/v1/material-imports", headers=h, json={**body, "target": target})
+        assert invalid.status_code == 422
+    job = client.post("/api/v1/material-imports", headers=h, json=body).json()
+    result = client.post(f"/api/v1/jobs/{job['id']}/run", headers=h).json()
+    mid = result["result"]["material_id"]
+    path = "/api/v1/materials/" + mid
+    row = next(m for m in client.get("/api/v1/materials", headers=h).json()["items"] if m["id"] == mid)
+    assert row["target"] == "chapter:stack"
+    chunk = path + "/chunks/" + row["chunks"][0]["id"]
+    assert (
+        client.patch(chunk, headers=h, json={"knowledge_id": "stack", "status": "confirmed"}).status_code
+        == 409
+    )
+    assert client.patch(path, headers=h, json={"knowledge_id": "stack", "confirmed": True}).status_code == 409
+    assert index(client, h)["result"]["skipped_private"] == 1
+    assert "cactus" not in str(models[0])
+    client.patch(path + "/external-consent", headers=h, json={"allowed": True}).raise_for_status()
+    assert index(client, h)["result"]["indexed"] == 1
+    query = {
+        "query": "newest",
+        "knowledge_id": "chapter:stack",
+        "mode": "hybrid",
+        "allow_external_query": True,
+    }
+    hits = client.post("/api/v1/retrieval/search", headers=h, json=query).json()["items"]
+    assert hits[0]["material_id"] == mid
+    answer = explain(client, h, hits)
+    assert answer["result"]["sources"][0]["title"] == "笔记"
+    client.patch(path + "/target", headers=h, json={"target": "point:linear"}).raise_for_status()
+    assert not any(r["material_id"] == mid for r in sources(client, h))
+    assert client.get("/api/v1/jobs/" + answer["id"], headers=h).json()["status"] == "failed"
+    assert client.get("/api/v1/learning-state", headers=h).json() == before
+    with app.state.sessions() as db:
+        assert not db.scalar(select(SourceEmbedding.id).where(SourceEmbedding.material_id == mid))
+        assert not db.get(Material, mid).external_processing_allowed
+
+
+def test_index_pending_past_its_budget_is_reclaimed_without_model_call(
+    client, login, models, app, monkeypatch
+):
+    from aristotle_backend.model_jobs import expire_running
+
+    monkeypatch.setenv("ARISTOTLE_INLINE_WORKER", "0")
+    h = login()
+    body = {"knowledge_id": "stack", "allow_external": True}
+    key = client.post("/api/v1/retrieval/index", headers=h, json=body).json()["id"]
+    with app.state.sessions() as db:
+        created_at = db.get(ServiceJob, key).created_at
+    expire_running(app.state.sessions, now=created_at + 96)
+    assert client.get("/api/v1/jobs/" + key, headers=h).json()["status"] == "failed"
+    assert run_job(app.state.sessions, key, app.state.model_transport) is None
+    assert not models[0]
+
+
+def test_explicit_retry_and_identical_submission_share_fresh_budget(client, login, app, models, monkeypatch):
+    monkeypatch.setenv("ARISTOTLE_INLINE_WORKER", "0")
+    h = login()
+    body = {"knowledge_id": "stack", "allow_external": True}
+    url = "/api/v1/retrieval/index"
+    key = client.post(url, headers=h, json=body).json()["id"]
+    with app.state.sessions() as db:
+        row = db.get(ServiceJob, key)
+        row.params = {**row.params, "deadline": 11, "budget_until": 10}
+        row.status = "failed"
+        row.result = {"retryable": True}
+        db.commit()
+    retry = client.post("/api/v1/model-jobs/" + key + "/retry", headers=h).json()["id"]
+    latest = client.post(url, headers=h, json=body).json()["id"]
+    assert retry == latest and latest != key
+    with app.state.sessions() as db:
+        job = db.get(ServiceJob, latest)
+        assert job.params["deadline"] > job.params["budget_until"] > job.created_at
+    assert not models[0]

@@ -1,13 +1,6 @@
 import { expect, it } from "vitest";
-import { directory } from "../features/map/journey";
-import {
-    marker,
-    practiceAction,
-    practiceHint,
-    prerequisiteTags,
-    reachablePrerequisite,
-    recommend,
-} from "../features/map/mapGuidance";
+import { directory, resumePoint } from "../features/map/journey";
+import { practiceAction, practiceHint, prerequisiteTags, reachablePrerequisite } from "../features/map/mapGuidance";
 import type { CourseProgress } from "../features/map/course";
 
 const row: CourseProgress = {
@@ -57,26 +50,22 @@ it("地图未做完时不展示剩余题数和先修门槛", () => {
     expect(practiceHint({ ...partial, completed_count: 2, latest_correct_count: 2 })).toBe("");
 });
 
-it("小测通过仍可待订正，先修达标后才转为复习", () => {
-    expect(practiceAction(passed)).toBe("订正练习");
-    expect(practiceHint(passed)).toContain("再订正 1 题");
-    expect(marker("a", { a: passed }, "a")).toBe("待订正");
-    expect(recommend([a], { a: passed }, "")).toBe(a);
+it("小测通过后不再提示订正", () => {
+    expect(practiceAction(passed)).toBe("复习");
+    expect(practiceHint(passed)).toBe("");
+    expect(resumePoint(catalog, { a: passed }, "a")?.point).toBe(a);
     expect(practiceAction(qualified)).toBe("复习");
-    expect(recommend([a], { a: qualified }, "a")).toBeUndefined();
+    expect(resumePoint(catalog, { a: qualified }, "a")?.point).toBe(a);
     expect(practiceHint({ ...qualified, status: "completed" })).toContain("通过最终小测");
 });
 
-it("初次使用、恢复进度和已完成先修时的推荐不同", () => {
+it("地图只恢复上次学习的位置，不自动推荐其他知识点", () => {
     expect(practiceAction(row)).toBe("开始学习");
-    expect(marker("a", { a: row }, "")).toBe("推荐起点");
     expect(practiceAction(partial)).toBe("继续学习");
-    expect(marker("a", { a: partial }, "a")).toBe("上次学习");
-    expect(marker("a", { a: partial }, "")).toBe("继续学习");
     const rows = { a: row, b: { ...partial, knowledge_id: "b" }, c: { ...row, knowledge_id: "c" } };
-    expect(recommend([a, b, c], rows, "")).toBe(b);
-    expect(recommend([a, b, c], { ...rows, b: { ...qualified, knowledge_id: "b" } }, "b")).toBe(c);
-    expect(marker("c", rows, "b")).toBe("推荐下一步");
+    expect(resumePoint(catalog, rows, "")).toBeUndefined();
+    expect(resumePoint(catalog, rows, "b")?.point).toBe(b);
+    expect(resumePoint(catalog, { ...rows, b: { ...qualified, knowledge_id: "b" } }, "b")?.point).toBe(b);
 });
 
 it("沿未达标先修跨章找到可练习点，优先推荐直接可练的前驱", () => {
@@ -94,7 +83,7 @@ it("缺失、无题、异常依赖和循环不可创建练习或引导到不存�
     expect(practiceAction(empty)).toBe("");
     expect(practiceHint(locked)).toBe("");
     expect(practiceAction()).toBe("");
-    expect(recommend([a, b, c], { a: empty, b: locked }, "")).toBeUndefined();
+    expect(resumePoint(catalog, { a: empty, b: locked }, "a")).toBeUndefined();
     expect(reachablePrerequisite(b, catalog, { a: empty, b: locked })).toBeUndefined();
     const cycle = { ...a, prerequisite_ids: ["b", "missing"] };
     const missing = { ...locked, knowledge_id: "a", unmet_prerequisite_ids: ["b", "missing", "c"] };
@@ -113,4 +102,15 @@ it("已开放显示全部先修，未解锁只显示服务端确认未达标的�
         { id: "b", qualified: false },
     ]);
     expect(prerequisiteTags(point, {})).toEqual([]);
+});
+
+it("原分不能代替独立答对数或后端小测资格", () => {
+    const done: CourseProgress = { ...row, status: "completed", completed_count: 3, latest_correct_count: 2 };
+    expect(practiceAction(done)).toBe("订正练习");
+    expect(practiceHint(done)).toContain("补证");
+    expect(practiceHint({ ...done, latest_correct_count: 1 })).toBe(practiceHint(done));
+    expect(practiceHint({ ...done, prerequisite_qualified: true })).toContain("错题");
+    const eligible = { ...done, ai_test_eligible: true };
+    expect(practiceAction(eligible)).toBe("继续学习");
+    expect(practiceHint(eligible)).toContain("可参加小测");
 });

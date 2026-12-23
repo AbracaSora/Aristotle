@@ -17,14 +17,14 @@ from .flow_schemas import (
     ScopeChoice,
     TaskAction,
 )
-from .round_selection import chapter_rounds, require_completed_diagnostic, selection_for
-from .schemas import TaskInput
+from .graph_practice import complete_graph_round
+from .round_selection import chapter_rounds, selection_for
 from .workflow import (
     FLOW_VERSION,
     assert_task_actionable,
     available_questions,
     create_diagnostic,
-    create_recommendation,
+    create_point_practice,
     diagnostic_view,
     finish_task,
     reject,
@@ -48,12 +48,12 @@ def install(app, dependencies, services):
         }
 
     @app.get("/api/v1/capabilities", tags=["学习流程"])
-    def capabilities(user=Depends(current_user)):
+    def capabilities(user=Depends(current_user), db=Depends(get_db)):
         from .providers import ProviderFailure, provider_config
 
         def configured(kind):
             try:
-                return provider_config(kind).configured
+                return provider_config(kind, db).configured
             except ProviderFailure:
                 return False
 
@@ -62,7 +62,7 @@ def install(app, dependencies, services):
             "modules": {
                 "identity_and_storage": "implemented",
                 "scope_and_task_lifecycle": "implemented",
-                "diagnosis_and_recommendation": "rule-baseline",
+                "diagnosis": "rule-baseline",
                 "content_bank": "versioned-published-questions",
                 "pdf_extraction": "pypdf-text",
                 "knowledge_association": "name-match-v1-requires-confirmation",
@@ -184,42 +184,17 @@ def install(app, dependencies, services):
         db.commit()
         return diagnostic_view(db, row)
 
-    @app.post("/api/v1/recommendations", status_code=201, tags=["学习流程"])
-    def recommendation(body: TaskInput, request: Request, user=Depends(student), db=Depends(get_db)):
-        lock_user(db, user.id)
-        run = learning_run(db, user, request.app.state.clock())
-        scope = selected_scope(db, user, True)
-        require_completed_diagnostic(db, user, scope)
-        existing = pending_recommendation(db, user, scope)
-        locked = locked_course_points(db, user.id)
-        if body.knowledge_id in locked:
-            reject(409, "请先完成各直接前驱预设并达到三分之二正确率")
-        if existing:
-            if existing.decision["knowledge_id"] not in locked:
-                check_requested_goal(existing, body)
-                return task_view(db, existing)
-            old = db.get(TaskProgress, existing.id)
-            old.status = "superseded"
-            old.data = {
-                **old.data,
-                "reason": "先修正确率回落，请先复习前驱",
-                "ended_at": request.app.state.clock(),
-            }
-        task = create_recommendation(
-            run,
-            body.knowledge_id,
-            body.target_level,
-        )
-        db.commit()
-        return task_view(db, task)
-
     @app.post("/api/v1/tasks/{task_id}/actions", tags=["学习流程"])
     def task_action(task_id: str, body: TaskAction, ctx=Depends(student_session)):
         lock_user(ctx.db, ctx.user.id)
         task = owned(ctx.db, Task, task_id, ctx.user)
+        if task.decision.get("graph_practice"):
+            complete_graph_round(ctx.db, task, body.action, ctx.request.app.state.clock())
+            ctx.db.commit()
+            return {"task": task_view(ctx.db, task), "replacement": None}
         progress = ctx.db.get(TaskProgress, task.id)
         if not progress:
-            reject(409, "这是旧版练习记录，请从学习计划请求新任务")
+            reject(409, "这是旧版练习记录，请从学习地图选择知识点")
         scope = selected_scope(ctx.db, ctx.user, True)
         if progress.scope_id != scope.id:
             reject(409, "请先切回任务所属范围")
@@ -282,7 +257,7 @@ def install(app, dependencies, services):
 def learning_stage(view, initial, active):
     if not initial or view["status"] == "active":
         return "retest" if (view or {}).get("kind") == "retest" else "diagnosis"
-    return "activity" if active else "recommendation"
+    return "activity" if active else "map"
 
 
 def scope_activity(db, user, scope):
@@ -297,7 +272,7 @@ def scope_activity(db, user, scope):
         (
             t
             for t, p in tasks
-            if p.status in ("recommended", "accepted", "active")
+            if p.status in ("accepted", "active")
             and not p.round_id
             and t.decision["knowledge_id"] not in locked
         ),
@@ -310,22 +285,6 @@ def scope_activity(db, user, scope):
         else None
     )
     return active, feedback
-
-
-def pending_recommendation(db, user, scope):
-    existing = db.scalar(
-        select(Task)
-        .join(TaskProgress)
-        .where(
-            Task.user_id == user.id,
-            TaskProgress.scope_id == scope.id,
-            TaskProgress.round_id.is_(None),
-            TaskProgress.status.in_(["recommended", "accepted", "active"]),
-        )
-        .order_by(Task.created_at.desc())
-        .limit(1)
-    )
-    return existing
 
 
 def validate_transition(ctx, task, progress, body):
@@ -356,7 +315,7 @@ def apply_transition(ctx, task, progress, body):
         }
         if body.action == "replace":
             run = learning_run(ctx.db, ctx.user, ctx.request.app.state.clock())
-            replacement = create_recommendation(
+            replacement = create_point_practice(
                 run,
                 task.decision["knowledge_id"],
                 task.decision["target_level"],
@@ -376,13 +335,6 @@ def supersede_round(db, row):
 def has_retest_questions(run, selection):
     nodes = [n for n in run.graph.nodes if n["id"] in selection["knowledge_ids"]]
     return any(q.level in selection["levels"] for q in available_questions(run.db, nodes))
-
-
-def check_requested_goal(task, body):
-    for key in ("knowledge_id", "target_level"):
-        requested = getattr(body, key)
-        if requested is not None and requested != task.decision[key]:
-            reject(409, f"当前任务 {task.id} 与指定目标不同，请完成或跳过当前任务再申请")
 
 
 def finish_with_feedback(ctx, task, progress):

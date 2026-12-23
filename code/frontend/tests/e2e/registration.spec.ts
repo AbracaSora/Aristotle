@@ -1,4 +1,4 @@
-import { enterLinear } from "./fixtures/course";
+import { finishSheet, enterLinear } from "./fixtures/course";
 import { expect, test } from "@playwright/test";
 
 test("新学生注册后直接练习，退出后可用同一账号登录", async ({ page }) => {
@@ -17,9 +17,7 @@ test("新学生注册后直接练习，退出后可用同一账号登录", async
     await page.getByLabel("确认密码", { exact: true }).fill(password);
     await register.click();
     const practice = await enterLinear(page);
-    await practice.getByRole("radio").first().check();
-    await practice.getByRole("button", { name: "提交本题" }).click();
-    await expect(practice.getByRole("status")).toContainText("正确选项");
+    await finishSheet(practice, 1);
     await page.getByRole("button", { name: /的用户菜单/ }).click();
     await page.getByRole("menuitem", { name: "退出登录" }).click();
     await page.getByRole("link", { name: "注册学生账号" }).click();
@@ -34,7 +32,6 @@ test("新学生注册后直接练习，退出后可用同一账号登录", async
     await page.getByLabel("账号", { exact: true }).fill(username);
     await page.getByLabel("密码", { exact: true }).fill(password);
     await page.getByRole("button", { name: "进入学习空间", exact: true }).click();
-    await page.getByRole("button", { name: /的用户菜单/ }).click();
-    await page.getByRole("menuitem", { name: "学习记录" }).click();
-    await expect(page.locator(".history-row")).toHaveCount(1);
+    await page.getByRole("tab", { name: "学习记录", exact: true }).click();
+    await expect(page.locator(".round-toggle")).toContainText("11/12");
 });

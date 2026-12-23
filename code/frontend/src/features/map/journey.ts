@@ -32,36 +32,21 @@ export function unlocks(lesson: Lesson, rows: CourseProgress[]) {
 }
 
 export function needsCorrection(row: CourseProgress) {
-    return (
-        row.completed_count >= row.total_count &&
-        row.prerequisite_qualified === false &&
-        row.latest_correct_count < row.required_correct_count
-    );
+    return row.status === "completed" && row.completed_count >= row.total_count && row.ai_test_eligible === false;
 }
 
-// 推荐顺序与练习目标
-export function suggest(ids: string[], progress: ProgressTable, recent: string, next: string[] = []) {
-    const candidates = ids.map((id) => progress[id]).filter((row) => canPractice(row));
-    const partial = candidates.filter(
-        (row) => needsCorrection(row) || (row.completed_count > 0 && row.completed_count < row.total_count),
-    );
-    return (
-        partial.find((row) => row.knowledge_id === recent) ??
-        partial[0] ??
-        candidates.find((row) => !row.completed_count && next.includes(row.knowledge_id)) ??
-        candidates.find((row) => !row.completed_count) ??
-        candidates.find((row) => row.status !== "mastered") ??
-        candidates[0]
-    );
+// 仅恢复当前目录中仍可练习的上次学习位置
+export function resumePoint(catalog: Lesson["catalog"], progress: ProgressTable, id: string) {
+    return canPractice(progress[id]) ? catalog.get(id) : undefined;
 }
 
 export function goal(row: CourseProgress) {
     const remaining = Math.max(0, row.total_count - row.completed_count);
-    const missing = Math.max(0, row.required_correct_count - row.latest_correct_count);
     if (!row.total_count) return "暂时没有练习题";
-    if (remaining) return `还剩 ${remaining} 题，完成全部练习且答对至少 ${row.required_correct_count} 题可满足先修要求`;
+    if (remaining) return `还剩 ${remaining} 题`;
     if (row.prerequisite_qualified) return "已满足先修要求";
-    return missing ? `再订正 ${missing} 题可满足先修要求` : "查看最新课程进度";
+    if (row.prerequisite_qualified === false) return "先修未达标，查看错题与提示补证";
+    return "查看最新课程进度";
 }
 
 // 科目显示名称

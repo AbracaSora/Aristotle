@@ -1,7 +1,7 @@
 import type { Level } from "../../types";
 
 // 课程目录与进度类型
-export type CourseCall = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+export type CourseCall = <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 
 export interface CoursePoint {
     id: string;
@@ -57,10 +57,6 @@ export function courseState(progress?: CourseProgress) {
     return courseStates[progress.status];
 }
 
-export function courseLabel(progress?: CourseProgress) {
-    return progress ? courseState(progress).label : "进度待加载";
-}
-
 // 练习资格与地图数据
 export function canPractice(row?: CourseProgress) {
     return !!row?.unlocked && row.total_count > 0 && row.status !== "locked";
@@ -89,25 +85,49 @@ export interface CourseFeedback {
 }
 
 export interface PresetTask {
+    policy_version?: string;
+    stage?: string | null;
+    draft_answers?: Record<string, string>;
+    draft_revision?: number;
     id: string;
     questions: CourseQuestion[];
     attempts: CourseFeedback[];
+}
+
+export function requireMasteryTask(task: PresetTask) {
+    if (task?.policy_version !== "mastery-v4") {
+        throw new Error("当前练习版本不受支持，请返回地图并联系课程管理员更新题库。");
+    }
+    if (!task.questions?.length || !Array.isArray(task.attempts)) {
+        throw new Error("当前知识点暂无预设练习，请返回地图刷新课程。");
+    }
+    return task;
+}
+
+export interface LegacyTask extends PresetTask {
+    policy_version: "mastery-v3";
     next_question_key: string | null;
 }
 
-export async function openPreset(call: CourseCall, knowledgeId: string, previous?: PresetTask) {
-    const task =
-        previous ??
-        (await call<PresetTask>("/tasks", "POST", {
-            mode: "practice",
-            knowledge_id: knowledgeId,
-        }));
-    if (!task.questions.length || !("next_question_key" in task)) {
-        throw new Error("当前知识点暂无预设练习，请返回地图刷新课程。");
-    }
-    if (task.next_question_key) return { task, review: false };
-    const retry = await call<PresetTask>("/tasks/" + task.id + "/retry-preset", "POST");
-    return { task: retry, review: true };
+function requireLegacy(task: PresetTask): LegacyTask {
+    if (task?.policy_version !== "mastery-v3" || !task.id || !task.questions?.length || !Array.isArray(task.attempts))
+        throw new Error("旧版练习数据异常，请重新加载。");
+    const done = new Set(task.attempts.map((a) => a.question_key));
+    const next = task.questions.find((q) => !done.has(q.key))?.key ?? null;
+    if (!("next_question_key" in task) || task.next_question_key !== next)
+        throw new Error("练习续做位置异常，请重新加载。");
+    return task as LegacyTask;
+}
+
+export async function retryLegacy(call: CourseCall, id: string) {
+    return requireLegacy(await requestRetry(call, id));
+}
+
+export async function openPreset(call: CourseCall, knowledgeId: string) {
+    const task = await call<PresetTask>("/tasks", "POST", { mode: "practice", knowledge_id: knowledgeId });
+    if (task?.policy_version !== "mastery-v3") return requireMasteryTask(task);
+    const old = requireLegacy(task);
+    return old.next_question_key === null ? retryLegacy(call, old.id) : old;
 }
 
 // 试卷摘要与试卷详情
@@ -129,4 +149,12 @@ export interface Paper extends PaperRef {
         events: { event_id: string; type: "ai_test_submitted" | "knowledge_mastered"; occurred_at: string }[];
         learning_feedback: { summary: string; suggestions: string[]; source: "ai" | "rule" };
     } | null;
+}
+
+export async function retryPreset(call: CourseCall, taskId: string) {
+    return requireMasteryTask(await requestRetry(call, taskId));
+}
+
+function requestRetry(call: CourseCall, taskId: string) {
+    return call<PresetTask>("/tasks/" + taskId + "/retry-preset", "POST");
 }

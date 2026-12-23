@@ -116,10 +116,15 @@ def test_launcher_bootstraps_practice_and_keeps_registration(local_dev, test_dat
         assert sum(len(subject["chapters"]) for subject in subjects) == 24
         rows = client.get("/api/v1/progress", headers=headers).json()
         assert len(rows) == 203
-        point = next(row for row in rows if row["unlocked"])
+        point = next(row for row in rows if row["knowledge_id"] == "DS-basics")
+        assert point["unlocked"]
         body = {"knowledge_id": point["knowledge_id"], "mode": "practice"}
         task = client.post("/api/v1/tasks", json=body, headers=headers).json()
         assert task["next_question_key"] and task["questions"]
+        assert task.get("policy_version") == "mastery-v4"
+        assert task["stage"] == "first"
+        assert len(set(task["question_keys"])) == 12
+        assert all("answer" not in item for item in task["questions"])
         assert "preserved" in prepare_learning_space(test_database_url, ensure_courses=True)
         resumed = client.post("/api/v1/tasks", json=body, headers=headers).json()
         assert resumed["id"] == task["id"]

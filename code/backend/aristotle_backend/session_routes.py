@@ -16,13 +16,15 @@ from .db import (
     LoginSession,
     User,
 )
+from .login_policy import authenticate
 from .schemas import (
+    ErrorView,
     Login,
     LoginView,
     StudentRegistration,
     UserView,
 )
-from .security import hash_password, token_hash, verify_password
+from .security import hash_password, token_hash
 
 
 def issue_session(db, user, now):
@@ -54,7 +56,9 @@ def install_session_routes(app, *, demo_home=True):
                     )
                 )
                 db.commit()
-        return JSONResponse(status_code=exc.status_code, content={"error": {"message": exc.detail}})
+        return JSONResponse(
+            status_code=exc.status_code, headers=exc.headers, content={"error": {"message": exc.detail}}
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_, exc):
@@ -73,19 +77,20 @@ def install_session_routes(app, *, demo_home=True):
         db.execute(select(1))
         from .providers import ProviderFailure, provider_config
 
-        try:
-            generation_ready = provider_config("generation").configured
-            embedding_ready = provider_config("embedding").configured
-        except ProviderFailure:
-            generation_ready = embedding_ready = False
+        def ready(kind):
+            try:
+                return provider_config(kind, db).configured
+            except ProviderFailure:
+                return False
+
         return {
             "status": "ok",
             "database": app.state.engine.dialect.name,
             "version": "0.1.0",
             "policy_version": POLICY_VERSION,
             "schema_revision": app.state.schema_revision,
-            "external_model": "configured" if generation_ready else "not_configured",
-            "embedding": "configured" if embedding_ready else "not_configured",
+            "external_model": "configured" if ready("generation") else "not_configured",
+            "embedding": "configured" if ready("embedding") else "not_configured",
         }
 
     @app.get("/demo", include_in_schema=False)
@@ -95,14 +100,20 @@ def install_session_routes(app, *, demo_home=True):
     if demo_home:
         app.add_api_route("/", demo, methods=["GET"], include_in_schema=False)
 
-    @app.post("/api/v1/auth/login", response_model=LoginView, tags=["会话"])
+    @app.post(
+        "/api/v1/auth/login",
+        response_model=LoginView,
+        tags=["会话"],
+        responses={
+            429: {
+                "model": ErrorView,
+                "description": "登录尝试过多",
+                "headers": {"Retry-After": {"schema": {"type": "integer"}}},
+            }
+        },
+    )
     def login(body: Login, request: Request, db=Depends(get_db)):
-        user = db.scalar(select(User).where(User.username == body.username))
-        # Use an equally expensive dummy hash to reduce username timing leakage.
-        password_hash = user.password_hash if user else app.state.dummy_hash
-        valid = verify_password(body.password, password_hash)
-        if not user or not valid:
-            fail(401, "用户名或密码错误")
+        user = authenticate(db, request, body)
         return issue_session(db, user, request.app.state.clock())
 
     @app.post("/api/v1/auth/register", response_model=LoginView, status_code=201, tags=["会话"])

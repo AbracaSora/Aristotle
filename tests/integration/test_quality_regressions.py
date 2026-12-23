@@ -21,12 +21,13 @@ def config():
     return ProviderConfig("generation", "https://fixture.invalid/v1", "fixture", "fixture-key")
 
 
-def test_administrator_retry_settings_control_real_adapter(app):
+@pytest.mark.parametrize("status", [429, 503])
+def test_administrator_retry_settings_control_real_adapter(app, status):
     calls = []
 
     def reply(request):
         calls.append(request)
-        return httpx.Response(503) if len(calls) == 1 else httpx.Response(200, json={"value": 7})
+        return httpx.Response(status) if len(calls) == 1 else httpx.Response(200, json={"value": 7})
 
     with app.state.sessions() as db:
         user = db.scalar(select(User))
@@ -43,13 +44,15 @@ def test_administrator_retry_settings_control_real_adapter(app):
             )
         )
         db.commit()
-        value, _ = request_model(
-            ModelContext(db, user.id, httpx.MockTransport(reply)),
-            "annotation",
-            config(),
-            ModelRequest({}, lambda body: body["value"]),
-        )
-        assert value == 7 and len(calls) == 2
+        ctx = ModelContext(db, user.id, httpx.MockTransport(reply))
+        req = ModelRequest({}, lambda body: body["value"])
+        if status == 429:
+            value, _ = request_model(ctx, "annotation", config(), req)
+            assert value == 7 and len(calls) == 2
+        else:
+            with pytest.raises(ProviderFailure) as exc:
+                request_model(ctx, "annotation", config(), req)
+            assert exc.value.code == "unavailable" and len(calls) == 1
         assert calls[0].extensions["timeout"]["read"] <= 2
 
 

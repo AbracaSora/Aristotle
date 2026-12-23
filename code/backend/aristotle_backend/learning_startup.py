@@ -21,6 +21,7 @@ from .db import (
     open_database,
 )
 from .migrations import upgrade_database
+from .practice_bank import practice_demo
 from .resource_seed import _load_bundle, resource_publication, resource_version, store_demo_bundle
 
 
@@ -121,7 +122,7 @@ def prepare_catalog(db, local, ensure_courses):
     if local and empty_database(db):
         lock_catalog(db)
         if empty_database(db):
-            store_demo_bundle(db, _load_bundle(PROJECT_ROOT / "resource"))
+            store_demo_bundle(db, practice_demo())
             result = "已初始化本地四科演示课程，请注册学生账号。"
     points = published_points(db)
     if not any(available_entry(db, point) for point in points.values()):

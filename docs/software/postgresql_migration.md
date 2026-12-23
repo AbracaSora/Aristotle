@@ -87,7 +87,7 @@ docker compose exec -T postgres pg_dump -U aristotle -d aristotle -Fc > .local/a
 
 ## 5. 当前验证状态
 
-2026-11-08 本轮更新：Compose 改为带 pgvector 的 PostgreSQL 17 镜像，沿用原数据卷。`0002_semantic_learning` 已实际应用，新增来源向量、调用记录及资料外传授权，共 22 张业务表。原业务行数保留，本轮 PostgreSQL 集成测试 **66 passed, 1 warning in 28.46s**。地图、模型接口及浏览器续跑状态见 [学习空间实现](learning_space_implementation.md)。
+2026-11-08 本轮更新：Compose 改为带 pgvector 的 PostgreSQL 17 镜像，沿用原数据卷。`0002_semantic_learning` 已实际应用，新增来源向量、调用记录及资料外传授权，共 22 张业务表。原业务行数保留，本轮 PostgreSQL 集成测试 **66 passed, 1 warning in 28.46s**。当前数据版本与就绪条件见[部署说明](deployment.md#本地开发启动)。
 
 以下保留 `0001` 首次迁移时的历史证据，不代表当前新增能力未实现：
 
