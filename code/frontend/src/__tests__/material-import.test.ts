@@ -156,3 +156,21 @@ it("按检索排名取前三条不同的可用来源，未授权时不选", () =
     expect(recommendedSources([hit("private", false)])).toEqual([]);
     expect(recommendedSources([])).toEqual([]);
 });
+
+it("在线解析缺少许可时拒绝提交，本地解析忽略残留的在线许可", async () => {
+    const call = vi.fn().mockResolvedValue({});
+    const input = {
+        title: "讲义",
+        text: "",
+        targets: ["chapter:ds"],
+        file: new File(["pdf"], "notes.pdf"),
+        permissions: { embedding: true, explanation: false, practice: false },
+    };
+    await expect(importMaterial(call, { ...input, parser: "mineru" })).rejects.toThrow("授权");
+    expect(call).not.toHaveBeenCalled();
+    await importMaterial(call, { ...input, allowMineru: true });
+    const body = call.mock.calls[0][2] as FormData;
+    expect(body.get("parser")).toBe("local");
+    expect(body.get("allow_mineru")).toBe("false");
+    expect(body.get("embedding_allowed")).toBe("true");
+});

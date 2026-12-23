@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { NAlert } from "naive-ui";
-    import { computed, ref, onUnmounted } from "vue";
+    import { computed, ref, onUnmounted, watch } from "vue";
+    import PdfParserOptions from "./PdfParserOptions.vue";
     import MaterialTargets from "./MaterialTargets.vue";
     import { ChevronDown, FileText, FileUp, ShieldCheck, UploadCloud, X } from "lucide-vue-next";
     import type { CourseCall } from "../map/course";
@@ -13,6 +14,7 @@
         permissionInfo,
         validatePdf,
         type Catalog,
+        type PdfParser,
     } from "./materials";
 
     const props = defineProps<{ call: CourseCall; catalog: Catalog; busy: boolean }>();
@@ -31,6 +33,19 @@
     const sending = defineModel<boolean>("sending", { required: true });
     const pending = ref<Job>();
     const locked = computed(() => sending.value || !!pending.value);
+    const parser = ref<PdfParser>("local");
+    const allowMineru = ref(false);
+    const available = computed(() => props.catalog.mineru_available === true);
+    const needsConsent = computed(() => parser.value === "mineru" && !allowMineru.value);
+    function resetParser() {
+        parser.value = "local";
+        allowMineru.value = false;
+    }
+    defineExpose({ resetParser });
+    watch([mode, available], resetParser);
+    watch([file, parser], () => {
+        allowMineru.value = false;
+    });
     const controller = new AbortController();
     onUnmounted(() => controller.abort());
     const fileError = ref("");
@@ -70,6 +85,8 @@
             targets: targets.value,
             permissions: permissions.value,
             text: pdf ? "" : text.value,
+            parser: parser.value,
+            allowMineru: available.value && allowMineru.value,
             file: pdf ? file.value : undefined,
         });
     }
@@ -97,6 +114,7 @@
         } catch (e) {
             error.value = e instanceof Error ? e.message : String(e);
         } finally {
+            allowMineru.value = false;
             sending.value = false;
         }
     }
@@ -173,7 +191,7 @@
                     </button>
                     <NAlert v-if="fileError" type="error" role="alert">{{ fileError }}</NAlert>
                     <div class="mat-row">
-                        <span id="pdf-limit" class="mat-hint">本地提取文字，限 1 个 PDF，最多 20 MiB、100 页</span>
+                        <span id="pdf-limit" class="mat-hint">限 1 个 PDF，最多 20 MiB、100 页</span>
                         <button
                             v-if="file"
                             type="button"
@@ -187,6 +205,13 @@
                             <X :size="16" />移除
                         </button>
                     </div>
+                    <PdfParserOptions
+                        v-model:parser="parser"
+                        v-model:allow-mineru="allowMineru"
+                        :available="available"
+                        :locked="locked"
+                        :has-file="!!file"
+                    />
                 </template>
                 <div class="mat-row permission-line">
                     <button
@@ -196,7 +221,7 @@
                         aria-controls="import-grants"
                         @click="expanded = !expanded"
                     >
-                        <ShieldCheck :size="16" />使用授权
+                        <ShieldCheck :size="16" />资料使用授权
                         <span>{{ enabledCount ? "已开 " + enabledCount + " 项" : "均关闭" }}</span>
                         <ChevronDown :size="15" />
                     </button>
@@ -218,7 +243,7 @@
             </div>
             <MaterialTargets v-model="targets" :catalog="catalog" :disabled="locked" />
             <NAlert v-if="error" type="error" role="alert">{{ error }}</NAlert>
-            <button type="submit" class="mat-btn primary" :disabled="busy || sending">
+            <button type="submit" class="mat-btn primary" :disabled="busy || sending || (!pending && needsConsent)">
                 {{ sending ? "正在导入…" : pending ? "查询进度" : "导入" }}
             </button>
         </section>

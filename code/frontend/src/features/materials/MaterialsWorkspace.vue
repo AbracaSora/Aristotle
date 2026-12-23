@@ -20,6 +20,7 @@
     const active = ref(0);
     const toast = useMessage();
     const editor = ref<HTMLDialogElement>();
+    const importForm = ref<InstanceType<typeof MaterialImport>>();
     const sending = ref(false);
     const ready = ref(false);
     function imported() {
@@ -174,6 +175,7 @@
             <dialog
                 ref="editor"
                 id="import-editor"
+                @close="importForm?.resetParser()"
                 aria-labelledby="import-heading"
                 @cancel="sending && $event.preventDefault()"
                 @click.self="!sending && editor?.close()"
@@ -192,6 +194,7 @@
                         </button>
                     </header>
                     <MaterialImport
+                        ref="importForm"
                         v-model:sending="sending"
                         :call="call"
                         :busy="busy"
