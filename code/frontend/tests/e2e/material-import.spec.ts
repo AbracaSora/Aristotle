@@ -206,7 +206,10 @@ test("检索遵守逐份授权与页面许可，问答记录展示来源", async
     const answer = page.getByRole("region", { name: "本次回答" });
     await expect(answer).toContainText("请核对所引段落", { timeout: 12000 });
     await expect(answer).toContainText("线性表笔记");
+    await expect(answer.locator(".passage summary")).not.toContainText("第 1 段");
+    await expect(answer.locator(".passage .location")).toBeHidden();
     await answer.getByText("查看引用原文").click();
+    await expect(answer.locator(".passage .location")).toHaveText(/第 1 段/);
     await expect(answer.locator(".passage p")).toContainText("顺序表的存储位置连续");
     const bubble = page.locator(".user-bubble");
     await expect(bubble).toHaveText("存储位置连续");

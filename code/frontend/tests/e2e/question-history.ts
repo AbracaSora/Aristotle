@@ -8,7 +8,10 @@ export async function checkQuestionHistory(page: Page) {
     await expect(record).toContainText("请核对所引段落");
     await expect(record).toContainText("线性表笔记");
     await expect(record).toContainText("第 1 段");
+    await expect(record.locator(".passage summary")).not.toContainText("第 1 段");
+    await expect(record.locator(".passage .location")).toBeHidden();
     await record.getByText("查看引用原文").click();
+    await expect(record.locator(".passage .location")).toHaveText(/第 1 段/);
     await expect(record.locator(".passage p")).toContainText("顺序表的存储位置连续");
     await page.keyboard.press("Escape");
     await expect(record).toBeHidden();
