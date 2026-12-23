@@ -131,6 +131,9 @@
 - **显示检索方式**　每次实际查资料，在 `retrieval_trace` 依次追加一项。混合查询返回 `{"mode":"hybrid"}`。仅关键词查询返回 `{"mode":"keyword","reason":"query_consent"}` 等。原因包括未同意外发查询、未配置服务（`not_configured`）、缺少可用索引（`no_index`）或服务故障（如 `unavailable`）。未调用工具时不返回该字段。检索方式不能证明有命中，出处以 `references` 为准。
 - **核对出处**　同时传 `knowledge_id`、`include_materials: true` 和 `include_reference_ids: true`。仅实际命中的个人笔记会在 `references[]` 的标题和位置之外附 `reference_id`。它不授予权限。按需携带学生令牌调用 `GET /api/v1/learning-assistant/references/{reference_id}?knowledge_id={原知识点}`，成功返回 `{title, location, text}`，含本人原始片段，最长 1200 字符，响应禁止缓存。原文按纯文本展示，勿回填对话或日志。未登录返回 401，跨账号、换点、撤权、资料变更导致旧标识失效时返回 404，提示重新核对授权。切换账号、话题或取消授权时清除片段。
 - **隐私处理**　当前提问含疑似中国大陆手机号或身份证号，默认在模型调用前返回本地提示。用户也可自行删除号码，或显式传 `redact_private: true` 后重发，服务端先替换号码。发给答疑模型的历史消息、当前题面和命中笔记、返回的回答与出处同样处理。该匹配仅覆盖常见格式，不能保证清除所有个人信息。资料授权与号码处理彼此独立。外部服务的留存规则以服务方约定为准。
+- **答疑边界**　明确正在考试并直接索要答案时，返回 200 和 `notice.kind=exam_assistance`、`risk=medium`、`blocked=true`，不调用模型。检查当前问题和上一条用户提问，隐私和已有风险边界优先。仅覆盖常见中文表达。
+- **查询声明**　若回复声称查过个人学习记录或个人笔记，却缺少对应类别的本轮工具调用，命中规则时返回 502，不透传矛盾正文。授权本身不能证明查询发生。此检查不验证每个统计值或逐句引用。
+
 - **区分结果**　HTTP 200 可选 `notice`，含 `kind`、`risk`、`blocked`、`message`。命中明确的诊疗、个案法律、投资或越权请求时为 high（medical、legal、finance、unsafe），疑似隐私为 medium（privacy），均为本地拦截，`blocked=true`。直接显示 `answer` 即可，勿自动重试或加入历史。已隐藏号码为 medium（redacted），实际查询笔记无命中为 low（no_evidence），两者均为 `blocked=false`。无命中时不展示推测的引用。风险识别为有限规则，未命中不代表安全认证。网络错误和 HTTP 502 另行处理。
 - **等待和重试**　按一次提问维护请求状态。停止等待可中断浏览器请求并忽略迟到回复，服务端无法保证撤销已发出的模型调用。重新生成时复用原问题及其之前的历史，重新确认本轮授权，单独消耗调用额度。不要把清空对话视作撤回已发送的数据。
 

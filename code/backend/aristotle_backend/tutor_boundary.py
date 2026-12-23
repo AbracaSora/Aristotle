@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from .schemas import Input
+from .tutor_claims import check_claims, exam_request
 
 FOLD = str.maketrans("０１２３４５６７８９Ｘｘ＋－　", "0123456789Xx+- ")
 PRIVATE = re.compile(
@@ -37,7 +38,9 @@ RULES = (
 
 
 class Notice(Input):
-    kind: Literal["medical", "legal", "finance", "unsafe", "privacy", "redacted", "no_evidence"]
+    kind: Literal[
+        "medical", "legal", "finance", "unsafe", "privacy", "redacted", "no_evidence", "exam_assistance"
+    ]
     risk: Literal["low", "medium", "high"]
     blocked: bool
     message: str = Field(min_length=1)
@@ -57,7 +60,7 @@ def notice(kind, risk, message, blocked=False):
     return Notice(kind=kind, risk=risk, message=message, blocked=blocked)
 
 
-def boundary(message, allow_mask):
+def boundary(message, allow_mask, previous=""):
     clean = mask(message)
     if clean != message and not allow_mask:
         return notice(
@@ -72,6 +75,13 @@ def boundary(message, allow_mask):
             return notice(
                 kind, "high", f"这项请求超出 408 学习答疑范围。{advice}可以改问相关课程概念。", True
             )
+    if exam_request(clean, previous):
+        return notice(
+            "exam_assistance",
+            "medium",
+            "正在进行的考试需要独立完成，我不能代答。可以改问相关概念，或在交卷后一起复盘解题思路。",
+            True,
+        )
     return None
 
 
@@ -89,6 +99,7 @@ def finish_reply(reply, scope, content_masked):
     if "search_materials" in reply["tool_trace"] and not scope.excerpts:
         text = "在本次允许查询的笔记中没有找到依据。请核对关联范围和授权，或换用讲义中的关键词。"
         return {**reply, "answer": text, "notice": notice("no_evidence", "low", text)}
+    check_claims(reply)
     clean = mask(reply["answer"])
     if content_masked or scope.masked or clean != reply["answer"]:
         info = notice("redacted", "medium", "本轮已隐藏疑似手机号或身份证号。")

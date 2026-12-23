@@ -93,7 +93,8 @@ def context(ctx, body):
 def chat(ctx, body):
     started = time.time()
     raw = context(ctx, body)
-    warning = boundary(body.message, body.redact_private)
+    previous = body.exchanges[-1].question if body.exchanges else ""
+    warning = boundary(body.message, body.redact_private, previous)
     if warning:
         return {
             "answer": warning.message,

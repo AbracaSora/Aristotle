@@ -1,4 +1,5 @@
 <script setup lang="ts">
+    import { maskTutorNumbers } from "./tutorPrivacy";
     import ClearTutor from "./ClearTutor.vue";
     import AssistantWaiting from "./AssistantWaiting.vue";
     import LegacyQuestionChat from "./LegacyQuestionChat.vue";
@@ -155,21 +156,16 @@
                         @select="chat.send(shortcuts[$event].message)"
                     />
                     <div v-for="(turn, i) in chat.turns" :key="i" class="reply">
-                        <div class="bubble student">{{ turn.question }}</div>
+                        <div class="bubble student">{{ maskTutorNumbers(turn.question) }}</div>
                         <div class="bubble assistant">
                             <p v-if="turn.notice?.blocked" role="status">{{ turn.response }}</p>
                             <AnswerMarkdown v-else :text="turn.response" />
                             <small v-if="turn.notice?.kind === 'redacted'" class="evidence">{{
                                 turn.notice.message
                             }}</small>
-                            <small v-for="(mode, j) in turn.retrieval" :key="j" class="evidence">{{ mode }}</small>
-                            <small class="evidence"
-                                >{{ turn.access }}<br />
-                                {{ turn.queries.length ? "已查询 " + turn.queries.join(" → ") : "未返回工具查询记录" }}
-                            </small>
                             <TutorSources
-                                v-if="turn.references.length"
-                                :sources="turn.references"
+                                v-if="!turn.notice?.blocked"
+                                :turn="turn"
                                 :allowed="open && chat.materials"
                                 :call="call"
                                 :knowledge-id="point.id"
@@ -198,7 +194,9 @@
                         </ReplyActions>
                     </div>
                     <div v-if="chat.attempt" class="reply">
-                        <div v-if="!chat.attempt.replace" class="bubble student">{{ chat.attempt.message }}</div>
+                        <div v-if="!chat.attempt.replace" class="bubble student">
+                            {{ maskTutorNumbers(chat.attempt.message) }}
+                        </div>
                         <div class="bubble assistant">
                             <AssistantWaiting v-if="chat.pending" :since="chat.started" />
                             <template v-else>
@@ -353,7 +351,7 @@
         margin-bottom: 12px;
     }
     .permissions small {
-        font-size: 12px;
+        font-size: 14px;
         color: #46645b;
     }
     .permissions :deep(.n-checkbox__label) {
