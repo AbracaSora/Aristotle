@@ -13,7 +13,7 @@ interface Reply {
     retrieval_trace?: Retrieval[];
     notice?: Notice;
 }
-type Turn = ReturnType<typeof makeTurn>;
+export type Turn = ReturnType<typeof makeTurn>;
 type Request = { message: string; replace: boolean; redact: boolean; typed: boolean };
 const tools: Record<string, string> = {
     knowledge_graph: "知识点关系",
@@ -40,13 +40,14 @@ function accessLabel(stats: boolean, materials: boolean) {
     return scope.length ? "已授权：" + scope.join("、") : "未授权学习记录或个人资料";
 }
 
-function makeTurn(request: Request, reply: Reply, access: string) {
+function makeTurn(request: Request, reply: Reply, access: { label: string; personal: boolean }) {
     const notice = reply.notice;
     const hidden = request.redact || notice?.kind === "redacted";
     return {
         question: request.message,
         response: reply.answer,
-        access,
+        access: access.label,
+        personal: access.personal,
         notice,
         hidden,
         queries: (reply.tool_trace ?? []).map((id) => tools[id]).filter(Boolean),
@@ -71,8 +72,13 @@ function exchanges(turns: Turn[], start: number, replace: boolean) {
         .map(({ question, response }) => ({ question, response }));
 }
 
-export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<Focus | null>) {
-    const turns = ref<Turn[]>([]);
+export function useTutorChat(
+    call: CourseCall,
+    knowledgeId: string,
+    focus: Ref<Focus | null>,
+    history?: Map<string, Turn[]>,
+) {
+    const turns = ref<Turn[]>(history?.get(knowledgeId)?.slice() ?? []);
     const draft = ref("");
     const stats = ref(false);
     const materials = ref(false);
@@ -83,7 +89,18 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
     const pending = computed(() => !!active.value);
     const attempt = ref<Request>();
     const confirming = ref(false);
-    let contextStart = 0;
+    // Restored turns are for display only. Never replay them under a new permission scope.
+    let contextStart = turns.value.length;
+    function remember() {
+        if (!history) return;
+        history.delete(knowledgeId);
+        const safe = turns.value
+            .filter((t) => !t.hidden && !t.notice?.blocked && !t.references.length && !t.personal)
+            .slice(-8);
+        if (!safe.length) return;
+        history.set(knowledgeId, safe);
+        if (history.size > 12) history.delete(history.keys().next().value!);
+    }
 
     watch(
         [stats, materials],
@@ -102,6 +119,7 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
     function reset() {
         stop();
         attempt.value = undefined;
+        history?.delete(knowledgeId);
         turns.value = [];
         draft.value = "";
         problem.value = "";
@@ -124,10 +142,11 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
             exchanges: exchanges(turns.value, contextStart, request.replace),
         };
     }
-    function commit(request: Request, reply: Reply, access: string) {
+    function commit(request: Request, reply: Reply, access: { label: string; personal: boolean }) {
         const turn = makeTurn(request, reply, access);
         if (request.replace) turns.value.pop();
         turns.value.push(turn);
+        remember();
         if (request.typed && draft.value.trim() === request.message) draft.value = "";
         attempt.value = undefined;
     }
@@ -140,7 +159,10 @@ export function useTutorChat(call: CourseCall, knowledgeId: string, focus: Ref<F
         problem.value = "";
         confirming.value = false;
         const body = payload(request);
-        const access = accessLabel(body.include_statistics, body.include_materials);
+        const access = {
+            label: accessLabel(body.include_statistics, body.include_materials),
+            personal: body.include_statistics || body.include_materials,
+        };
         external.value = false;
         try {
             const reply = await call<Reply>("/learning-assistant", "POST", body, controller.signal);

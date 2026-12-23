@@ -122,6 +122,7 @@
     const page = ref("学习地图");
     const sidebarExpanded = ref(false);
     const lesson = shallowRef<Lesson>();
+    const tutorHistory = new Map<string, import("./components/useTutorChat").Turn[]>();
     provide(legacyTutor, shallowRef<LegacyContext>());
     provide(platformHint, createHintSlot());
 
@@ -160,6 +161,7 @@
     watch(
         () => user.value?.id,
         () => {
+            tutorHistory.clear();
             flowLoading.value = false;
             reports.value = [];
             reportKey.value = "";
@@ -383,7 +385,8 @@
         </component>
         <TutorPanel
             v-if="user?.role === 'student' && page === '知识点学习' && lesson"
-            :key="user.id + lesson.location.point.id"
+            :key="JSON.stringify([user.id, lesson.location.point.id])"
+            :history="tutorHistory"
             :call="learning.call"
             :point="lesson.location.point"
         />

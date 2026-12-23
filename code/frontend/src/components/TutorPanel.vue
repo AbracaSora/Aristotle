@@ -3,8 +3,9 @@
     import AssistantWaiting from "./AssistantWaiting.vue";
     import LegacyQuestionChat from "./LegacyQuestionChat.vue";
     import { legacyTutor } from "./legacyTutor";
-    import TutorExcerpt from "./TutorExcerpt.vue";
-    import { useTutorChat, type Focus } from "./useTutorChat";
+    import TutorSources from "./TutorSources.vue";
+    import ReplyActions from "./ReplyActions.vue";
+    import { useTutorChat, type Focus, type Turn } from "./useTutorChat";
     import PlatformHintAction from "./PlatformHintAction.vue";
     import { platformHint } from "./platformHint";
     import AssistantShortcuts from "./AssistantShortcuts.vue";
@@ -23,7 +24,7 @@
     } from "lucide-vue-next";
     import { NRadioGroup, NRadioButton, NButton, NDrawer, NCheckbox } from "naive-ui";
     import type { CourseCall, CoursePoint } from "../features/map/course";
-    const props = defineProps<{ point: CoursePoint; call: CourseCall }>();
+    const props = defineProps<{ point: CoursePoint; call: CourseCall; history: Map<string, Turn[]> }>();
     const shortcuts = [
         { label: "解释概念", icon: BookOpen, message: "请用通俗的语言解释这个知识点的核心概念。" },
         { label: "举个例子", icon: Lightbulb, message: "请举一个具体的例子来说明这个知识点。" },
@@ -32,6 +33,7 @@
     ];
     const open = ref(false);
     const focus = ref<Focus | null>(null);
+    const input = ref<HTMLTextAreaElement>();
     const log = ref<HTMLElement>();
     const topic = ref("question");
     const legacySlot = inject(legacyTutor, null);
@@ -50,7 +52,7 @@
         if (item.round === focus.value?.round_id && item.key === focus.value.question_key) return item;
     });
     const questionChat = reactive(useTutorChat(props.call, props.point.id, focus));
-    const pointChat = reactive(useTutorChat(props.call, props.point.id, ref(null)));
+    const pointChat = reactive(useTutorChat(props.call, props.point.id, ref(null), props.history));
     const chat = computed(() => (inQuestion.value ? questionChat : pointChat));
     watch([open, topic], () => {
         for (const session of [pointChat, questionChat]) {
@@ -88,6 +90,15 @@
         },
         { flush: "post" },
     );
+    function canEdit(turn: Turn, index: number) {
+        const { turns, attempt, confirming, draft } = chat.value;
+        if (attempt || confirming || draft) return false;
+        return index === turns.length - 1 && !turn.hidden && !turn.notice?.blocked;
+    }
+    function edit(question: string) {
+        chat.value.draft = question;
+        input.value?.focus();
+    }
     function onEnter(event: KeyboardEvent) {
         if (event.isComposing || chat.value.confirming) return;
         event.preventDefault();
@@ -135,6 +146,7 @@
                 <div ref="log" role="log" aria-label="学习助手对话" class="messages" tabindex="0">
                     <p class="bubble assistant">
                         {{ inQuestion ? "这道题，想从哪一步开始？" : "关于「" + point.name + "」，你想了解什么？" }}
+                        <small class="evidence">我可以讲解 408 概念和解题思路。重要结论请对照教材核实。</small>
                     </p>
                     <AssistantShortcuts
                         v-if="!chat.confirming"
@@ -155,45 +167,35 @@
                                 >{{ turn.access }}<br />
                                 {{ turn.queries.length ? "已查询 " + turn.queries.join(" → ") : "未返回工具查询记录" }}
                             </small>
-                            <details v-if="turn.references.length">
-                                <summary>参考资料</summary>
-                                <div
-                                    v-for="(source, k) in turn.references"
-                                    :key="source.reference_id || k"
-                                    class="source"
+                            <TutorSources
+                                v-if="turn.references.length"
+                                :sources="turn.references"
+                                :allowed="open && chat.materials"
+                                :call="call"
+                                :knowledge-id="point.id"
+                            />
+                        </div>
+                        <ReplyActions :answer="turn.response" :editable="canEdit(turn, i)" @edit="edit(turn.question)">
+                            <template v-if="i === chat.turns.length - 1 && !chat.attempt && !chat.confirming">
+                                <NButton
+                                    v-if="turn.notice?.kind === 'privacy'"
+                                    size="small"
+                                    secondary
+                                    type="primary"
+                                    @click="chat.regenerate"
+                                    >隐藏号码后重发</NButton
                                 >
-                                    <small>《{{ source.title }}》 · {{ source.location }}</small>
-                                    <TutorExcerpt
-                                        v-if="open && chat.materials && source.reference_id"
-                                        :call="call"
-                                        :knowledge-id="point.id"
-                                        :reference-id="source.reference_id"
-                                    />
-                                </div>
-                            </details>
-                        </div>
-                        <div
-                            v-if="i === chat.turns.length - 1 && !chat.attempt && !chat.confirming"
-                            class="turn-actions"
-                        >
-                            <NButton
-                                v-if="turn.notice?.kind === 'privacy'"
-                                size="small"
-                                secondary
-                                type="primary"
-                                @click="chat.regenerate"
-                                >隐藏号码后重发</NButton
-                            >
-                            <NButton
-                                v-else-if="!turn.notice?.blocked"
-                                size="small"
-                                text
-                                type="primary"
-                                @click="chat.confirming = true"
-                            >
-                                <template #icon><RotateCcw :size="14" /></template>重新生成
-                            </NButton>
-                        </div>
+                                <NButton
+                                    v-else-if="!turn.notice?.blocked"
+                                    size="small"
+                                    text
+                                    type="primary"
+                                    @click="chat.confirming = true"
+                                >
+                                    <template #icon><RotateCcw :size="14" /></template>重新生成
+                                </NButton>
+                            </template>
+                        </ReplyActions>
                     </div>
                     <div v-if="chat.attempt" class="reply">
                         <div v-if="!chat.attempt.replace" class="bubble student">{{ chat.attempt.message }}</div>
@@ -244,6 +246,8 @@
                     </div>
                     <div class="composer">
                         <textarea
+                            ref="input"
+                            aria-describedby="tutor-keys"
                             v-model="chat.draft"
                             rows="1"
                             :placeholder="inQuestion ? '问问这道题…' : '问问这个知识点…'"
@@ -272,6 +276,12 @@
                             <ArrowUp :size="20" />
                         </NButton>
                     </div>
+                    <small id="tutor-keys" class="input-help"
+                        >Enter 发送 · Shift+Enter 换行
+                        <span v-if="chat.draft.length >= 3600" role="status"
+                            >{{ chat.draft.length }} / 4000</span
+                        ></small
+                    >
                 </form>
             </div>
         </section>
@@ -320,16 +330,12 @@
         gap: 12px;
         justify-content: space-between;
     }
-    .tutor h2 {
-        margin: 0;
-    }
     .clear-chat {
         margin-left: auto;
     }
-    .turn-actions,
-    .source {
+    .turn-actions {
         margin-top: 10px;
-        font-size: 13px;
+        font-size: 14px;
     }
     .confirm-note {
         color: #315b4e;
@@ -351,12 +357,12 @@
         color: #46645b;
     }
     .permissions :deep(.n-checkbox__label) {
-        font-size: 13px;
+        font-size: 14px;
         color: #46645b;
     }
     .evidence {
         color: #46645b;
-        font-size: 13px;
+        font-size: 14px;
         margin-top: 8px;
     }
     @media (max-width: 800px) {

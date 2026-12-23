@@ -20,7 +20,7 @@
     border-radius: 17px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    font-size: 15px;
+    font-size: 16px;
 }
 .bubble p {
     margin: 0;
@@ -42,7 +42,7 @@
 }
 .assistant summary {
     cursor: pointer;
-    font-size: 13px;
+    font-size: 14px;
 }
 .assistant small {
     display: block;
@@ -78,4 +78,19 @@
     max-height: 9em;
     padding: 0;
     background: transparent;
+}
+.input-help {
+    display: flex;
+    justify-content: space-between;
+    color: #46645b;
+    font-size: 13px;
+    margin: 6px 10px 0;
+}
+.assistant-dialog :is(button, summary):focus-visible {
+    outline: 2px solid #14634d;
+    outline-offset: 2px;
+}
+
+.tutor h2 {
+    margin: 0;
 }
