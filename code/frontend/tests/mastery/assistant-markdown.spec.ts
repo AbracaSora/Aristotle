@@ -71,6 +71,12 @@ test("知识点快捷提问保留草稿与授权，使用和本题答疑相同�
     await expect(panel.getByText(/复习笔记/)).toBeVisible();
     expect((await composer.boundingBox())!.height).toBeCloseTo(baseline!.height, 0);
     await panel.getByRole("button", { name: "清空对话" }).click();
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(input).toHaveValue("我的草稿");
+    await expect(panel.getByRole("log")).toContainText("举例");
+    await panel.getByRole("button", { name: "清空对话" }).click();
+    await page.getByRole("button", { name: "确认清空" }).click();
+    await expect(input).toHaveValue("");
     await expect(panel.getByRole("log")).not.toContainText("举例");
 });
 
@@ -106,6 +112,7 @@ test("学习助手逐次授权外部检索，停止等待后可以重新提问",
     expect((await ask("查笔记")).allow_external_query).toBe(true);
     await expect(panel.getByText("混合检索")).toBeVisible();
     expect((await ask("等待")).allow_external_query).toBe(false);
+    await expect(panel.getByText(/正在思考….*[1-9] 秒/)).toBeVisible();
     await panel.getByRole("button", { name: "停止等待" }).click();
     await expect(panel.getByText(/已停止等待/)).toBeVisible();
     const next = await ask("新问题");
@@ -113,4 +120,38 @@ test("学习助手逐次授权外部检索，停止等待后可以重新提问",
     expect(next.exchanges).toEqual([{ question: "查笔记", response: "答复查笔记" }]);
     await expect(panel.getByText("关键词检索（未授权外部查询）")).toBeVisible();
     await expect(panel.getByRole("log")).not.toContainText("答复等待");
+});
+
+test("超时后一次重试直接发送原问题，保留输入框和新草稿", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 962 });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const bodies: Record<string, unknown>[] = [];
+    await page.route("**/learning-assistant", async (route) => {
+        bodies.push(route.request().postDataJSON());
+        if (bodies.length === 1)
+            return route.fulfill({ status: 504, contentType: "text/html", body: "Gateway Timeout" });
+        await gate;
+        await route.fulfill({
+            json: { answer: "请查看 quiz_rule 和 `quiz_eligible`", tool_trace: ["knowledge_graph"] },
+        });
+    });
+    await page.getByRole("button", { name: "打开学习助手" }).click();
+    const panel = page.getByRole("dialog", { name: "学习助手" });
+    const input = panel.getByRole("textbox");
+    await input.fill("如何参加小测");
+    await panel.getByRole("button", { name: "发送提问" }).click();
+    await expect(panel.getByRole("alert")).toContainText("超时");
+    await input.fill("下一条问题");
+    await panel.getByRole("button", { name: "重试", exact: true }).click();
+    await expect(input).toBeDisabled();
+    await expect(input).toBeInViewport();
+    release();
+    await expect(input).toBeEnabled();
+    await expect(panel.getByRole("log")).toContainText("小测资格", { timeout: 2500 });
+    await expect(input).toHaveValue("下一条问题");
+    await expect(page.getByText(/回答超时|无法读取的响应/)).toHaveCount(0);
+    await expect(panel.getByText(/未授权学习记录或个人资料/)).toContainText("已查询 知识点关系");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
 });

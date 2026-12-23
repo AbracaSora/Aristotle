@@ -1,4 +1,6 @@
 <script setup lang="ts">
+    import ClearTutor from "./ClearTutor.vue";
+    import AssistantWaiting from "./AssistantWaiting.vue";
     import LegacyQuestionChat from "./LegacyQuestionChat.vue";
     import { legacyTutor } from "./legacyTutor";
     import TutorExcerpt from "./TutorExcerpt.vue";
@@ -18,9 +20,8 @@
         Lightbulb,
         ListChecks,
         MessageCircleQuestion,
-        Eraser,
     } from "lucide-vue-next";
-    import { NRadioGroup, NRadioButton, NButton, NDrawer, NSpin, NCheckbox } from "naive-ui";
+    import { NRadioGroup, NRadioButton, NButton, NDrawer, NCheckbox } from "naive-ui";
     import type { CourseCall, CoursePoint } from "../features/map/course";
     const props = defineProps<{ point: CoursePoint; call: CourseCall }>();
     const shortcuts = [
@@ -116,16 +117,11 @@
                     <NRadioButton value="point">知识点</NRadioButton>
                 </NRadioGroup>
                 <h2 v-else>学习助手</h2>
-                <NButton
-                    v-if="!legacyActive && (chat.turns.length || chat.attempt || chat.draft)"
-                    class="clear-chat"
-                    quaternary
-                    circle
-                    title="清空对话"
-                    aria-label="清空对话"
-                    @click="chat.reset()"
-                    ><Eraser :size="17"
-                /></NButton>
+                <ClearTutor
+                    v-if="open && !legacyActive && (chat.turns.length || chat.attempt || chat.draft)"
+                    :key="topic"
+                    @clear="chat.reset()"
+                />
                 <NButton quaternary circle aria-label="关闭学习助手" @click="open = false"><X :size="18" /></NButton>
             </header>
             <LegacyQuestionChat
@@ -155,9 +151,10 @@
                                 turn.notice.message
                             }}</small>
                             <small v-for="(mode, j) in turn.retrieval" :key="j" class="evidence">{{ mode }}</small>
-                            <small v-if="turn.queries.length" class="evidence"
-                                >已查询 {{ turn.queries.join(" → ") }}</small
-                            >
+                            <small class="evidence"
+                                >{{ turn.access }}<br />
+                                {{ turn.queries.length ? "已查询 " + turn.queries.join(" → ") : "未返回工具查询记录" }}
+                            </small>
                             <details v-if="turn.references.length">
                                 <summary>参考资料</summary>
                                 <div
@@ -201,8 +198,11 @@
                     <div v-if="chat.attempt" class="reply">
                         <div v-if="!chat.attempt.replace" class="bubble student">{{ chat.attempt.message }}</div>
                         <div class="bubble assistant">
-                            <p v-if="chat.pending" role="status"><NSpin :size="14" /> 正在思考…</p>
-                            <p v-else role="alert">{{ chat.problem }}</p>
+                            <AssistantWaiting v-if="chat.pending" :since="chat.started" />
+                            <template v-else>
+                                <p role="alert">{{ chat.problem }}</p>
+                                <small class="evidence">重试会按当前授权重发原问题，可能再次消耗额度。</small>
+                            </template>
                         </div>
                         <NButton
                             v-if="!chat.pending"
@@ -210,7 +210,7 @@
                             text
                             type="primary"
                             size="small"
-                            @click="chat.confirming = true"
+                            @click="chat.retry()"
                             >重试</NButton
                         >
                     </div>
@@ -227,6 +227,7 @@
                         :pending="chat.pending"
                     />
                     <div class="permissions">
+                        <small>勾选后允许查询，实际调用见回答下方。知识点关系不含成绩。</small>
                         <NCheckbox v-model:checked="chat.stats" :disabled="chat.pending"
                             >本次参考这个知识点的学习记录</NCheckbox
                         >
@@ -239,17 +240,15 @@
                     </div>
                     <div v-if="chat.confirming" class="confirm-actions">
                         <NButton size="small" @click="chat.confirming = false">取消</NButton>
-                        <NButton size="small" type="primary" @click="chat.attempt ? chat.retry() : chat.regenerate()"
-                            >确认发送</NButton
-                        >
+                        <NButton size="small" type="primary" @click="chat.regenerate()">确认发送</NButton>
                     </div>
-                    <div v-if="!chat.confirming" class="composer">
+                    <div class="composer">
                         <textarea
                             v-model="chat.draft"
                             rows="1"
                             :placeholder="inQuestion ? '问问这道题…' : '问问这个知识点…'"
                             maxlength="4000"
-                            :disabled="chat.pending"
+                            :disabled="chat.pending || chat.confirming"
                             aria-label="向学习助手提问"
                             @keydown.enter.exact="onEnter"
                         />
@@ -268,7 +267,7 @@
                             circle
                             attr-type="submit"
                             aria-label="发送提问"
-                            :disabled="chat.pending || !chat.draft.trim()"
+                            :disabled="chat.confirming || !chat.draft.trim()"
                         >
                             <ArrowUp :size="20" />
                         </NButton>
@@ -346,6 +345,10 @@
         display: grid;
         gap: 6px;
         margin-bottom: 12px;
+    }
+    .permissions small {
+        font-size: 12px;
+        color: #46645b;
     }
     .permissions :deep(.n-checkbox__label) {
         font-size: 13px;

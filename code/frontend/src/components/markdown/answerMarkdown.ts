@@ -32,6 +32,24 @@ markdown.renderer.rules.fence = (tokens, index) => {
     return `<div class="code-block"><div class="code-bar"><span>${label}</span><button type="button">复制代码</button></div><pre><code>${code}</code></pre></div>\n`;
 };
 
+const fieldLabels = new Map([
+    ["quiz_rule", "小测规则"],
+    ["quiz_eligible", "小测资格"],
+    ["qualifies_as_predecessor", "先修要求是否达标"],
+    ["mastery_status", "掌握状态"],
+]);
+
+// Only localize displayed prose and standalone field labels. Keep code samples and chat history intact.
+markdown.core.ruler.after("inline", "student-labels", ({ tokens }) => {
+    for (const token of tokens) {
+        for (const child of token.children ?? []) {
+            if (child.type === "code_inline") child.content = fieldLabels.get(child.content) ?? child.content;
+            if (child.type === "text")
+                child.content = child.content.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (key) => fieldLabels.get(key) ?? key);
+        }
+    }
+});
+
 export function renderAnswer(text: string) {
     return markdown.render(text);
 }
