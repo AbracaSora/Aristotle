@@ -165,6 +165,8 @@ AI 自审，基线 `336ab2b`，按 [资料页契约](backend_api.md#我的资料
 
 ## 课程题目发布复审
 
+RS-1222-408。主分支的课程预设固定为每点 24 道。直接叠加扩充资源会使总数从 4,872 增至 6,252，导致发布校验失败。通过[原课程索引](../../code/backend/course_v1.json)复用 650 道原题的内容并还原发布时的顺序和题号。资源导入独立使用 2,030 道题。[课程发布回归](../../tests/integration/curriculum/test_bank_release.py)核对原发布摘要，[启动回归](../../tests/integration/test_learning_startup.py)覆盖两种题量的演示库。
+
 - SM-121　负责人决定先将待审题包用于正式课程。[发布入口](../../code/backend/aristotle_backend/bank_release.py)要求显式核对摘要，单独冻结版本并保留待审来源。发布前核对用户、资料、答题、小测及备份可恢复性。正式发布保持拒绝演示题的校验。SM-120 的人工审题工作仍待完成。
 
 - SM-120　只测起点会漏掉后继题池不足和小测配比丢失。按[全图回归](../../tests/integration/curriculum/test_demo_practice.py)检查每个点的版本、四维题量、抽题上限、选项分布与持久化后的小测规则。首批七点继续走完整 HTTP 小测。AI 题的单一正确答案、解析和认知标注需人工审核，审核前限制在演示环境。

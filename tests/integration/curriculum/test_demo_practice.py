@@ -8,7 +8,7 @@ from aristotle_backend.adaptive_selection import LEVELS, draw
 from aristotle_backend.config import PROJECT_ROOT
 from aristotle_backend.db import CurriculumPoint, StandardQuestion
 from aristotle_backend.final_papers import final_rules
-from aristotle_backend.practice_bank import BANK, Pack, practice_demo, with_practice_bank
+from aristotle_backend.practice_bank import BANK, Pack, course_v1_resources, practice_demo, with_practice_bank
 from aristotle_backend.publication_access import readiness
 from aristotle_backend.resource_seed import _load_bundle, store_demo_bundle
 from pydantic import TypeAdapter
@@ -51,7 +51,7 @@ def check_stage_draws(pool):
 
 def test_pack_fills_all_points_without_replacing_originals():
     bundle = practice_demo()
-    original = _load_bundle(PROJECT_ROOT / "resource")
+    original = course_v1_resources(_load_bundle(PROJECT_ROOT / "resource"))
     assert bundle.questions[:650] == original.questions
     assert len(bundle.questions) == 203 * 24
     selected = {p["id"] for p in bundle.points if p.get("final_blueprint")}
